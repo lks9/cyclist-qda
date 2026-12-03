@@ -215,6 +215,10 @@ per file, and every log ends with the statistics of the run
 (`QDA_STATS=1`). Timings belong in such archives, not in the
 documentation.
 
+## Use of generative AI
+
+See [AI-DECLARATION.md](AI-DECLARATION.md).
+
 ## References
 
 [1] L. Grätz. *Cyclic Proofs for Quantified Dependent Assertion Logic.*

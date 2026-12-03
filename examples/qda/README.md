@@ -2,7 +2,8 @@
 
 Dependent assertions (QDA formulas) about sorting and selection programs,
 and the examples of Chapter 10 of the thesis [3] (references as in
-`src/qda/README.md`):
+`src/qda/README.md`; for the use of generative AI, see
+`src/qda/AI-DECLARATION.md`):
 
 * `insertion_sort.qda` (`insertion_sort.repeat`, the program of [4])
 * `selection_sort.qda` (`selection_sort.repeat`)
