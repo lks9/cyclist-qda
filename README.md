@@ -16,11 +16,16 @@ cyclist asl-while prove
 cyclist proc prove
 cyclist fo prove
 cyclist ltl prove
+cyclist qda prove
 cyclist checkproof
 ```
 
 Run `cyclist --help` for the command tree, or `cyclist COMMAND --help` for the
 options of a particular prover.
+
+`cyclist qda prove` verifies dependent assertions, formulas of quantified
+dependent assertion logic, about programs of the language Repeat_arr; see
+[src/qda/README.md](src/qda/README.md) and the examples in `examples/qda`.
 
 For information on building *Cyclist*, the available tools included and the papers underpinning those tools, visit
 

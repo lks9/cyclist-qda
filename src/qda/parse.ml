@@ -1,0 +1,795 @@
+(* Parsers (ASCII only) for Repeat_arr programs (.repeat files) and for QDA
+   specifications (.qda files).
+
+   Lexical syntax: identifiers [A-Za-z_][A-Za-z0-9_']*, integers, strings in
+   double quotes, comments // ... and /* ... */. Any non-ASCII byte is
+   rejected.
+
+   References [n] are those of src/qda/README.md. *)
+
+open Ast
+open Program
+
+exception Parse_error of string
+
+(* ------------------------------------------------------------------------- *)
+(* Lexer                                                                     *)
+(* ------------------------------------------------------------------------- *)
+
+type tok = INT of int | ID of string | STR of string | SYM of string | EOF
+type token = { tok : tok; line : int; col : int }
+
+let string_of_tok = function
+  | INT n -> string_of_int n
+  | ID s -> s
+  | STR s -> "\"" ^ s ^ "\""
+  | SYM s -> s
+  | EOF -> "end of input"
+
+let symbols =
+  (* longest first *)
+  [ "<->"; "&fn"; "->"; "<="; ">="; "=="; "!="; "&&"; "||"; ":=";
+    "("; ")"; "["; "]"; "{"; "}"; ","; ";"; ":"; "."; "@"; "="; "<"; ">";
+    "+"; "-"; "*"; "/"; "!"; "$"; "#"; "|" ]
+
+let lex (file : string) (s : string) : token array =
+  let n = String.length s in
+  let toks = ref [] in
+  let line = ref 1 and bol = ref 0 in
+  let err i msg =
+    raise (Parse_error (Printf.sprintf "%s:%d:%d: %s" file !line (i - !bol + 1) msg))
+  in
+  let i = ref 0 in
+  let push tok start = toks := { tok; line = !line; col = start - !bol + 1 } :: !toks in
+  let is_id_start c = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c = '_' in
+  let is_id c = is_id_start c || (c >= '0' && c <= '9') || c = '\'' in
+  while !i < n do
+    let c = s.[!i] in
+    if Char.code c > 127 then err !i "non-ASCII character (only ASCII input is accepted)"
+    else if c = '\n' then (incr i; incr line; bol := !i)
+    else if c = ' ' || c = '\t' || c = '\r' then incr i
+    else if c = '/' && !i + 1 < n && s.[!i + 1] = '/' then (
+      while !i < n && s.[!i] <> '\n' do
+        if Char.code s.[!i] > 127 then err !i "non-ASCII character (only ASCII input is accepted)";
+        incr i
+      done)
+    else if c = '/' && !i + 1 < n && s.[!i + 1] = '*' then (
+      i := !i + 2;
+      while !i + 1 < n && not (s.[!i] = '*' && s.[!i + 1] = '/') do
+        if Char.code s.[!i] > 127 then err !i "non-ASCII character (only ASCII input is accepted)";
+        if s.[!i] = '\n' then (incr line; bol := !i + 1);
+        incr i
+      done;
+      i := !i + 2)
+    else if c >= '0' && c <= '9' then (
+      let st = !i in
+      while !i < n && s.[!i] >= '0' && s.[!i] <= '9' do incr i done;
+      push (INT (int_of_string (String.sub s st (!i - st)))) st)
+    else if c = '&' && !i + 1 < n && s.[!i + 1] >= '0' && s.[!i + 1] <= '9' then (
+      (* the positional argument &n of a frame *)
+      let st = !i in
+      incr i;
+      while !i < n && s.[!i] >= '0' && s.[!i] <= '9' do incr i done;
+      push (ID (String.sub s st (!i - st))) st)
+    else if is_id_start c then (
+      let st = !i in
+      while !i < n && is_id s.[!i] do incr i done;
+      push (ID (String.sub s st (!i - st))) st)
+    else if c = '"' then (
+      let st = !i in
+      incr i;
+      while !i < n && s.[!i] <> '"' do incr i done;
+      if !i >= n then err st "unterminated string";
+      push (STR (String.sub s (st + 1) (!i - st - 1))) st;
+      incr i)
+    else
+      match
+        List.find_opt
+          (fun sym ->
+            let l = String.length sym in
+            !i + l <= n && String.sub s !i l = sym)
+          symbols
+      with
+      | Some sym ->
+          push (SYM sym) !i;
+          i := !i + String.length sym
+      | None -> err !i (Printf.sprintf "unexpected character '%c'" c)
+  done;
+  push EOF !i;
+  Array.of_list (List.rev !toks)
+
+(* ------------------------------------------------------------------------- *)
+(* Parser state                                                              *)
+(* ------------------------------------------------------------------------- *)
+
+type ps = { toks : token array; mutable pos : int; file : string }
+
+let peek p = p.toks.(p.pos).tok
+let peek2 p = if p.pos + 1 < Array.length p.toks then p.toks.(p.pos + 1).tok else EOF
+let advance p = if p.pos < Array.length p.toks - 1 then p.pos <- p.pos + 1
+
+let fail p msg =
+  let t = p.toks.(p.pos) in
+  raise
+    (Parse_error
+       (Printf.sprintf "%s:%d:%d: %s (found '%s')" p.file t.line t.col msg
+          (string_of_tok t.tok)))
+
+let expect p sym =
+  if peek p = SYM sym then advance p else fail p (Printf.sprintf "expected '%s'" sym)
+
+let expect_id p =
+  match peek p with ID s -> advance p; s | _ -> fail p "expected an identifier"
+
+let expect_kw p kw =
+  if peek p = ID kw then advance p else fail p (Printf.sprintf "expected '%s'" kw)
+
+let accept p sym = if peek p = SYM sym then (advance p; true) else false
+
+(* ------------------------------------------------------------------------- *)
+(* Pre-expressions                                                           *)
+(* ------------------------------------------------------------------------- *)
+
+type stx = string * letter list
+
+type ex =
+  | EInt of int
+  | EId of string
+  | EIdx of string * ex
+  | EFn
+  | ETrue
+  | EFalse
+  | EApp of string * ex list
+  | EAt of stx * ex
+  | EBin of string * ex * ex
+  | ENeg of ex
+  | ENot of ex
+  | EQuant of string * string * ex
+  | EBind of string * rel * string * ex
+  | EDia of rel * ex
+  | EBox of rel * ex
+
+(* relations *)
+let rec p_rel p = p_alt p
+
+and p_alt p =
+  let a = p_seq p in
+  if accept p "|" then RAlt (a, p_alt p) else a
+
+and p_seq p =
+  let a = p_star p in
+  if peek p = SYM "." then (advance p; RSeq (a, p_seq p)) else a
+
+and p_star p =
+  let a = p_ratom p in
+  let r = ref a in
+  while peek p = SYM "*" do advance p; r := RStar !r done;
+  !r
+
+and p_ratom p =
+  match peek p with
+  | INT n -> advance p; RLet (L n)
+  | SYM "$" -> advance p; RLet Dollar
+  | SYM "#" -> advance p; RLet Hash
+  | ID ("any" | "_") -> advance p; RAny
+  | ID "eps" -> advance p; REps
+  | ID "empty" -> advance p; REmpty
+  | SYM "(" -> advance p; let r = p_rel p in expect p ")"; r
+  | _ -> fail p "expected a relation (letter, $, #, any, eps, empty or '(')"
+
+let p_letter p =
+  match peek p with
+  | INT n -> advance p; L n
+  | SYM "$" -> advance p; Dollar
+  | SYM "#" -> advance p; Hash
+  | _ -> fail p "expected a letter of a dynamic index (number, $ or #)"
+
+(* state term after '@':  ID ('.' letter)* *)
+let p_stx p =
+  let b = expect_id p in
+  let path = ref [] in
+  while
+    peek p = SYM "."
+    && (match peek2 p with INT _ | SYM "$" | SYM "#" -> true | _ -> false)
+  do
+    advance p;
+    path := p_letter p :: !path
+  done;
+  (b, List.rev !path)
+
+let rec p_expr p = p_iff p
+
+and p_iff p =
+  let a = p_imp p in
+  if accept p "<->" then EBin ("<->", a, p_iff p) else a
+
+and p_imp p =
+  let a = p_or p in
+  if accept p "->" then EBin ("->", a, p_imp p) else a
+
+and p_or p =
+  let a = ref (p_and p) in
+  while accept p "||" do a := EBin ("||", !a, p_and p) done;
+  !a
+
+and p_and p =
+  let a = ref (p_not p) in
+  while accept p "&&" do a := EBin ("&&", !a, p_not p) done;
+  !a
+
+and p_not p =
+  match peek p with
+  | SYM "!" -> advance p; ENot (p_not p)
+  | ID ("exists" | "forall" as q) ->
+      (* exists<alpha> s. phi and forall[alpha] s. phi (a state variable,
+         like <alpha> and [alpha]), or exists k. phi and forall k. phi *)
+      advance p;
+      let opn, cls = if q = "exists" then ("<", ">") else ("[", "]") in
+      if accept p opn then (
+        let r = p_rel p in
+        expect p cls;
+        let s = expect_id p in
+        expect p ".";
+        EBind (q, r, s, p_expr p))
+      else
+        let k = expect_id p in
+        expect p ".";
+        EQuant (q, k, p_expr p)
+  | ID "here" ->
+      advance p;
+      let s = expect_id p in
+      expect p ".";
+      EBind ("exists", REps, s, p_expr p)
+  | SYM "<" ->
+      advance p;
+      let r = p_rel p in
+      expect p ">";
+      EDia (r, p_not p)
+  | SYM "[" ->
+      advance p;
+      let r = p_rel p in
+      expect p "]";
+      EBox (r, p_not p)
+  | _ -> p_cmp p
+
+and p_cmp p =
+  let a = p_sum p in
+  match peek p with
+  | SYM (("<=" | "<" | ">=" | ">" | "==" | "!=") as op) ->
+      advance p;
+      EBin (op, a, p_sum p)
+  | _ -> a
+
+and p_sum p =
+  let a = ref (p_prod p) in
+  let continue = ref true in
+  while !continue do
+    match peek p with
+    | SYM (("+" | "-") as op) -> advance p; a := EBin (op, !a, p_prod p)
+    | _ -> continue := false
+  done;
+  !a
+
+and p_prod p =
+  let a = ref (p_unary p) in
+  while accept p "*" do a := EBin ("*", !a, p_unary p) done;
+  !a
+
+and p_unary p =
+  match peek p with
+  | SYM "-" -> advance p; ENeg (p_unary p)
+  | SYM "!" -> advance p; ENot (p_unary p)
+  | _ -> p_atom p
+
+and p_atom p =
+  match peek p with
+  | INT n -> advance p; EInt n
+  | SYM "&fn" -> advance p; EFn
+  | SYM "@" ->
+      advance p;
+      let s = p_stx p in
+      EAt (s, p_atom p)
+  | SYM "(" ->
+      advance p;
+      let e = p_expr p in
+      expect p ")";
+      e
+  | ID "TRUE" -> advance p; ETrue
+  | ID "FALSE" -> advance p; EFalse
+  | ID x -> (
+      advance p;
+      match peek p with
+      | SYM "[" ->
+          advance p;
+          let i = p_expr p in
+          expect p "]";
+          EIdx (x, i)
+      | SYM "(" ->
+          advance p;
+          let args = ref [] in
+          if peek p <> SYM ")" then (
+            args := [ p_expr p ];
+            while accept p "," do args := p_expr p :: !args done);
+          expect p ")";
+          EApp (x, List.rev !args)
+      | _ -> EId x)
+  | _ -> fail p "expected an expression"
+
+(* ------------------------------------------------------------------------- *)
+(* Conversion of pre-expressions                                             *)
+(* ------------------------------------------------------------------------- *)
+
+type macro = { mparams : string list; mbody : ex }
+
+type env = {
+  consts : (string * int) list;  (** integer constants, incl. procedure identifiers *)
+  macros : (string, macro) Hashtbl.t;
+  lvars : string list;
+  in_program : bool;
+  file : string;
+  rels : (string * int) list;  (** relation symbols and their arities *)
+}
+
+let cerr env msg = raise (Parse_error (env.file ^ ": " ^ msg))
+let st_of_stx (b, path) = { base = (if b = "eps" then Eps else SV b); path }
+let fresh_ctr = ref 0
+
+(* Substitute macro parameters; rename bound logic/state variables of the
+   body apart. *)
+let rec subst_ex (m : (string * ex) list) e =
+  let s = subst_ex m in
+  match e with
+  | EInt _ | EFn | ETrue | EFalse -> e
+  | EId x -> ( match List.assoc_opt x m with Some a -> a | None -> e)
+  | EIdx (x, i) -> (
+      match List.assoc_opt x m with
+      | None -> EIdx (x, s i)
+      | Some (EId y) -> EIdx (y, s i)
+      | Some (EAt (st, EId y)) -> EAt (st, EIdx (y, s i))
+      | Some _ -> raise (Parse_error ("macro argument for array parameter " ^ x
+                                       ^ " must be a designator x or @s x")))
+  | EApp (f, args) -> EApp (f, List.map s args)
+  | EAt ((b, path), e) ->
+      let b' =
+        match List.assoc_opt b m with
+        | Some (EId y) -> y
+        | Some _ -> raise (Parse_error "state parameter must be a state variable")
+        | None -> b
+      in
+      EAt ((b', path), s e)
+  | EBin (op, a, b) -> EBin (op, s a, s b)
+  | ENeg a -> ENeg (s a)
+  | ENot a -> ENot (s a)
+  | EQuant (q, k, b) ->
+      incr fresh_ctr;
+      let k' = k ^ "__" ^ string_of_int !fresh_ctr in
+      EQuant (q, k', subst_ex ((k, EId k') :: m) b)
+  | EBind (q, r, sv, b) ->
+      incr fresh_ctr;
+      let sv' = sv ^ "__" ^ string_of_int !fresh_ctr in
+      EBind (q, r, sv', subst_ex ((sv, EId sv') :: m) b)
+  | EDia (r, b) -> EDia (r, s b)
+  | EBox (r, b) -> EBox (r, s b)
+
+let expand env name args =
+  match Hashtbl.find_opt env.macros name with
+  | None -> None
+  | Some mac ->
+      if List.length args <> List.length mac.mparams then
+        cerr env (Printf.sprintf "macro %s expects %d arguments" name (List.length mac.mparams));
+      Some (subst_ex (List.combine mac.mparams args) mac.mbody)
+
+let is_formula_ex = function
+  | EBin (("<=" | "<" | ">=" | ">" | "==" | "!=" | "&&" | "||" | "->" | "<->"), _, _)
+  | ENot _ | ETrue | EFalse | EQuant _ | EBind _ | EDia _ | EBox _ ->
+      true
+  | EApp ("Perm", _) -> true
+  | _ -> false
+
+let rec to_term env e : term =
+  match e with
+  | EInt n -> Num n
+  | EId x -> (
+      if List.mem x env.lvars then LV x
+      else
+        match List.assoc_opt x env.consts with
+        | Some n -> Num n
+        | None -> (
+            match expand env x [] with
+            | Some e' -> to_term env e'
+            | None -> Var (x, Num 0)))
+  | EIdx (x, i) -> Var (x, to_term env i)
+  | EFn ->
+      if env.in_program then cerr env "&fn may not occur in programs";
+      Fn
+  | EAt (s, e) ->
+      if env.in_program then cerr env "@ may not occur in programs";
+      AtT (st_of_stx s, to_term env e)
+  | EBin ("+", a, b) -> Add (to_term env a, to_term env b)
+  | EBin ("-", a, b) -> Sub (to_term env a, to_term env b)
+  | EBin ("*", a, b) ->
+      if env.in_program then cerr env "multiplication may not occur in programs";
+      Mul (to_term env a, to_term env b)
+  | ENeg a -> Neg (to_term env a)
+  | EApp (f, args) -> (
+      match expand env f args with
+      | Some e' -> to_term env e'
+      | None ->
+          if f = "Perm" then Cond (to_form env e)
+          else cerr env ("unknown macro " ^ f))
+  | ETrue -> Cond tru_c
+  | EFalse -> Cond (Cmp (Le, Num 1, Num 0))
+  | _ -> Cond (to_form env e)
+
+and to_form env e : form =
+  let tt = to_term env and tf = to_form env in
+  match e with
+  | EBin ("<=", a, b) -> Cmp (Le, tt a, tt b)
+  | EBin ("<", a, b) -> Cmp (Lt, tt a, tt b)
+  | EBin (">=", a, b) -> Cmp (Le, tt b, tt a)
+  | EBin (">", a, b) -> Cmp (Lt, tt b, tt a)
+  | EBin ("==", a, b) -> Cmp (Eq, tt a, tt b)
+  | EBin ("!=", a, b) -> Not (Cmp (Eq, tt a, tt b))
+  | EBin ("&&", a, b) -> And (tf a, tf b)
+  | EBin ("||", a, b) -> Or (tf a, tf b)
+  | EBin ("->", a, b) -> Imp (tf a, tf b)
+  | EBin ("<->", a, b) -> Iff (tf a, tf b)
+  | ENot a -> Not (tf a)
+  | ETrue -> if env.in_program then tru_c else Tru
+  | EFalse -> if env.in_program then Cmp (Le, Num 1, Num 0) else Fls
+  | EQuant (q, k, b) ->
+      if env.in_program then cerr env "quantifiers may not occur in programs";
+      let b' = to_form { env with lvars = k :: env.lvars } b in
+      if q = "exists" then ExI (k, b') else AllI (k, b')
+  | EBind (q, r, s, b) ->
+      if env.in_program then cerr env "binders may not occur in programs";
+      let b' = to_form env b in
+      if q = "exists" then ExB (r, s, b') else AllB (r, s, b')
+  | EDia (r, b) -> Dia (r, tf b)
+  | EBox (r, b) -> Box (r, tf b)
+  | EAt (s, b) when is_formula_ex b || (match b with EApp _ | EId _ -> true | _ -> false) -> (
+      match b with
+      | EApp (f, _) when List.mem_assoc f env.rels -> At (st_of_stx s, tf b)
+      | EApp (f, args) when f <> "Perm" -> (
+          match expand env f args with
+          | Some b' -> tf (EAt (s, b'))
+          | None -> cerr env ("unknown macro " ^ f))
+      | EId x when Hashtbl.mem env.macros x -> (
+          match expand env x [] with Some b' -> tf (EAt (s, b')) | None -> assert false)
+      | EId _ -> cerr env "a term is used where a formula is expected"
+      | _ -> At (st_of_stx s, tf b))
+  | EApp ("Perm", [ a; b; l; h ]) ->
+      if env.in_program then cerr env "Perm may not occur in programs";
+      let des = function
+        | EId x -> DCur x
+        | EAt (s, EId x) -> DAt (st_of_stx s, x)
+        | _ -> cerr env "arguments 1 and 2 of Perm must be designators x or @s x"
+      in
+      Perm (des a, des b, tt l, tt h)
+  | EApp ("Perm", _) -> cerr env "Perm expects 4 arguments"
+  | EApp (f, args) when List.mem_assoc f env.rels ->
+      if env.in_program then cerr env ("the relation " ^ f ^ " may not occur in programs");
+      if List.length args <> List.assoc f env.rels then
+        cerr env (Printf.sprintf "relation %s expects %d arguments" f (List.assoc f env.rels));
+      Pred (f, List.map tt args)
+  | EApp (f, args) -> (
+      match expand env f args with
+      | Some e' -> tf e'
+      | None -> cerr env ("unknown macro " ^ f))
+  | EId x when Hashtbl.mem env.macros x -> (
+      match expand env x [] with Some e' -> tf e' | None -> assert false)
+  | _ -> cerr env "a term is used where a formula (condition) is expected"
+
+(* ------------------------------------------------------------------------- *)
+(* Programs                                                                  *)
+(* ------------------------------------------------------------------------- *)
+
+type pre_stmt =
+  | PCall of ex * (bool * string) list
+  | PAssign of string * ex * ex
+  | PIf of ex
+  | PDone
+
+type pre_proc = { pname : string; pparams : string list; pbody : pre_stmt list }
+
+let p_proc p =
+  expect_kw p "fn";
+  let name = expect_id p in
+  if peek p = SYM "[" then
+    fail p ("the identifier of a procedure is given by a constant: const " ^ name ^ " = <n>");
+  expect p "(";
+  let params = ref [] in
+  if peek p <> SYM ")" then (
+    params := [ expect_id p ];
+    while accept p "," do params := expect_id p :: !params done);
+  expect p ")";
+  let body = ref [] in
+  let idx = ref 0 in
+  let finished = ref false in
+  while not !finished do
+    (match peek p with
+    | INT n ->
+        if n <> !idx then fail p (Printf.sprintf "line label %d, but this is line %d" n !idx);
+        advance p
+    | _ -> ());
+    (match peek p with
+    | ID "repeat" -> advance p; finished := true
+    | ID "done" ->
+        advance p;
+        body := PDone :: !body;
+        finished := true
+    | ID "call" ->
+        advance p;
+        let target =
+          match peek p with
+          | ID x -> advance p; EId x
+          | INT n -> advance p; EInt n
+          | SYM "(" -> advance p; let e = p_expr p in expect p ")"; e
+          | _ -> fail p "expected call target"
+        in
+        expect p "(";
+        let args = ref [] in
+        let p_arg () =
+          if peek p = ID "ref" then (advance p; (true, expect_id p)) else (false, expect_id p)
+        in
+        if peek p <> SYM ")" then (
+          args := [ p_arg () ];
+          while accept p "," do args := p_arg () :: !args done);
+        expect p ")";
+        body := PCall (target, List.rev !args) :: !body
+    | ID "if" ->
+        advance p;
+        let c = p_expr p in
+        expect_kw p "return";
+        body := PIf c :: !body
+    | ID x when peek2 p = SYM "=" || peek2 p = SYM "[" ->
+        advance p;
+        let i = if accept p "[" then (let i = p_expr p in expect p "]"; i) else EInt 0 in
+        expect p "=";
+        body := PAssign (x, i, p_expr p) :: !body
+    | EOF -> fail p ("procedure " ^ name ^ " must end with 'repeat' or 'done'")
+    | _ -> fail p "expected a statement");
+    ignore (accept p ";");
+    incr idx
+  done;
+  { pname = name; pparams = List.rev !params; pbody = List.rev !body }
+
+let check_dup file l what =
+  let rec go = function
+    | [] -> ()
+    | x :: xs -> if List.mem x xs then raise (Parse_error (file ^ ": duplicate " ^ what ^ " " ^ x)) else go xs
+  in
+  go l
+
+(** NAME = n  (after "const"), n an integer literal. *)
+let p_const_value p =
+  let name = expect_id p in
+  expect p "=";
+  let neg = accept p "-" in
+  let v = match peek p with INT n -> advance p; if neg then -n else n | _ -> fail p "expected an integer" in
+  if peek p = SYM ";" then fail p "no semicolon after a constant definition";
+  (name, v)
+
+(** const NAME = n *)
+let p_const p consts =
+  expect_kw p "const";
+  let name, v = p_const_value p in
+  if List.mem_assoc name consts then fail p ("constant " ^ name ^ " is declared twice");
+  (name, v)
+
+let parse_program_string ?(file = "<program>") (s : string) : program =
+  let p = { toks = lex file s; pos = 0; file } in
+  let pre = ref [] and consts = ref [] in
+  while peek p <> EOF do
+    match peek p with
+    | ID "const" -> consts := !consts @ [ p_const p !consts ]
+    | ID "fn" -> pre := p_proc p :: !pre
+    | _ -> fail p "expected 'const' or 'fn'"
+  done;
+  let pre = List.rev !pre in
+  check_dup file (List.map (fun pp -> pp.pname) pre) "procedure";
+  (* procedure identifiers: the constant of the same name (required) *)
+  let ids =
+    List.map
+      (fun pp ->
+        match List.assoc_opt pp.pname !consts with
+        | Some n -> (pp.pname, n)
+        | None -> raise (Parse_error (file ^ ": no identifier for procedure " ^ pp.pname ^ " (const " ^ pp.pname ^ " = <n>)")))
+      pre
+  in
+  let id_values = List.map snd ids in
+  check_dup file (List.map string_of_int id_values) "procedure identifier";
+  let consts = !consts in
+  let is_const x = List.mem_assoc x consts in
+  let env = { consts; macros = Hashtbl.create 1; lvars = []; in_program = true; file; rels = [] } in
+  let conv pp =
+    check_dup file pp.pparams ("parameter in " ^ pp.pname ^ ":");
+    List.iter
+      (fun x -> if is_const x then raise (Parse_error (file ^ ": constant " ^ x ^ " used as a parameter of " ^ pp.pname)))
+      pp.pparams;
+    let stmts =
+      List.map
+        (function
+          | PDone -> IfRet tru_c
+          | PIf c -> IfRet (to_form env c)
+          | PAssign (x, i, e) ->
+              if is_const x then raise (Parse_error (file ^ ": assignment to constant " ^ x ^ " in " ^ pp.pname));
+              Assign (x, to_term env i, to_term env e)
+          | PCall (t, args) ->
+              let refs = List.filter_map (fun (r, y) -> if r then Some y else None) args in
+              check_dup file refs ("ref argument in a call in " ^ pp.pname ^ ":");
+              List.iter
+                (fun (_, y) -> if is_const y then raise (Parse_error (file ^ ": constant " ^ y ^ " used as an argument in " ^ pp.pname)))
+                args;
+              Call (to_term env t, List.map (fun (r, y) -> if r then ByRef y else ByVal y) args))
+        pp.pbody
+    in
+    { name = pp.pname; id = List.assoc pp.pname ids; params = pp.pparams; body = Array.of_list stmts }
+  in
+  let procs = List.map conv pre in
+  let vars = program_vars procs in
+  (match List.find_opt (fun x -> positional x <> None) vars with
+  | Some x -> raise (Parse_error (file ^ ": the positional argument " ^ x ^ " may not occur in programs"))
+  | None -> ());
+  { procs; vars; consts }
+
+let read_file f =
+  let ic = open_in_bin f in
+  let n = in_channel_length ic in
+  let s = really_input_string ic n in
+  close_in ic;
+  s
+
+let parse_program_file f = parse_program_string ~file:f (read_file f)
+
+
+(* ------------------------------------------------------------------------- *)
+(* Input files (.qda): QDA formulas to prove, with abbreviations             *)
+(* ------------------------------------------------------------------------- *)
+
+(* An input file contains nothing but QDA formulas and abbreviations:
+
+     program "file.repeat";            the program P that validity refers to
+     const N = 3                        an integer constant
+     define Name := phi;                an abbreviation (formula or term)
+     define Name(x, y) := phi;          ... with parameters
+     assert name: phi;                  a QDA formula phi, to prove |=QDA phi
+
+   An abbreviation is expanded where it is used. There are no other items:
+   assumptions such as pre-conditions are abbreviations that occur on the
+   left of an implication, as in Chapter 10 of [3]. *)
+
+type goal = {
+  gname : string;
+  gform : form;
+  gline : int;
+  gassume : bool;  (** assume name: phi (not proved, trusted) *)
+}
+
+type input = {
+  program_file : string option;
+  program : program;
+  goals : goal list;
+  defs : (string * form) list;  (** formula abbreviations without parameters *)
+  relations : (string * int) list;  (** relation R/n *)
+  axioms : (string * form) list;  (** axiom name: phi (closed rigid formulas, trusted) *)
+}
+
+type pre_item =
+  | IConst of string * int
+  | IProgram of string
+  | IDefine of string * string list * ex
+  | IAssert of string * ex * int
+  | IRelation of string * int
+  | IAxiom of string * ex
+  | IAssume of string * ex * int
+
+let p_items p =
+  let items = ref [] in
+  while peek p <> EOF do
+    (match peek p with
+    | ID "program" -> (
+        advance p;
+        match peek p with
+        | STR s -> advance p; expect p ";"; items := IProgram s :: !items
+        | _ -> fail p "expected a file name in double quotes")
+    | ID "const" ->
+        advance p;
+        let name, v = p_const_value p in
+        items := IConst (name, v) :: !items
+    | ID "define" ->
+        advance p;
+        let name = expect_id p in
+        let params = ref [] in
+        if accept p "(" then (
+          if peek p <> SYM ")" then (
+            params := [ expect_id p ];
+            while accept p "," do params := expect_id p :: !params done);
+          expect p ")");
+        expect p ":=";
+        let body = p_expr p in
+        expect p ";";
+        items := IDefine (name, List.rev !params, body) :: !items
+    | ID ("assert" | "assume" as kw) ->
+        let line = p.toks.(p.pos).line in
+        advance p;
+        let name = expect_id p in
+        expect p ":";
+        let e = p_expr p in
+        expect p ";";
+        items := (if kw = "assert" then IAssert (name, e, line) else IAssume (name, e, line)) :: !items
+    | ID "relation" ->
+        advance p;
+        let name = expect_id p in
+        expect p "/";
+        let n = match peek p with INT n when n >= 1 -> advance p; n | _ -> fail p "expected the arity (at least 1)" in
+        expect p ";";
+        items := IRelation (name, n) :: !items
+    | ID "axiom" ->
+        advance p;
+        let name = expect_id p in
+        expect p ":";
+        let e = p_expr p in
+        expect p ";";
+        items := IAxiom (name, e) :: !items
+    | _ -> fail p "expected 'program', 'const', 'define', 'relation', 'axiom', 'assert' or 'assume'");
+    ()
+  done;
+  List.rev !items
+
+(** Parse an input file. If it names a program file (relative to the input
+    file) and no program is given, that program is loaded. *)
+let parse_input_file ?program (f : string) : input =
+  let s = read_file f in
+  let p = { toks = lex f s; pos = 0; file = f } in
+  let pre = p_items p in
+  let pfile =
+    List.fold_left (fun acc it -> match it with IProgram s -> Some s | _ -> acc) None pre
+    |> Option.map (fun s -> if Filename.is_relative s then Filename.concat (Filename.dirname f) s else s)
+  in
+  let prog =
+    match (program, pfile) with
+    | Some pr, _ -> pr
+    | None, Some pf -> parse_program_file pf
+    | None, None -> raise (Parse_error (f ^ ": no program given"))
+  in
+  let env = ref { consts = prog.consts; macros = Hashtbl.create 16; lvars = []; in_program = false; file = f; rels = [] } in
+  let goals = ref [] and defs = ref [] and axioms = ref [] in
+  List.iter
+    (fun it ->
+      let e = !env in
+      match it with
+      | IProgram _ -> ()
+      | IConst (n, v) ->
+          if List.mem_assoc n e.consts then cerr e ("constant " ^ n ^ " is declared twice");
+          env := { e with consts = e.consts @ [ (n, v) ] }
+      | IDefine (n, ps, body) ->
+          if n = "Perm" then cerr e "Perm is built in (Def. C.1 of [1])";
+          if List.mem_assoc n e.rels then cerr e (n ^ " is a relation");
+          if Hashtbl.mem e.macros n then cerr e (n ^ " is defined twice");
+          Hashtbl.replace e.macros n { mparams = ps; mbody = body };
+          (if ps = [] && is_formula_ex body then
+             try defs := (n, to_form e body) :: !defs with Parse_error _ -> ())
+      | IAssert (n, ex, line) | IAssume (n, ex, line) ->
+          if List.exists (fun g -> g.gname = n) !goals || List.mem_assoc n !axioms then cerr e (n ^ " is declared twice");
+          let gassume = match it with IAssume _ -> true | _ -> false in
+          goals := { gname = n; gform = to_form e ex; gline = line; gassume } :: !goals
+      | IRelation (n, k) ->
+          if n = "Perm" || Hashtbl.mem e.macros n || List.mem_assoc n e.rels then cerr e (n ^ " is declared twice");
+          env := { e with rels = e.rels @ [ (n, k) ] }
+      | IAxiom (n, ex) ->
+          if List.exists (fun g -> g.gname = n) !goals || List.mem_assoc n !axioms then cerr e (n ^ " is declared twice");
+          let a = to_form e ex in
+          (* an axiom is about the relations and numbers only: closed and rigid *)
+          if not (is_dist_rigid_f a && fv_form a = ([], [])) then
+            cerr e ("axiom " ^ n ^ ": an axiom must be closed and may not refer to states or program variables");
+          axioms := (n, a) :: !axioms)
+    pre;
+  {
+    program_file = pfile;
+    program = prog;
+    goals = List.rev !goals;
+    defs = List.rev !defs;
+    relations = !env.rels;
+    axioms = List.rev !axioms;
+  }

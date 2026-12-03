@@ -1,0 +1,6 @@
+(library
+ (name qda)
+ (public_name cyclist.qda)
+ (libraries lib generic cmdliner unix str)
+ (flags
+  (:standard -w -9-27-26-32-33-35-37-39-69)))

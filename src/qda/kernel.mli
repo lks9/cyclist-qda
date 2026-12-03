@@ -1,0 +1,198 @@
+(** The rules of the calculus: the primitive rules (Figs. 2-5 and 7 of
+    [1]), two derived rules with a proof by hand (repL/repR on every
+    formula; keep*, fn, arith), and the schemas of the other derived rules
+    with their instances (see kernel.ml and doc/calculus.md).
+
+    A rule application ([app]) can only be made here: its type is private.
+    So every derivation of [Deriv], and every lemma, consists of
+    applications of these rules.
+
+    References [n] are those of src/qda/README.md. *)
+
+(** A rule does not apply (a side condition fails). *)
+exception Inapplicable of string
+
+val fail : ('a, unit, string, 'b) format4 -> 'a
+
+type kind = Logical | Program | Lemma of string
+
+type prem = Seq.t * Generic.Tagpairs.t * Generic.Tagpairs.t
+
+type app = private {
+  conc : Seq.t;
+  name : string;
+  kind : kind;
+  prems : prem list;
+  nest : bool;
+  eig : string list;
+}
+
+module FS = Seq.FS
+
+val prog : Program.program ref
+
+type lemma = private { lname : string; lseq : Seq.t }
+
+(** Register a proved sequent for [lemma_ax]. Only [Deriv.register_lemma]
+    calls this, after checking the proof. *)
+val register_lemma : string -> Seq.t -> unit
+
+(** Register an assumption of the input (assume name: phi) as a lemma
+    without proof: trusted, like the program and the axioms. Results are
+    relative to the assumptions; [assumptions] lists them. *)
+val assume_lemma : string -> Seq.t -> unit
+
+val assumptions : string list ref
+
+val find_lemma : string -> lemma option
+
+val require_ante : Seq.t -> FS.elt -> string -> unit
+
+val require_succ : Seq.t -> FS.elt -> string -> unit
+
+val nonrigid : Ast.sf -> bool
+
+val fresh_in : Seq.t -> string -> bool
+
+val fresh_lv_in : Seq.t -> string -> bool
+
+val id : Seq.t -> app
+
+val mem_empty_l : Seq.t -> app
+
+val arith :
+  ?hyps:Ast.form list -> ?goals:Ast.form list -> Seq.t -> app
+
+val wk : Seq.t -> Seq.t -> app
+
+val subst :
+  Seq.t ->
+  Seq.t ->
+  st:(string * Ast.st) list -> lv:(string * Ast.term) list -> app
+
+val cut : Seq.t -> Ast.sf -> app
+
+val lab : Ast.st -> Ast.form -> Ast.sf
+
+val imp_l : Seq.t -> FS.elt -> app
+
+val imp_r : Seq.t -> FS.elt -> app
+
+val definition : Ast.form -> Ast.form option
+
+val unfold : Seq.t -> Ast.sf -> app
+
+val binder_l : ?fresh:string -> Seq.t -> FS.elt -> app
+
+val witness_r : Seq.t -> FS.elt -> Ast.st -> app
+
+val rigid_witness : Ast.term -> bool
+
+val term_witness : Seq.t -> Ast.sf -> Ast.term -> app
+
+val mem_l : ?fresh:string -> Seq.t -> FS.elt -> app
+
+val star_l : ?fresh:string -> Seq.t -> FS.elt -> app
+
+val prefix : Seq.t -> Ast.st -> Ast.st -> app
+
+val mem_r :
+  ?mu:Ast.st -> ?letter:Ast.letter -> Seq.t -> FS.elt -> app
+
+val lemma_ax :
+  Seq.t ->
+  string ->
+  st:(string * Ast.st) list -> lv:(string * Ast.term) list -> app
+
+val tar_of : Seq.t -> Ast.st -> int option
+
+val cur_proc : Seq.t -> Ast.st -> Program.proc option
+
+val tar_eq : Ast.st -> int -> Ast.sf
+
+val cond_at : Ast.st -> int -> Ast.form -> Ast.sf
+
+val ncond_at : Ast.st -> int -> Ast.form -> Ast.sf
+
+val present : Seq.t -> Ast.sf -> bool
+
+(** [Q(tau)] is in the succedent. *)
+val succQ : Seq.t -> Ast.st -> bool
+
+val split_last : Ast.st -> (Ast.st * Ast.letter) option
+
+val step_forward : Seq.t -> Ast.st -> app
+
+val start : Seq.t -> app
+
+val root : Seq.t -> app
+
+val if_ : Seq.t -> Ast.st -> app
+
+val pred : Seq.t -> Ast.st -> app
+
+val predret : Seq.t -> Ast.st -> app
+
+val closing : Seq.t -> app
+
+val keep_repl : Seq.t -> Ast.st -> string -> Ast.des option
+
+val fn_instances : Ast.form list -> Ast.form list
+
+val rep : Seq.t -> FS.elt -> app
+
+val keep_normaliser : Seq.t -> Ast.form -> Ast.form
+
+val keep_norm : Seq.t -> Ast.form -> Ast.form
+
+val keep_arith :
+  ?hyps:Ast.form list ->
+  ?goals:Ast.form list -> ?quick:bool -> Seq.t -> app
+
+(** Derivations of schemas: a rule application with the derivations of its
+    premises, a premise of the schema, or a leaf closed in each instance. *)
+type pf = PRule of app * pf list | POpen of int | PLeaf
+
+type schema = private {
+  sname : string;
+  sconc : Seq.t;
+  sprems : Seq.t list;
+  sleaves : Seq.t list;
+  seigen_st : string list;
+  seigen_lv : string list;
+  spf : pf;
+}
+
+type inst = {
+  i_st : (string * Ast.st) list;
+  i_lv : (string * Ast.term) list;
+  i_fm : (string * (string list * string list * Ast.form)) list;
+  i_rl : (string * Ast.rel) list;
+  i_sf : (string * Ast.sf) list;
+}
+
+val no_inst : inst
+
+val is_meta_name : string -> bool
+
+val meta_sf : string -> Ast.sf
+
+val seq_metas : Seq.t -> string list
+
+val is_meta_sf : Ast.sf -> bool
+
+val seq_names : Seq.t -> string list
+
+(** Check a derivation of a schema; raises [Inapplicable] if it is not one. *)
+val make_schema :
+  string -> conc:Seq.t -> prems:Seq.t list -> pf -> schema
+
+val schema_leaves : schema -> Seq.t list
+
+val instance : schema -> inst -> Seq.t -> Seq.t list * Seq.t list
+
+(** The instance of a schema in a sequent; the applications close its leaves
+    (in the order of [instance]). *)
+val apply : ?name:string -> schema -> inst -> Seq.t -> app list -> app
+
+val string_of_schema : schema -> string
