@@ -2,7 +2,10 @@
 # Run the QDA tests and pack their results into a tar.gz archive together
 # with a description of the machine (CPU, memory, operating system, versions
 # of OCaml and Z3, the git commit, the depth bound) and the times per file
-# (results/times.tsv). Usage: archive.sh [ARCHIVE.tar.gz]
+# (results/times.tsv). The run prints statistics (QDA_STATS=1, unless set
+# otherwise) at the end of every log. lscpu.txt leaves out the
+# Vulnerability lines of lscpu (the mitigation state of the machine).
+# Usage: archive.sh [ARCHIVE.tar.gz]
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
@@ -12,6 +15,7 @@ archive=${1:-$root/$name.tar.gz}
 tmp=$(mktemp -d)
 dir=$tmp/$name
 mkdir -p "$dir"
+export QDA_STATS=${QDA_STATS:-1}
 
 start=$(date -u +%s)
 "$here/run.sh" "$dir/results"; status=$?
@@ -23,6 +27,7 @@ end=$(date -u +%s)
   echo "jobs:           ${JOBS:-$(nproc 2>/dev/null || echo 1)}"
   echo "timeout (s):    ${TIMEOUT:-300} per file"
   echo "depth bound:    ${QDA_CYCBOUND:-default (24 for loops, 12 + 4 per call site for recursion)}"
+  echo "statistics:     QDA_STATS=$QDA_STATS"
   echo "tests passed:   $([ $status -eq 0 ] && echo yes || echo no)"
   echo "git commit:     $(git -C "$root" rev-parse HEAD 2>/dev/null)$(git -C "$root" diff --quiet 2>/dev/null || echo ' (modified)')"
   echo "kernel:         $(uname -srvm)"
@@ -33,7 +38,7 @@ end=$(date -u +%s)
   echo "ocaml:          $(ocamlfind ocamlopt -version 2>/dev/null || ocaml -version 2>/dev/null)"
   echo "z3:             $(z3 --version 2>/dev/null)"
 } > "$dir/machine.txt"
-lscpu > "$dir/lscpu.txt" 2>/dev/null
+lscpu 2>/dev/null | grep -v '^Vulnerability' > "$dir/lscpu.txt"
 
 tar -C "$tmp" -czf "$archive" "$name"
 rm -rf "$tmp"

@@ -211,7 +211,8 @@ the proved assertions with the expected ones (`benchmarks/qda/tests.txt`),
 including negative tests (wrong assertions, buggy programs).
 `make -C benchmarks/qda archive` packs the results of a run, with a description of the machine, into
 a `tar.gz` archive; `results/times.tsv` has the wall clock and CPU times
-per file. Timings belong in such archives, not in the
+per file, and every log ends with the statistics of the run
+(`QDA_STATS=1`). Timings belong in such archives, not in the
 documentation.
 
 ## References
