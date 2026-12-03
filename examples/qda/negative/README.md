@@ -1,0 +1,22 @@
+Negative tests. Each file differs from one of the examples in `..` (or uses a
+program that differs from the example's program) in one place; exactly the
+assertions affected by the change fail (see `benchmarks/qda/tests.txt` for the
+expected results).
+
+| File | Change |
+|---|---|
+| `min_wrong.qda` | `aRes` assumes `a >= b` instead of `a <= b` |
+| `wrongcmp.qda` / `insert_wrongcmp.repeat` | INSERT returns if `a[pos-1] >= a[pos]` |
+| `noswap.qda` / `insert_noswap.repeat` | INSERT line 3 is `a[pos-1] = a[pos]`: sorted, but no permutation |
+| `noinc.qda` / `loop_noinc.repeat` | SORT_LOOP line 2 is `pos = pos + 0`: does not terminate |
+| `pos0.qda` / `sort_pos0.repeat` | SORT starts with `pos = 0` |
+| `wrong_post.qda` | `sortPost` claims sortedness up to `@old len + 1` |
+| `sel_noswap.qda` / `sel_noswap.repeat` | the swap of SEL writes `a[i]` twice, so the array is not changed: the permutation still holds, sortedness fails |
+| `sel_minbound.qda` / `sel_minbound.repeat` | MIN stops one element too early |
+| `sel_weak_invariant.qda` | invariant `selSort` without `Part(a, i, len)`: not inductive |
+| `twice_wrong.qda` | `twice.qda` with two wrong assertions: `old` instead of `mid` (sorting twice is not the identity) and `mid` bound to line 0 |
+| `qsort_loop.qda` / `qsort_loop.repeat` | QSORT calls itself with the same bounds (non-terminating recursion) |
+| `cmp_wrongcmp.qda` / `cmp_wrongcmp.repeat` | CMP compares the wrong way round (`a[i] <= a[i-1]`): its contract does not hold and the array is not sorted |
+| `adt_nototal.qda` (uses `../adt_sort.repeat`) | the order `Le` lacks the totality axiom: after `c != 1`, `Le(a[pos], a[pos-1])` does not follow, so the swap need not sort |
+| `merge_wrongcmp.qda` / `merge_wrongcmp.repeat` | TRYL takes the larger head (`a[i] < a[j]` instead of `a[j] < a[i]`): the merge is not sorted |
+| `gcd_noterm.qda` / `gcd_noterm.repeat` | SUB does not subtract: GCD does not terminate if `a != b`; the variant assertion `gcdVar` and `gcdRet` are false |

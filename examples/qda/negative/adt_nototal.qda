@@ -1,0 +1,45 @@
+// NEGATIVE: the axiom of totality (leTotal) is missing. When CMP returns
+// c != 1, not Le(a[pos-1], a[pos]) does not give Le(a[pos], a[pos-1]), so
+// the swap need not sort: no assertion with Sorted may be proved.
+//
+// Insertion sort by an external comparison CMP, for any total order: Le is
+// an uninterpreted relation between integers, of which only transitivity
+// and totality are known (so also total preorders, e.g. a comparison by a
+// key, where different elements may be equivalent; reflexivity follows from
+// totality, antisymmetry is not needed), and CMP is only known by its
+// contract (an assumption about unknown code). The assertions hold for every
+// interpretation of Le that satisfies the axioms and every implementation
+// of CMP that satisfies its contract.
+
+program "../adt_sort.repeat";
+
+relation Le/2;
+
+axiom leTrans: forall x. forall y. forall z. (Le(x, y) && Le(y, z) -> Le(x, z));
+
+// the contract of the external comparison CMP(a, i, j, ref c), with the
+// arguments by position: &1 = a, &2 = i, &3 = j, &4 = c (not proved:
+// assumed): c = 1 iff a[i] is not above a[j] in the order Le
+assume cmpSpec: <0>(&fn == CMP) -> exists<0> old.
+  <#>(&4 == 1 <-> Le(@old (&1[&2]), @old (&1[&3])));
+
+define Sorted(A, l, h) := forall k. (l < k && k < h -> Le(A[k-1], A[k]));
+
+define asortPre := <0>(&fn == ASORT);
+
+assert aOuterInv: asortPre -> exists<0> old.
+  [1.$*.0](1 <= pos && len == @old len && Sorted(a, 0, pos) && Perm(a, @old a, 0, len));
+
+assert aInnerInv: asortPre -> exists<0> old. [1.$*.1] exists<0> e.
+  [$*.0](1 <= pos && pos <= @e pos && @e pos < @old len
+         && Sorted(a, 0, pos) && Sorted(a, pos, @e pos + 1)
+         && (pos < @e pos -> Le(a[pos-1], a[pos+1]))
+         && Perm(a, @old a, 0, @old len)
+         && forall k. (@e pos < k -> a[k] == @e (a[k])));
+
+assert aInnerRet: asortPre -> exists<0> old. [1.$*.1] exists<0> e.
+  [#](Sorted(a, 0, @e pos + 1) && Perm(a, @old a, 0, @old len)
+      && forall k. (@e pos < k -> a[k] == @e (a[k])));
+
+assert aSortPost: asortPre -> exists<0> old.
+  <#>(Sorted(a, 0, @old len) && Perm(a, @old a, 0, @old len));

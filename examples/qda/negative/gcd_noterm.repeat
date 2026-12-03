@@ -1,0 +1,23 @@
+// NEGATIVE TEST: SUB does not subtract (x = x + 0): the loop of GCD does not
+// terminate if a != b.
+// Euclid's algorithm by subtraction. The loop of GCD exits only when
+// a == b, so neither a - b nor b - a is a variant; a + b is.
+
+const GCD  = 70
+const STEP = 71
+const SUB  = 72
+
+fn GCD(a, b)
+  0 if a == b return
+  1 call STEP(ref a, ref b)
+  2 repeat
+
+fn STEP(a, b)
+  0 call SUB(ref a, b)
+  1 call SUB(ref b, a)
+  2 done
+
+fn SUB(x, y)
+  0 if x <= y return
+  1 x = x + 0
+  2 done

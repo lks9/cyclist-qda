@@ -1,0 +1,12 @@
+// The min function of Listing 10.1 of [3] (Chapter 10) in the
+// language Repeat_arr [1]: "if b < m then m = b" becomes "if m <= b return".
+//
+// References [n] are those of src/qda/README.md.
+
+const MIN = 40
+
+fn MIN(a, b, res)
+  0 res = a
+  1 if res <= b return
+  2 res = b
+  3 done

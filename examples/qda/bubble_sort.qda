@@ -1,0 +1,30 @@
+// Bubble sort with dependent assertions: sortedness and permutation. The
+// invariants of the outer loop PASS and the inner loop BUB are anchored in
+// BSORT (old is its entry, p the entry of BUB); CSWAP is loop-free and
+// executed.
+
+program "bubble_sort.repeat";
+
+define Sorted(A, l, h) := forall k. (l < k && k < h -> A[k-1] <= A[k]);
+define Part(A, i, h) := forall k. forall l. (0 <= k && k < i && i <= l && l < h -> A[k] <= A[l]);
+define MaxAt(A, m, h) := forall k. (0 <= k && k < h -> A[k] <= A[m]);
+
+define bsPre := <0>(&fn == BSORT && 0 <= n);
+
+// PASS (line 1 of BSORT), at the start of every iteration: the suffix
+// a[e..n) is sorted and not smaller than the prefix
+assert passInv: bsPre -> exists<0> old.
+  [1.$*.0](0 <= e && e <= @old n && n == @old n && Sorted(a, e, n) && Part(a, e, n));
+assert passPerm: bsPre -> exists<0> old.
+  [1.$*.0](e <= n && n == @old n && Perm(a, @old a, 0, n));
+
+// BUB (line 2 of every iteration of PASS): a[j-1] is the maximum of a[0..j)
+assert bubInv: bsPre -> exists<0> old. [1.$*.2] exists<0> p.
+  [$*.0](e == @p e && 1 <= j && j <= e && e <= @old n && MaxAt(a, j - 1, j)
+         && Sorted(a, e, @old n) && Part(a, e, @old n));
+assert bubPerm: bsPre -> exists<0> old. [1.$*.2] exists<0> p.
+  [$*.0](e == @p e && 1 <= j && e <= @old n && Perm(a, @old a, 0, @old n));
+
+// the contract of BSORT
+assert bsSorted: bsPre -> exists<0> old. <#>Sorted(a, 0, @old n);
+assert bsPerm:   bsPre -> exists<0> old. <#>Perm(a, @old a, 0, @old n);

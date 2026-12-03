@@ -1,0 +1,33 @@
+// NEGATIVE: CMP compares the wrong way round: its contract does not hold
+// and the array is not sorted; nothing may be proved.
+//
+// Insertion sort by a comparison procedure: the invariants of
+// insertion_sort.qda. The sort uses the contract of CMP (cmpSpec) at its
+// calls, not its body.
+
+program "cmp_wrongcmp.repeat";
+
+define Sorted(A, l, h) := forall k. (l < k && k < h -> A[k-1] <= A[k]);
+
+define csortPre := <0>(&fn == CSORT);
+
+// the contract of the comparison
+assert cmpSpec: <0>(&fn == CMP && 1 <= i) -> exists<0> old.
+  <#>(c == 1 <-> @old (a[i-1]) <= @old (a[i]));
+
+assert cOuterInv: csortPre -> exists<0> old.
+  [1.$*.0](1 <= pos && len == @old len && Sorted(a, 0, pos) && Perm(a, @old a, 0, len));
+
+assert cInnerInv: csortPre -> exists<0> old. [1.$*.1] exists<0> e.
+  [$*.0](1 <= pos && pos <= @e pos && @e pos < @old len
+         && Sorted(a, 0, pos) && Sorted(a, pos, @e pos + 1)
+         && (pos < @e pos -> a[pos-1] <= a[pos+1])
+         && Perm(a, @old a, 0, @old len)
+         && forall k. (@e pos < k -> a[k] == @e (a[k])));
+
+assert cInnerRet: csortPre -> exists<0> old. [1.$*.1] exists<0> e.
+  [#](Sorted(a, 0, @e pos + 1) && Perm(a, @old a, 0, @old len)
+      && forall k. (@e pos < k -> a[k] == @e (a[k])));
+
+assert cSortPost: csortPre -> exists<0> old.
+  <#>(Sorted(a, 0, @old len) && Perm(a, @old a, 0, @old len));

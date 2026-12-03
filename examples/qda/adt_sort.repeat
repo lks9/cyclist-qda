@@ -1,0 +1,33 @@
+// Insertion sort by an external comparison CMP(a, i, j, ref c), which
+// compares the elements a[i] and a[j] in some total order. CMP is not
+// declared, so it is unknown code (the elements may be values of any type,
+// e.g. of an algebraic data type, represented by integers). What it does
+// is only known from its contract in adt_sort.qda, which names its
+// arguments by position.
+
+const ASORT      = 90
+const ASORT_LOOP = 91
+const AINSERT    = 92
+const CMP        = 93
+
+fn ASORT(a, len)
+  0 pos = 1
+  1 call ASORT_LOOP(ref a, len, pos)
+  2 done
+
+fn ASORT_LOOP(a, len, pos)
+  0 if len <= pos return
+  1 call AINSERT(ref a, pos)
+  2 pos = pos + 1
+  3 repeat
+
+fn AINSERT(a, pos)
+  0 j = pos - 1
+  1 call CMP(a, j, pos, ref c)
+  2 if c == 1 return
+  3 t = a[pos]
+  4 a[pos] = a[pos-1]
+  5 a[pos-1] = t
+  6 pos = pos - 1
+  7 if pos <= 0 return
+  8 repeat

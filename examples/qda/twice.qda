@@ -1,0 +1,47 @@
+// Sorting twice (procedure TWICE: two calls of SORT, insertion sort).
+//
+// The binder mid names the state at line 1 of TWICE, after the first call
+// has returned and before the second one starts: the second call does not
+// change the array. This needs two assertions about SORT: sortedness, and
+// the identity on sorted arrays; with old instead of mid the claim is false.
+
+program "twice.repeat";
+
+define Sorted(A, l, h) := forall k. (l < k && k < h -> A[k-1] <= A[k]);
+
+// --- sortedness ---------------------------------------------------------
+define sortPre := <0>(&fn == SORT);
+
+assert outerInv: sortPre -> exists<0> old.
+  [1.$*.0](1 <= pos && len == @old len && Sorted(a, 0, pos));
+
+assert innerInv: sortPre -> exists<0> old. [1.$*.1] exists<0> e.
+  [$*.0](1 <= pos && pos <= @e pos && @e pos < @old len
+         && Sorted(a, 0, pos) && Sorted(a, pos, @e pos + 1)
+         && (pos < @e pos -> a[pos-1] <= a[pos+1])
+         && forall k. (@e pos < k -> a[k] == @e (a[k])));
+
+assert innerRet: sortPre -> exists<0> old. [1.$*.1] exists<0> e.
+  [#](Sorted(a, 0, @e pos + 1) && forall k. (@e pos < k -> a[k] == @e (a[k])));
+
+assert sortPost: sortPre -> exists<0> old. <#>Sorted(a, 0, @old len);
+
+// --- a sorted array is not changed -----------------------------------------
+// (INSERT has no parameter len: in its frame, the length is @old len)
+define idPre := <0>(&fn == SORT && Sorted(a, 0, len));
+
+assert idOuterInv: idPre -> exists<0> old.
+  [1.$*.0](1 <= pos && len == @old len && Sorted(a, 0, len)
+           && forall k. a[k] == @old (a[k]));
+
+assert idInnerInv: idPre -> exists<0> old. [1.$*.1] exists<0> e.
+  [$*.0](0 < pos && pos == @e pos && pos < @old len && Sorted(a, 0, @old len)
+         && forall k. a[k] == @e (a[k]));
+
+assert idInnerRet: idPre -> exists<0> old. [1.$*.1] exists<0> e.
+  [#](forall k. a[k] == @e (a[k]));
+
+assert idPost: idPre -> exists<0> old. <#>(forall k. a[k] == @old (a[k]));
+
+// --- sorting twice -----------------------------------------------------------
+assert twiceIdem: <0>(&fn == TWICE) -> exists<1> mid. <#>(forall k. a[k] == @mid (a[k]));

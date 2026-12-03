@@ -1,0 +1,74 @@
+// NEGATIVE TEST: TRYL takes the larger head (a[i] < a[j] instead of a[j] < a[i]).
+// Merge sort in Repeat_arr. MSORT sorts a[lo..hi): it splits at mid (HALF;
+// the language has no division, so HLOOP moves m up and k down until they
+// meet), sorts both halves recursively and merges them (MERGE). MERGE
+// merges a[lo..mid) and a[mid..hi) into the buffer b (MLOOP; PICK takes the
+// smaller head, TRYL takes the left one if it is not larger) and copies b
+// back into a (CLOOP).
+
+const MSORT = 80
+const HALF  = 81
+const HLOOP = 82
+const MERGE = 83
+const MLOOP = 84
+const PICK  = 85
+const TRYL  = 86
+const CLOOP = 87
+
+fn MSORT(a, lo, hi)
+  0 if hi <= lo + 1 return
+  1 call HALF(lo, hi, ref mid)
+  2 call MSORT(ref a, lo, mid)
+  3 call MSORT(ref a, mid, hi)
+  4 call MERGE(ref a, lo, mid, hi)
+  5 done
+
+fn HALF(lo, hi, m)
+  0 m = lo
+  1 k = hi
+  2 call HLOOP(ref m, ref k)
+  3 done
+
+fn HLOOP(m, k)
+  0 if k <= m + 1 return
+  1 m = m + 1
+  2 k = k - 1
+  3 repeat
+
+fn MERGE(a, lo, mid, hi)
+  0 i = lo
+  1 j = mid
+  2 k = lo
+  3 call MLOOP(ref b, a, ref i, ref j, ref k, mid, hi)
+  4 i = lo
+  5 call CLOOP(ref a, b, i, hi)
+  6 done
+
+fn MLOOP(b, a, i, j, k, mid, hi)
+  0 if hi <= k return
+  1 call PICK(ref b, a, ref i, ref j, k, mid, hi)
+  2 k = k + 1
+  3 repeat
+
+// b[k] := the smaller of a[i] (if i < mid) and a[j] (if j < hi)
+fn PICK(b, a, i, j, k, mid, hi)
+  0 call TRYL(ref b, a, ref i, j, k, mid, hi, ref took)
+  1 if took == 1 return
+  2 b[k] = a[j]
+  3 j = j + 1
+  4 done
+
+fn TRYL(b, a, i, j, k, mid, hi, took)
+  0 took = 0
+  1 if mid <= i return
+  2 if j < hi && a[i] < a[j] return
+  3 b[k] = a[i]
+  4 i = i + 1
+  5 took = 1
+  6 done
+
+fn CLOOP(a, b, i, hi)
+  0 if hi <= i return
+  1 a[i] = b[i]
+  2 i = i + 1
+  3 repeat

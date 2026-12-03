@@ -1,0 +1,61 @@
+// The cinema example of Listing 10.3 of [3] (Chapter 10, Example 11).
+// Input and output are calls of the procedures READINT and PRINT, which are
+// not declared: the prover treats such a call as unknown code, so a value
+// read is arbitrary, and the call need not return. Prices
+// are in cent; the movies are the arrays minAge and price (data outside the
+// code). calcDscdPrice computes the price in 1/100 cent, price * (100 -
+// discount), so 5.00 EUR is 50000; since the language has no
+// multiplication, CALC computes it by additions for the three discounts 15,
+// 10, 0 (17, 18 and 20 times 5 * price). The line numbers of NEXT and CALC
+// follow the dynamic indices of the listing (getMinAge is called in line 5,
+// calcDscdPrice in line 7, getPrice and getDiscount in lines 0 and 1 of
+// calcDscdPrice); the message "Too young" is not printed.
+//
+// References [n] are those of src/qda/README.md.
+
+const NEXT      = 70
+const CALC      = 71
+const GETPRICE  = 72
+const GETDISC   = 73
+const GETMINAGE = 74
+const READINT   = 80
+const PRINT     = 81
+
+fn NEXT(minAge, price, age, mv, movie, mina, dscdPrice)
+  0 call PRINT()
+  1 call READINT(ref age)
+  2 call PRINT()
+  3 call READINT(ref mv)
+  4 movie = mv
+  5 call GETMINAGE(minAge, movie, ref mina)
+  6 if age < mina return
+  7 call CALC(price, movie, age, ref dscdPrice)
+  8 call PRINT(dscdPrice)
+  9 done
+
+fn CALC(price, movie, age, res)
+  0 call GETPRICE(price, movie, ref p)
+  1 call GETDISC(age, ref d)
+  2 t = p + p + p + p + p
+  3 res = t + t + t + t + t + t + t + t + t + t + t + t + t + t + t + t + t
+  4 if d == 15 return
+  5 res = res + t
+  6 if d == 10 return
+  7 res = res + t + t
+  8 done
+
+fn GETPRICE(price, movie, res)
+  0 res = price[movie]
+  1 done
+
+fn GETDISC(age, res)
+  0 res = 10
+  1 if age < 16 return
+  2 res = 15
+  3 if 65 <= age return
+  4 res = 0
+  5 done
+
+fn GETMINAGE(minAge, movie, res)
+  0 res = minAge[movie]
+  1 done

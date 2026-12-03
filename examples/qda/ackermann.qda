@@ -1,0 +1,11 @@
+// Ackermann's function: A(m, n) > n. The recursion through ACK and ACKN
+// terminates by the lexicographic order on (m, n), which the prover does not
+// need to be told: m and n are threads, m decreases or stays at every call
+// and n decreases where m stays (Cyclist's global thread condition). The
+// inner call A(m, n - 1) gives the argument of the outer one, so its result
+// is used at the call.
+
+program "ackermann.repeat";
+
+assert ackGt:  <0>(&fn == ACK  && 0 <= m && 0 <= n)         -> exists<0> old. <#>(@old n < r);
+assert acknGt: <0>(&fn == ACKN && 1 <= m && 0 <= n)         -> exists<0> old. <#>(@old n < r);

@@ -1,0 +1,50 @@
+// Quicksort (Lomuto partitioning) with dependent assertions.
+//
+// A contract of the helper PART (four parts), whose loop
+// PLOOP (called in line 4) has an invariant anchored in PART. STEP and SWAP
+// are loop-free and executed. QSORT is recursive: its assertions are used
+// at the recursive calls, with a generated variant.
+
+program "qsort_loop.repeat";
+
+define Sorted(A, l, h) := forall k. (l < k && k < h -> A[k-1] <= A[k]);
+define Down(l) := forall k. (k < l -> a[k] == @old (a[k]));
+define Up(h)   := forall k. (h <= k -> a[k] == @old (a[k]));
+define Below(l, i, x) := forall k. (l <= k && k < i -> a[k] < x);
+define Above(i, j, x) := forall k. (i <= k && k < j -> x <= a[k]);
+
+// the same frames for the entry e of the loop frame
+define DownE(l) := forall k. (k < l -> a[k] == @e (a[k]));
+define UpE(h)   := forall k. (h <= k -> a[k] == @e (a[k]));
+
+define LoKept := (forall k. (@old lo <= k && k < @old hi -> @old (a[lo - 1]) <= @old (a[k])))
+                 -> (forall k. (@old lo <= k && k < @old hi -> a[@old lo - 1] <= a[k]));
+define HiKept := (forall k. (@old lo <= k && k < @old hi -> @old (a[k]) <= @old (a[hi])))
+                 -> (forall k. (@old lo <= k && k < @old hi -> a[k] <= a[@old hi]));
+
+define partPre := <0>(&fn == PART && 0 <= lo && lo < hi);
+define qsPre :=   <0>(&fn == QSORT && 0 <= lo && lo <= hi);
+
+// the partitioning loop of PART (line 4), at the start of every iteration
+assert plInv: partPre -> exists<0> old. [4] exists<0> e.
+  [$*.0](lo == @e lo && h == @e h && piv == @e piv
+         && 0 <= lo && lo <= i && i <= j && j <= h && Below(lo, i, piv) && Above(i, j, piv)
+         && Perm(a, @e a, 0, h) && DownE(lo) && UpE(h) && Perm(a, @e a, lo, h));
+
+// the contract of PART, in four parts: p is in [lo, hi), a is unchanged
+// outside a[lo..hi), a permutation inside, and partitioned around a[p]
+assert partBounds: partPre -> exists<0> old. <#>(@old lo <= p && p < @old hi);
+assert partFrame:  partPre -> exists<0> old. <#>(Down(@old lo) && Up(@old hi));
+assert partPerm:   partPre -> exists<0> old. <#>(Perm(a, @old a, @old lo, @old hi));
+assert partSplit:  partPre -> exists<0> old.
+  <#>((forall k. (@old lo <= k && k < p -> a[k] <= a[p]))
+      && (forall k. (p < k && k < @old hi -> a[p] <= a[k])));
+
+// kept bounds and frames (recursive)
+assert qsKept: qsPre -> exists<0> old.
+  <#>(Down(@old lo) && Up(@old hi) && LoKept && HiKept);
+
+// sortedness and permutation (recursive; uses qsKept at the recursive calls)
+assert qsSort: qsPre -> exists<0> old.
+  <#>(Sorted(a, @old lo, @old hi) && Perm(a, @old a, 0, @old hi)
+      && Down(@old lo) && Up(@old hi) && Perm(a, @old a, @old lo, @old hi));

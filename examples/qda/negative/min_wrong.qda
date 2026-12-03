@@ -1,0 +1,17 @@
+// Example 9 of [3] (Chapter 10): the validation of min with
+// located propositions. Every assertion is a QDA formula; the
+// preconditions aLb and aGb are abbreviations (not verified), aRes and bRes
+// are verified, and the implicit assertion at the termination point follows.
+//
+// References [n] are those of src/qda/README.md.
+
+program "../min.repeat";
+
+define aLb := <0>(&fn == MIN && a <= b);
+define aGb := <0>(&fn == MIN && a >= b);
+
+assert aRes: aGb -> <#>(&fn == MIN && res == a);
+assert bRes: aGb -> <#>(&fn == MIN && res == b);
+
+// the implicit assertion with its PDNF assumption (step 4 of Example 9 of [3])
+assert implicit: (<#>(&fn == MIN && res == a) || <#>(&fn == MIN && res == b)) -> <#>(&fn == MIN);

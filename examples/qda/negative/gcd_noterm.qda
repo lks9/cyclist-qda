@@ -1,0 +1,17 @@
+// NEGATIVE TEST: gcd.qda with the program of gcd_noterm.repeat; gcdVar and
+// gcdRet are false, gcdInv still holds.
+//
+// A variant given by an assertion. The loop of GCD exits only at a == b,
+// so the variants guessed from the exit condition (a - b, b - a) fail.
+// gcdVar is an ordinary assertion about one iteration of GCD: a + b is
+// non-negative and decreases to the next iteration (exists<0> s. names the
+// entry, [$.0] is the entry of the next iteration). It is proved by itself
+// and gives the variant a + b for the termination proof of gcdRet.
+
+program "gcd_noterm.repeat";
+
+define gcdPre := <0>(&fn == GCD && 0 < a && 0 < b);
+
+assert gcdVar: gcdPre -> [0](0 <= a + b) && exists<0> s. [$.0](a + b < @s (a + b));
+assert gcdInv: gcdPre -> [$*.0](0 < a && 0 < b);
+assert gcdRet: gcdPre -> <#>(0 < a && a == b);

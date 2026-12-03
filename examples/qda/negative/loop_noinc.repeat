@@ -1,0 +1,32 @@
+// Insertion sort in Repeat_arr (Listing 1 of [4]).
+//
+// Procedure identifiers are integers (Def. 2.2 of [1]). They are declared as
+// constants; a procedure takes the value of the constant with its name.
+// As in [4]: SORT = 8, SORT_LOOP = 9, INSERT = 10.
+// Line labels are optional; when present they must match the line index.
+//
+// References [n] are those of src/qda/README.md.
+
+const SORT      = 8
+const SORT_LOOP = 9
+const INSERT    = 10
+
+fn SORT(a, len)
+  0 pos = 1
+  1 call SORT_LOOP(ref a, len, pos)
+  2 done
+
+fn SORT_LOOP(a, len, pos)
+  0 if len <= pos return
+  1 call INSERT(ref a, pos)
+  2 pos = pos + 0
+  3 repeat
+
+fn INSERT(a, pos)
+  0 if a[pos-1] <= a[pos] return
+  1 val = a[pos]
+  2 a[pos] = a[pos-1]
+  3 a[pos-1] = val
+  4 pos = pos - 1
+  5 if pos <= 0 return
+  6 repeat

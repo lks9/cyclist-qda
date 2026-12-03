@@ -1,0 +1,38 @@
+// Insertion sort with dependent assertions (Chapter 10 of [3]; [2]).
+//
+// Every assertion is a QDA formula; "define" introduces abbreviations
+// (sortPre is the precondition). There are no helper contracts: the loop
+// invariants are anchored in SORT, like phi_SORT_LOOP and phi_INSERT
+// (Sect. 4 and Table 2 of [2]). From them the prover builds the loop
+// lemmas (induction, termination with a generated variant, loop contract)
+// and the basic dependent assertions they rest on.
+//
+// References [n] are those of src/qda/README.md.
+
+program "../insertion_sort.repeat";
+
+define Sorted(A, l, h) := forall k. (l < k && k < h -> A[k-1] <= A[k]);
+
+define sortPre := <0>(&fn == SORT);
+
+// SORT_LOOP, called in line 1 of SORT: at the start of every iteration
+assert outerInv: sortPre -> exists<0> old.
+  [1.$*.0](1 <= pos && len == @old len && Sorted(a, 0, pos) && Perm(a, @old a, 0, len));
+
+// INSERT, called in line 1 of every iteration of SORT_LOOP; e is its entry
+assert innerInv: sortPre -> exists<0> old. [1.$*.1] exists<0> e.
+  [$*.0](1 <= pos && pos <= @e pos && @e pos < @old len
+         && Sorted(a, 0, pos) && Sorted(a, pos, @e pos + 1)
+         && (pos < @e pos -> a[pos-1] <= a[pos+1])
+         && Perm(a, @old a, 0, @old len)
+         && forall k. (@e pos < k -> a[k] == @e (a[k])));
+
+// INSERT at its return (a located proposition at #, Chapter 10 of [3]): its loop
+// returns in line 0 or line 5, where the invariant (1 <= pos) need not hold
+assert innerRet: sortPre -> exists<0> old. [1.$*.1] exists<0> e.
+  [#](Sorted(a, 0, @e pos + 1) && Perm(a, @old a, 0, @old len)
+      && forall k. (@e pos < k -> a[k] == @e (a[k])));
+
+// the contract of SORT
+assert sortPost: sortPre -> exists<0> old.
+  <#>(Sorted(a, 0, @old len + 1) && Perm(a, @old a, 0, @old len));

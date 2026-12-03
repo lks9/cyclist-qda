@@ -1,0 +1,21 @@
+// Example 10 of [3] (Chapter 10): the specification found by
+// the validation of int max(int[]), as QDA formulas. The assumptions are
+// those of the expert; the located propositions at the return state are
+// the assertions. (max3res) is violated by the run on {56, 56, 69, 91};
+// max_fixed.qda checks the same specification for the corrected program.
+// No loop invariant is given: the loop is executed (unrolled), since the
+// assumptions fix the length.
+//
+// References [n] are those of src/qda/README.md.
+
+program "max.repeat";
+
+define max0of1 := <0>(&fn == MAX && len == 1);
+define max0of4 := <0>(&fn == MAX && len == 4 && a[1] <= a[0] && a[2] <= a[0] && a[3] <= a[0]);
+define max3of4 := <0>(&fn == MAX && len == 4 && a[0] <= a[3] && a[1] <= a[3] && a[2] <= a[3]);
+
+assert max3res: max3of4 -> <#>(&fn == MAX && m == a[3]);
+assert max0res: max0of1 || max0of4 -> <#>(&fn == MAX && m == a[0]);
+
+// the implicit assertion with its PDNF assumption
+assert implicit: <#>(&fn == MAX && m == a[3]) || <#>(&fn == MAX && m == a[0]) -> <#>(&fn == MAX);

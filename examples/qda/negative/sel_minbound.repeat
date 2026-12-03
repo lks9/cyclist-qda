@@ -1,0 +1,38 @@
+// NEGATIVE TEST: MIN stops one element too early (j + 1 instead of j).
+// Selection sort in Repeat_arr. The outer loop SEL places the minimum of
+// a[i..len) at position i; the inner loop MIN finds its index m. Since the
+// only conditional is "if c return", the conditional update of m is the
+// procedure UPD. MIN and UPD get the array by value (they do not change it);
+// m is passed by reference.
+
+const SSORT = 20
+const SEL   = 21
+const MIN   = 22
+const UPD   = 23
+
+fn SSORT(a, len)
+  0 i = 0
+  1 call SEL(ref a, len, i)
+  2 done
+
+fn SEL(a, len, i)
+  0 if len <= i return
+  1 m = i
+  2 j = i + 1
+  3 call MIN(a, len, i, j, ref m)
+  4 val = a[i]
+  5 a[i] = a[m]
+  6 a[m] = val
+  7 i = i + 1
+  8 repeat
+
+fn MIN(a, len, i, j, m)
+  0 if len <= j + 1 return
+  1 call UPD(a, i, j, ref m)
+  2 j = j + 1
+  3 repeat
+
+fn UPD(a, i, j, m)
+  0 if a[m] <= a[j] return
+  1 m = j
+  2 done
