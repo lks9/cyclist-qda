@@ -1,6 +1,7 @@
 # The expected results of the QDA prover on examples/qda: the input file,
 # then the assertions that are proved (all others must fail).
 min.qda: aRes bRes implicit
+any.qda: anyStep
 max_fixed.qda: max3res max0res implicit
 cinema.qda: dscdReg dscdJun dscdSen ppRegularNext ppJuniorNext implicit
 insertion_sort.qda: outerInv innerInv innerRet sortPost

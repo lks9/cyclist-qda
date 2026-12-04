@@ -3,7 +3,7 @@
 
    A derivation built here contains only logical rules and lemma
    applications ([Kernel.Logical], [Kernel.Lemma]); it never applies a
-   program rule (Fig. 5 and 7 of [1]). Whatever depends on the program is a
+   program rule (Fig. 4 of [1]). Whatever depends on the program is a
    basic dependent assertion: a leaf of the search, weakened to the
    formulas that matter, with the contracts of the callees as hypotheses,
    proved by [Symex] without back-links. It is registered as a lemma and

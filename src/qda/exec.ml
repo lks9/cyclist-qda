@@ -44,6 +44,7 @@ type execution = {
   tar : (word, int) Hashtbl.t;
   vals : (word, mem) Hashtbl.t;
   terminated : bool;
+  fn_eps : int;  (** fn(eps), arbitrary *)
   prog : program;
 }
 
@@ -80,13 +81,14 @@ let rec split_last = function
   | [ x ] -> Some ([], x)
   | x :: r -> ( match split_last r with Some (p, l) -> Some (x :: p, l) | None -> None)
 
-(** Run the program from the input (f0, nu0, seeds) for at most [max_steps]
-    steps (Table 1 of [1]). *)
-let run ?(max_steps = 100000) (prog : program) ~(f0 : int) ~(nu0 : mem) ~(seed : word -> string -> int -> int) =
+(** Run the program from the input (fn_eps, fn0, nu_eps, seeds) for at most
+    [max_steps] steps (Table 1 of [1]). The state 0 starts with its seed,
+    not with the memory of eps. *)
+let run ?(max_steps = 100000) ?(fn_eps = 0) (prog : program) ~(fn0 : int) ~(nu_eps : mem) ~(seed : word -> string -> int -> int) =
   let tar = Hashtbl.create 64 and vals = Hashtbl.create 1024 in
   let fresh w = { arrays = SM.empty; default = seed w } in
-  Hashtbl.replace tar [] f0;
-  Hashtbl.replace vals [] nu0;
+  Hashtbl.replace tar [] fn0;
+  Hashtbl.replace vals [] nu_eps;
   let trace = ref [ [] ] in
   let rec loop w steps =
     if steps >= max_steps then false
@@ -94,7 +96,7 @@ let run ?(max_steps = 100000) (prog : program) ~(f0 : int) ~(nu0 : mem) ~(seed :
       let v = Hashtbl.find vals w in
       let next w' m = Hashtbl.replace vals w' m; trace := w' :: !trace; loop w' (steps + 1) in
       match split_last w with
-      | None -> next [ L 0 ] v
+      | None -> next [ L 0 ] (fresh [ L 0 ])
       | Some (s, L _) when not (declared prog (Hashtbl.find tar s)) ->
           (* an undeclared procedure (arbitrary): returns at once, with
              arbitrary values (the seeds of the return state) of the
@@ -157,7 +159,7 @@ let run ?(max_steps = 100000) (prog : program) ~(f0 : int) ~(nu0 : mem) ~(seed :
           | _ -> failwith "ill-formed state")
   in
   let terminated = loop [] 0 in
-  { states = List.rev !trace; tar; vals; terminated; prog }
+  { states = List.rev !trace; tar; vals; terminated; prog; fn_eps }
 
 (* ------------------------------------------------------------------------- *)
 (* Evaluation of QDA formulas (Def. 3.2 of [1])                             *)
@@ -167,7 +169,7 @@ type env = { e_lv : (string * int) list; e_sv : (string * word) list }
 
 let qbound = ref 32
 
-let fn_of ex w = match split_last w with None -> 0 | Some (s, _) -> ( try Hashtbl.find ex.tar s with Not_found -> 0)
+let fn_of ex w = match split_last w with None -> ex.fn_eps | Some (s, _) -> ( try Hashtbl.find ex.tar s with Not_found -> 0)
 
 let state_of env tau =
   let b = match tau.base with Eps -> [] | SV v -> ( try List.assoc v env.e_sv with Not_found -> failwith ("unbound state variable " ^ v)) in

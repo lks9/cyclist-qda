@@ -1,6 +1,6 @@
-(** The rules of the calculus: the primitive rules (Figs. 2-5 and 7 of
-    [1]), two derived rules with a proof by hand (repL/repR on every
-    formula; keep*, fn, arith), and the schemas of the other derived rules
+(** The rules of the calculus: the primitive rules (Figs. 2-4 of [1]),
+    two derived rules with a proof by hand (in-eps-L on every occurrence;
+    re*, fn, arith), and the schemas of the other derived rules
     with their instances (see kernel.ml and doc/calculus.md).
 
     A rule application ([app]) can only be made here: its type is private.
@@ -92,6 +92,8 @@ val term_witness : Seq.t -> Ast.sf -> Ast.term -> app
 
 val mem_l : ?fresh:string -> Seq.t -> FS.elt -> app
 
+val mem_any_l : Seq.t -> FS.elt -> app
+
 val star_l : ?fresh:string -> Seq.t -> FS.elt -> app
 
 val prefix : Seq.t -> Ast.st -> Ast.st -> app
@@ -131,7 +133,7 @@ val if_ : Seq.t -> Ast.st -> app
 
 val pred : Seq.t -> Ast.st -> app
 
-val predret : Seq.t -> Ast.st -> app
+val pred_return : Seq.t -> Ast.st -> app
 
 val closing : Seq.t -> app
 

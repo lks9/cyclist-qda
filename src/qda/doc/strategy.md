@@ -44,7 +44,7 @@ On a sequent, the cyclic prover tries in this order:
 1. close by `id`, the membership axioms or `arith`;
 2. an invertible logical rule (propositional rules, `->R`, `[alpha]R`,
    binders on the left, the membership rules `in-.-L`, `in-a-L`, `in-u-L`,
-   `repL/repR`); rigid formulas are left to `arith`;
+   `in-eps-L`); rigid formulas are left to `arith`;
 3. `prefix`, to add `Q(tau)` for prefixes and sources of memberships;
 4. for a membership `x in z.$*` (a state `x.0` at the start of an iteration
    of the frame `z`): the invariant lemma of a loop record, after a cut with
@@ -218,11 +218,11 @@ splits at `w`, from *base* and the companion.
 * it executes the program forwards from the known states (one row of Table 1
   of [1] at a time: `start`, `iter`, `exit`, `call`, `return`, `assign`,
   `repeat`), up to the target states of the succedent;
-* it explains assumed states backwards (`pred0`, `predline`, `prediter`) and
-  adds the prefixes;
+* it explains assumed states backwards (`pred-line`, `pred-call`,
+  `pred-iter`) and adds the prefixes (`prefix`);
 * at an `if`, it branches; a branch whose condition contradicts the
-  antecedent closes by `keep*, fn, arith`;
-* it closes the goals by `keep*, fn, arith`, `id` and the membership axioms,
+  antecedent closes by `re*, fn, arith`;
+* it closes the goals by `re*, fn, arith`, `id` and the membership axioms,
   and decomposes `<w>` and `exists<w>` goals with their witnesses.
 
 All these steps except the closing ones only add formulas, so they are

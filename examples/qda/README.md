@@ -36,6 +36,9 @@ and the examples of Chapter 10 of the thesis [3] (references as in
 * `twice.qda` (`twice.repeat`): sorting twice; the second call does not
   change the array (the binder `mid` names the state between the calls)
 * `min.qda` (`min.repeat`): Example 9 of [3]
+* `any.qda` (`min.repeat`): an assertion about every state after the entry
+  of MIN (`[any]`), by the branching rule `in-any-L`; a wrong variant is not
+  proved
 * `max.qda` (`max.repeat`), `max_fixed.qda` (`max_fixed.repeat`): Example
   10 of [3], the buggy and the corrected program
 * `cinema.qda` (`cinema.repeat`): Example 11 of [3]; input and output are

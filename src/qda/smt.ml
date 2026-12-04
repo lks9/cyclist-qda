@@ -16,7 +16,7 @@
    hopeless for the solver, as noted in App. C of [1].)
 
    Update terms f[t := t'] (Sect. 6.1 of [1]) are (store f t t') in McCarthy's theory
-   of arrays, which Z3 decides natively; with the keep rules (Fig. 5 of [1]), no
+   of arrays, which Z3 decides natively; with the rewrite rules (Fig. 4 of [1]), no
    program rule adds an equation between values in different states, so the
    queries contain no quantified copy formulas.
 

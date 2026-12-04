@@ -1,7 +1,7 @@
-(* The rules of the calculus: the primitive rules (Figs. 2-5 and 7 of [1],
-   and the definitions of the abbreviations of Sect. 3 of [1]), two
-   derived rules with a proof by hand (repL/repR on every formula, and
-   keep*, fn, arith; doc/calculus.md), and the schemas of the other derived
+(* The rules of the calculus: the primitive rules (Figs. 2-4 of [1], and
+   the definitions of the abbreviations of Sect. 3 of [1]), two derived
+   rules with a proof by hand (in-eps-L on every occurrence, and re*, fn,
+   arith; doc/calculus.md), and the schemas of the other derived
    rules: their derivations are checked here, and their applications are
    instances ([make_schema], [apply]). The schemas themselves are made in
    [Derived], which is not trusted.
@@ -16,18 +16,18 @@
    the soundness checker of Cyclist (the global thread condition).
 
    Every application has a kind:
-   - [Logical]: the structural and logical rules (Fig. 2 of [1]), arith, the
-     membership rules (Fig. 3 of [1]), the label and binder rules (Fig. 4 of [1]), the
+   - [Logical]: the structural, logical and arithmetic rules (Fig. 2 of
+     [1]), the membership, label and binder rules (Fig. 3 of [1]), the
      definitions, and the rules derived from them;
-   - [Program]: the program rules (Fig. 5 and Fig. 7 of [1]) including the keep
-     rules, the predecessor and closing rules and the letter rule, and
-     keep*, fn, arith;
+   - [Program]: the program rules (Fig. 4 of [1]): symbolic execution
+     rules (forward and backward, branching, among them in-any-L, and
+     closing) and rewrite rules (re-r); and re*, fn, arith;
    - [Lemma n]: the proved sequent n under a substitution, with weakening.
    The cyclic prover (Logic) may only use [Logical] and [Lemma], the
    symbolic execution prover (Symex) only [Logical] and [Program].
 
-   The label rules are built into the normal form of formulas; the keep
-   rules and fn are only used inside keep*, fn, arith ([keep_repl] and
+   The label rules are built into the normal form of formulas; the rewrite
+   rules and fn are only used inside re*, fn, arith ([keep_repl] and
    [fn_instances] give their instances).
 
    References [n] are those of src/qda/README.md. *)
@@ -110,7 +110,7 @@ let mk_app ?(kind = Logical) conc name prems =
   { conc; name; kind; prems = List.map (fun p -> let a, pr = tp_rule conc p in (p, a, pr)) prems; nest = true; eig = [] }
 
 (** Thread pairs for an edge whose premise is the conclusion with every
-    thread value v renamed to [f v] (subst, repL/repR). *)
+    thread value v renamed to [f v] (subst, in-eps-L). *)
 let tp_map ~(f : Seq.tv -> Seq.tv option) conc prem =
   let tvp = Seq.thread_values prem in
   Seq.thread_values conc
@@ -244,7 +244,7 @@ let unfold (s : Seq.t) f =
   | Mem _ -> fail "def: membership atom"
 
 (* ------------------------------------------------------------------------- *)
-(* Binder rules (Fig. 4 of [1])                                             *)
+(* Binder rules (Fig. 3 of [1])                                             *)
 (* ------------------------------------------------------------------------- *)
 
 (** exists-alpha-L and exists-k-L. [fresh] names the new state or logic
@@ -298,6 +298,26 @@ let mem_l ?fresh (s : Seq.t) f =
   | Mem (t', t, RAlt (a, b)) -> mk_app s "in-u-L" [ Seq.add_ante [ Mem (t', t, a) ] s'; Seq.add_ante [ Mem (t', t, b) ] s' ]
   | _ -> fail "membership L"
 
+(** The procedure of the frame tau, if it is declared (tar(tau) = F in the
+    antecedent); defined with the program rules below. *)
+let cur_proc_ref : (Seq.t -> st -> proc option) ref = ref (fun _ _ -> None)
+
+(** The branching rule in-any-L (Fig. 4 of [1]): with Q(t') and
+    tar(t) = F in the antecedent, t' in t.any splits into t' in t.a for
+    the letters a in Sigma_F = {0, ..., n_F, $, #} of a frame of F. *)
+let mem_any_l (s : Seq.t) f =
+  require_ante s f "in-any-L";
+  match f with
+  | Mem (t', t, RAny) -> (
+      if not (Seq.hasQ s t') then fail "in-any-L: Q(%s) missing" (string_of_st t');
+      match !cur_proc_ref s t with
+      | Some p ->
+          let s' = Seq.rem_ante f s in
+          let letters = List.init (n_of p + 1) (fun i -> L i) @ [ Dollar; Hash ] in
+          mk_app ~kind:Program s "in-any-L" (List.map (fun a -> Seq.add_ante [ Mem (t', t, RLet a) ] s') letters)
+      | None -> fail "in-any-L: procedure of %s unknown" (string_of_st t))
+  | _ -> fail "in-any-L"
+
 (** in-*-L: the source of descent. The thread value t' in t.a* progresses
     to t' in mu.a* in the second premise (item 3 of Def. 6.8 of [1]). *)
 let star_l ?fresh (s : Seq.t) f =
@@ -321,7 +341,7 @@ let prefix (s : Seq.t) t' t =
   mk_app s "prefix" [ Seq.add_ante [ mkQ t ] s ]
 
 (** The right membership rules (Fig. 3 of [1]) for tau' in tau.alpha in the
-    succedent: in-eps and in-any-* (axioms), in-a-R, in-.-R (with the
+    succedent: in-eps (axiom), in-a-R, in-.-R (with the
     intermediate state [mu]), in-u-R, in-*-R and in-any-R (with the letter
     [letter]). *)
 let mem_r ?mu ?letter (s : Seq.t) f =
@@ -329,7 +349,6 @@ let mem_r ?mu ?letter (s : Seq.t) f =
   let s' = Seq.rem_succ f s in
   match f with
   | Mem (t', t, REps) when t' = t -> axiom s "in-eps"
-  | Mem (_, t, RStar RAny) when t = eps -> axiom s "in-any-*"
   | Mem (t', t, RLet a) -> mk_app s "in-a-R" [ Seq.add_succ [ Mem (t', t +/ a, REps) ] s' ]
   | Mem (t', t, RSeq (a, b)) -> (
       match mu with
@@ -361,7 +380,7 @@ let lemma_ax (s : Seq.t) name ~st ~lv =
       axiom ~kind:(Lemma name) s ("lemma " ^ name)
 
 (* ------------------------------------------------------------------------- *)
-(* Program rules (Fig. 5 and Fig. 7 of [1])                                 *)
+(* Program rules (Fig. 4 of [1])                                            *)
 (* ------------------------------------------------------------------------- *)
 
 let papp conc name prems = mk_app ~kind:Program conc name prems
@@ -382,6 +401,8 @@ let tar_of (s : Seq.t) tau =
     program rules apply in tau. *)
 let cur_proc (s : Seq.t) tau =
   match tar_of s tau with Some id when declared !prog id -> Some (find_proc !prog id) | _ -> None
+
+let () = cur_proc_ref := cur_proc
 
 let tar_eq tau n = rigid (eq (tar tau) (Num n))
 let cond_at tau i c = norm_sf (Lab (tau +/ L i, c))
@@ -408,8 +429,8 @@ let positional_return ti z args =
   in
   go 1 args
 
-(** The expansion rules root, start, iter, exit, call, return, assign,
-    repeat (Fig. 5 of [1]) for the state [x]: the rule whose requirements
+(** The forward symbolic execution rules iter, exit, call, return, assign, repeat (Fig. 4
+    of [1]) for the state [x]: the rule whose requirements
     mention x as the executed state. *)
 let step_forward (s : Seq.t) (x : st) =
   if not (Seq.hasQ s x) then fail "step: Q(%s) missing" (string_of_st x);
@@ -444,9 +465,9 @@ let step_forward (s : Seq.t) (x : st) =
 let start (s : Seq.t) = if Seq.hasQ s eps then expand s "start" [ mkQ (eps +/ L 0) ] else fail "start"
 let root (s : Seq.t) = expand s "root" [ mkQ eps ]
 
-(** The branching rule if (Fig. 5 of [1]). The return premise also has
-    Q(tau.(i+1)) in the succedent: the next line is not reached (this
-    differs from Fig. 5 of [1]; the keep rule for tau.# requires it). *)
+(** The branching rule if (Fig. 4 of [1]). The return premise has
+    Q(tau.(i+1)) in the succedent: the next line is not reached (re-ifret
+    requires it). *)
 let if_ (s : Seq.t) (x : st) =
   match split_last x with
   | Some (tau, L i) -> (
@@ -461,44 +482,42 @@ let if_ (s : Seq.t) (x : st) =
       | _ -> fail "if: requirements")
   | _ -> fail "if"
 
-(** Predecessor rules pred0, predline, prediter (Fig. 7 of [1]) for [x]. *)
+(** Predecessor rules pred-line, pred-call, pred-iter (Fig. 4 of [1]) for
+    [x]. *)
 let pred (s : Seq.t) (x : st) =
   if not (Seq.hasQ s x) then fail "pred: Q missing";
   match split_last x with
-  | Some (tau, L 0) -> expand s "pred0" [ mkQ tau ]
   | Some (tau, L i1) when i1 >= 1 -> (
       let i = i1 - 1 in
       match cur_proc s tau with
       | Some p when i < n_of p -> (
           let ti = tau +/ L i in
           match p.body.(i) with
-          | Assign _ -> expand s "predline" [ mkQ ti ]
-          | IfRet c -> expand s "predline" [ mkQ ti; ncond_at tau i c ]
-          | Call _ -> expand s "predline" [ mkQ (ti +/ Hash) ]
-          | Repeat -> fail "predline")
-      | _ -> fail "predline: requirements")
+          | Assign _ | IfRet _ -> expand s "pred-line" [ mkQ ti ]
+          | Call _ -> expand s "pred-call" [ mkQ (ti +/ Hash) ]
+          | Repeat -> fail "pred-line")
+      | _ -> fail "pred-line: requirements")
   | Some (tau, Dollar) -> (
       match cur_proc s tau with
-      | Some p -> expand s "prediter" [ mkQ (tau +/ L (n_of p)) ]
-      | None -> fail "prediter: requirements")
+      | Some p -> expand s "pred-iter" [ mkQ (tau +/ L (n_of p)) ]
+      | None -> fail "pred-iter: requirements")
   | _ -> fail "pred"
 
-(** predret (Fig. 7 of [1]): tau.# comes from tau.$.# or from a return in a line
-    i of an if whose condition holds; then the next line is not reached:
-    Q(tau.(i+1)) in the succedent (as in the return premise of if; this
-    differs from Fig. 7 of [1]). *)
-let predret (s : Seq.t) (tau : st) =
+(** pred-return (Fig. 4 of [1]): tau.# comes from tau.$.# or from the if of
+    some line i returning: Q(tau.i), and the next line is not reached,
+    Q(tau.(i+1)) in the succedent. *)
+let pred_return (s : Seq.t) (tau : st) =
   match cur_proc s tau with
   | Some p when Seq.hasQ s (tau +/ Hash) ->
       let ifs = List.filter_map (fun i -> match p.body.(i) with IfRet c -> Some (i, c) | _ -> None) (List.init (n_of p) Fun.id) in
-      papp s "predret"
+      papp s "pred-return"
         (Seq.add_ante [ mkQ (tau +/ Dollar +/ Hash) ] s
         :: List.map
              (fun (i, c) -> Seq.add_succ [ mkQ (tau +/ L (i + 1)) ] (Seq.add_ante [ mkQ (tau +/ L i); cond_at tau i c ] s))
              ifs)
-  | _ -> fail "predret"
+  | _ -> fail "pred-return"
 
-(** Closing rules nochild, nocall, noline (Fig. 7 of [1]). *)
+(** Closing rules no-child, no-call, no-line (Fig. 4 of [1]). *)
 let closing (s : Seq.t) =
   let r =
     FS.exists
@@ -506,9 +525,9 @@ let closing (s : Seq.t) =
         match destQ f with
         | Some w -> (
             match split_last w with
-            | Some (t, _) when (match split_last t with Some (_, Hash) -> true | _ -> false) -> true (* nochild *)
+            | Some (t, _) when (match split_last t with Some (_, Hash) -> true | _ -> false) -> true (* no-child *)
             | Some (ti, L 0) -> (
-                (* nocall *)
+                (* no-call *)
                 match split_last ti with
                 | Some (tau, L i) -> (
                     match cur_proc s tau with
@@ -516,24 +535,24 @@ let closing (s : Seq.t) =
                     | None -> false)
                 | _ -> false)
             | Some (tau, L i1) when i1 >= 1 -> (
-                (* noline *)
+                (* no-line *)
                 match cur_proc s tau with Some p -> i1 - 1 >= n_of p | None -> false)
             | _ -> false)
         | None -> false)
       s.ante
   in
-  if r then axiom ~kind:Program s "nochild/nocall/noline" else fail "closing"
+  if r then axiom ~kind:Program s "no-child/no-call/no-line" else fail "closing"
 
 (* ------------------------------------------------------------------------- *)
-(* Instances of the keep rules and of fn (Fig. 5 of [1])                    *)
+(* Instances of the rewrite rules and of fn (Fig. 4 of [1])                 *)
 (* ------------------------------------------------------------------------- *)
 
-(** The replacement of the keep rule of some row for the basic term @t' z,
-    if the requirements of the row are in the sequent. The rows of
-    "if c return" at line i do not refer to c (unlike Fig. 5 of [1]):
-    tau.# from tau.i needs Q(tau.i) in the antecedent and Q(tau.(i+1)) in
-    the succedent; tau.(i+1) from tau.i needs Q(tau.i) and Q(tau.(i+1)) in
-    the antecedent. *)
+(** The replacement of the rewrite rule re-r of some row r for the basic
+    term @t' z, if the requirements of the row are in the sequent. The rows
+    of "if c return" at line i do not refer to c: re-ifret (tau.# from
+    tau.i) needs Q(tau.i) in the antecedent and Q(tau.(i+1)) in the
+    succedent; re-ifnext (tau.(i+1) from tau.i) needs Q(tau.i) and
+    Q(tau.(i+1)) in the antecedent. *)
 let keep_repl (s : Seq.t) (t' : st) (z : string) : des option =
   let hasQ = Seq.hasQ s in
   let mk p = { t' with path = List.rev p } in
@@ -546,7 +565,6 @@ let keep_repl (s : Seq.t) (t' : st) (z : string) : des option =
     | _ -> z
   in
   match List.rev t'.path with
-  | [ L 0 ] when t'.base = Eps -> if hasQ eps then Some (DAt (eps, z)) else None
   | L 0 :: Dollar :: rest ->
       let d = mk (Dollar :: rest) in
       if hasQ d then Some (DAt (d, z)) else None
@@ -624,15 +642,14 @@ let keep_repl (s : Seq.t) (t' : st) (z : string) : des option =
       | None -> None)
   | _ -> None
 
-(** Instances of the rule fn (Fig. 5 of [1]) for the terms fn(tau.a) of the
-    formulas: fn(tau.a) = tar(tau) = fn(tau.0), fn(eps) = 0. *)
+(** Instances of the rule fn (Fig. 4 of [1]) for the terms fn(tau.a) of the
+    formulas: fn(tau.a) = tar(tau) = fn(tau.0). *)
 let fn_instances (fs : form list) =
   let acc = ref [] in
   let rec t = function
     | LocFn tau -> (
         match split_last tau with
         | Some (sigma, a) when a <> L 0 -> acc := eq (LocFn tau) (LocFn (sigma +/ L 0)) :: !acc
-        | None -> acc := eq (LocFn eps) (Num 0) :: !acc
         | _ -> ())
     | Loc (_, _, i) | Neg i -> t i
     | Add (a, b) | Sub (a, b) | Mul (a, b) -> t a; t b
@@ -655,14 +672,14 @@ let fn_instances (fs : form list) =
 (* Derived rules with a proof by hand (doc/calculus.md)                      *)
 (* ------------------------------------------------------------------------- *)
 
-(* repL, repR on every formula, and keep*, fn, arith: each application is a
-   sequence of applications of the primitive rules repL, repR, of the keep
-   rules and fn, and arith, whose length depends on the sequent; their
+(* in-eps-L on every occurrence, and re*, fn, arith: each application is a
+   sequence of applications of the primitive rules in-eps-L, of the
+   rewrite rules and fn, and arith, whose length depends on the sequent; their
    proofs are in doc/calculus.md. *)
 
-(** repL and repR applied to every formula: with x in t.eps (or t in
-    x.eps) in the antecedent, where x is a state variable not occurring in
-    t, replace x by t everywhere else. *)
+(** in-eps-L (Fig. 3 of [1]) applied to every occurrence: with x in t.eps
+    (or t in x.eps) in the antecedent, where x is a state variable not
+    occurring in t, replace x by t everywhere else. *)
 let rep (s : Seq.t) f =
   require_ante s f "rep";
   let x, t =
@@ -675,9 +692,9 @@ let rep (s : Seq.t) f =
   let p = Seq.mk (List.map sub (Seq.ante s)) (List.map sub (Seq.succ s)) in
   if Seq.equal p s then fail "rep: nothing replaced";
   let tps = tp_map ~f:(Seq.subst_tv ~st:[ (x, t) ]) s p in
-  { conc = s; name = "repL, repR"; kind = Logical; prems = [ (p, tps, Tagpairs.empty) ]; nest = true; eig = [] }
+  { conc = s; name = "in-eps-L*"; kind = Logical; prems = [ (p, tps, Tagpairs.empty) ]; nest = true; eig = [] }
 
-(** keep*: the normal form of a rigid formula under the keep rules whose
+(** re*: the normal form of a rigid formula under the rewrite rules whose
     requirements are present. Every replacement goes to an earlier state
     (Def. 6.1 of [1]), so this terminates; a budget guards against size. *)
 let keep_normaliser (s : Seq.t) : form -> form =
@@ -757,12 +774,12 @@ let keep_normaliser (s : Seq.t) : form -> form =
     let g' = kf g in
     if g' = g then g else match norm_sf (Lab (eps, g')) with Lab (_, g'') -> g'' | Mem _ -> g'
 
-(* the normaliser of the most recent antecedent: keep*, fn, arith is tried
+(* the normaliser of the most recent antecedent: re*, fn, arith is tried
    many times on the same antecedent (hypotheses, goals, branches) *)
 let last_normaliser : (FS.t * FS.t * (form -> form)) option ref = ref None
 
 let keep_norm (s : Seq.t) (g : form) : form =
-  (* the keep rules depend on the antecedent and on the Q(tau) of the
+  (* the rewrite rules depend on the antecedent and on the Q(tau) of the
      succedent *)
   let qs = FS.filter isQ s.succ in
   let k =
@@ -775,20 +792,20 @@ let keep_norm (s : Seq.t) (g : form) : form =
   in
   k g
 
-(** keep*, fn, arith: the rigid formulas in keep normal form, with
+(** re*, fn, arith: the rigid formulas in normal form under the rewrite rules, with
     instances of fn, are arithmetically valid (derived: cuts with the
-    normal forms and the fn instances, whose other premises close by keep
+    normal forms and the fn instances, whose other premises close by re
     rules, fn and id). [hyps] and [goals] restrict the formulas (wk). *)
 let keep_arith ?hyps ?goals ?(quick = false) (s : Seq.t) =
   let hyps = match hyps with Some h -> h | None -> Seq.rigid s.ante in
   let goals = match goals with Some g -> g | None -> Seq.rigid s.succ in
-  List.iter (fun h -> if not (FS.mem (Lab (eps, h)) s.ante) then fail "keep*: hypothesis not in the sequent") hyps;
-  List.iter (fun g -> if not (FS.mem (Lab (eps, g)) s.succ) then fail "keep*: goal not in the sequent") goals;
+  List.iter (fun h -> if not (FS.mem (Lab (eps, h)) s.ante) then fail "re*: hypothesis not in the sequent") hyps;
+  List.iter (fun g -> if not (FS.mem (Lab (eps, g)) s.succ) then fail "re*: goal not in the sequent") goals;
   let hk = List.sort_uniq compare (List.map (keep_norm s) hyps) in
   let gk = List.map (keep_norm s) goals in
   let hk = hk @ fn_instances (hk @ gk) in
   let ok = if quick then Smt.valid_quick hk gk else Smt.valid hk gk in
-  if ok then axiom ~kind:Program s "keep*, fn, arith" else fail "keep*, arith: not proved"
+  if ok then axiom ~kind:Program s "re*, fn, arith" else fail "re*, arith: not proved"
 
 (* ------------------------------------------------------------------------- *)
 (* Schemas of derived rules                                                  *)

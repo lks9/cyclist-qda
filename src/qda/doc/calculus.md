@@ -24,8 +24,8 @@ Every rule application has a kind:
 
 | Kind | Rules |
 |------|-------|
-| logical | Fig. 2 of [1] (`id`, `wk`, `subst`, `cut`, `->L`, `->R`), `arith`, Fig. 3 of [1] (membership rules, `repL/repR`, `prefix`), Fig. 4 of [1] (label and binder rules), the definitions of the abbreviations, and the derived rules built from them |
-| program | Fig. 5 of [1] (`root`, `start`, `iter`, `exit`, `call`, `return`, `assign`, `repeat`, `if`, `fn`, the keep rules), Fig. 7 of [1] (`pred0`, `predline`, `prediter`, `predret`, `nochild`, `nocall`, `noline`), and `keep*, fn, arith` |
+| logical | Fig. 2 of [1] (`id`, `wk`, `subst`, `cut`, `->L`, `->R`, `arith`), Fig. 3 of [1] (membership rules including `in-eps-L` and `prefix`, label and binder rules), the definitions of the abbreviations, and the derived rules built from them |
+| program | Fig. 4 of [1]: symbolic execution rules, forward (`root`, `fn`, `start`, `iter`, `exit`, `call`, `return`, `assign`, `repeat`), backward (`pred-line`, `pred-call`, `pred-iter`), branching (`if`, `pred-return`, `in-any-L`) and closing (`no-child`, `no-call`, `no-line`); rewrite rules (`re-iter`, `re-exit`, `re-param`, `re-arg`, `re-return`, `re-assign`, `re-keep`, `re-repeat`, `re-ifret`, `re-ifnext`); and `re*, fn, arith` |
 | lemma | a proved sequent, applied by `subst` and `wk` (and the lemma rule built on it) |
 
 The cyclic prover uses no program rule, the symbolic execution prover no
@@ -34,30 +34,30 @@ derivation they accept.
 
 ## Primitive rules (`Kernel`)
 
-`Kernel` implements the rules of Figs. 2–5 and 7 of [1] as stated (except
-`if`, `predret` and the two keep rules of `if`, below), and
+`Kernel` implements the rules of Figs. 2–4 of [1] as stated, and
 the definitions of the abbreviations of Sect. 3 of [1] (`def`: a formula is
 joined by its definition, unfolded once: `!A := A -> FALSE`,
 `A /\ B := !(A -> !B)`, `A \/ B := !A -> B`,
 `A <-> B := (A -> B) /\ (B -> A)`, `<alpha>A := exists<alpha> s. @s A`,
 `[alpha]A := !<alpha>!A`, `forall[alpha] s. A := !exists<alpha> s. !A`,
-`forall k. A := !exists k. !A`). The label rules of Fig. 4 of [1] are built into
+`forall k. A := !exists k. !A`). The label rules of Fig. 3 of [1] are built into
 the normal form of formulas (below). A lemma is applied by `lemma_ax`:
 a proved sequent `G => D` closes `Gamma => Delta` if `G eta` is contained
 in `Gamma` and `D eta` in `Delta` (`subst` and `wk`). A proved sequent is
 registered only by `Deriv.register_lemma`, which checks its proof.
 
-The rules `if`, `predret` and the keep rules of `if` differ from Figs. 5
-and 7 of [1]. For
-`if c return` at line `i` of a frame `tau`, the return premise of `if` is
-`Gamma, @tau.i c, Q(tau.#) => Q(tau.(i+1)), Delta` (the next line is not
-reached), the other premise `Gamma, @tau.i !c, Q(tau.(i+1)) => Delta` as
-before. Likewise the case of `predret` for a return at line `i` is
-`Gamma, Q(tau.i), @tau.i c => Q(tau.(i+1)), Delta`. The keep rules do not refer to the condition `c`: the values at
-`tau.#` are those at `tau.i` if `Q(tau.i)` is in `Gamma` and `Q(tau.(i+1))`
-in `Delta` (in a countermodel, `tau.i` exists and `tau.(i+1)` does not, so
-the `if` returned); the values at `tau.(i+1)` are those at `tau.i` if
-`Q(tau.i)` and `Q(tau.(i+1))` are in `Gamma`.
+For `if c return` at line `i` of a frame `tau`, the return premise of
+`if` is `Gamma, @tau.i c, Q(tau.#) => Q(tau.(i+1)), Delta` (the next line
+is not reached), the other premise `Gamma, @tau.i !c, Q(tau.(i+1)) =>
+Delta`; the case of `pred-return` for a return at line `i` is
+`Gamma, Q(tau.i) => Q(tau.(i+1)), Delta`. The rewrite rules do not refer
+to the condition `c`: the values at `tau.#` are those at `tau.i` if
+`Q(tau.i)` is in `Gamma` and `Q(tau.(i+1))` in `Delta` (`re-ifret`; in a
+countermodel, `tau.i` exists and `tau.(i+1)` does not, so the `if`
+returned); the values at `tau.(i+1)` are those at `tau.i` if `Q(tau.i)`
+and `Q(tau.(i+1))` are in `Gamma` (`re-ifnext`). `pred-line` gives
+`Q(tau.i)` only; the negated condition follows by `if`, whose return
+premise closes by `id`.
 
 Positional arguments extend the language: `&n` (n >= 1) is a variable of
 every frame. In a frame of a declared procedure with at least n
@@ -65,7 +65,7 @@ parameters it is parameter n; otherwise the call sets it to the n-th
 argument and the program does not change it (programs cannot name it),
 except in a frame of unknown code (an undeclared procedure), where it is
 arbitrary at the return. At the return, the n-th argument by reference gets
-`&n` of the callee. The keep rules follow: `&n` is replaced by parameter n
+`&n` of the callee. The rewrite rules follow: `&n` is replaced by parameter n
 in a frame of a known procedure; at the entry of a call, `@tau.i.0 &n` is
 the n-th argument at `tau.i` whatever the target; after a call whose target
 is undeclared or not known, the n-th argument by reference is `@tau.i.# &n`
@@ -127,18 +127,18 @@ The derived rules:
 * `/\L`, `/\R`, `\/L`, `\/R`, `!L`, `!R`, `<->L`, `<->R`: `def` with
   `->L`, `->R` and `id`.
 * `<alpha>L`, `<alpha>R`, `[alpha]L`, `[alpha]R`, `forall-alpha-L/R`,
-  `forall-k-L/R` (Fig. 8 of [1]): `def` with the binder rules of Fig. 4 of [1].
+  `forall-k-L/R` (Fig. 6 of [1]): `def` with the binder rules of Fig. 3 of [1].
   For a word `w` (`<a>L`, `[a]R`, `exists-alpha-L (word)`,
   `forall-alpha-R (word)`), the state is `tau.w` itself: also `in-.-L`,
-  `in-a-L` and `repL/repR`.
+  `in-a-L` and `in-eps-L`.
 * `exists-alpha-R`, `<alpha>R`, `[alpha]L`, `forall-alpha-L` with a
   witness `tau'` whose membership `tau' in tau.alpha` is not in `Gamma`
   but derivable: a cut with it, the first premise a leaf closed by the
-  membership axioms (as in the caption of Fig. 4 of [1]).
+  membership axioms (as in the caption of Fig. 3 of [1]).
 * `prefix` for a syntactic prefix `tau' = tau.v`: a cut with
   `tau' in tau.v` (a leaf, closed by the membership axioms) and `prefix`.
 * The membership axioms: an atom `tau' in tau.alpha` of `Delta` derived by
-  `in-eps`, `in-a-R`, `in-.-R`, `in-u-R`, `in-*-R`, `in-any-R`, `in-any-*`
+  `in-eps`, `in-a-R`, `in-.-R`, `in-u-R`, `in-*-R`, `in-any-R`
   from atoms of `Gamma` (one schema per goal and atoms used, with the state
   variables renamed to schema variables).
 * The lemma rule: for a proved `G => D1, ..., Dn` and a substitution `eta`
@@ -154,24 +154,24 @@ The derived rules:
 
 Two derived rules are in `Kernel`, with this proof:
 
-* `repL, repR` on every formula: with `x in t.eps` (or `t in x.eps`) in
+* `in-eps-L` on every occurrence: with `x in t.eps` (or `t in x.eps`) in
   `Gamma`, where `x` is a state variable not occurring in `t`, `x` is
   replaced by `t` in every other formula. This is one application of
-  `repL` or `repR` per formula that contains `x`. A thread value `v` of
+  `in-eps-L` per free occurrence of `x`. A thread value `v` of
   the conclusion continues as `v[t/x]`: under the atom, `x` and `t` denote
   the same word, so both have the same value.
-* `keep*, fn, arith`: the sequent closes if `H', F => G'` is
+* `re*, fn, arith`: the sequent closes if `H', F => G'` is
   arithmetically valid, where `H` and `G` are rigid formulas of `Gamma`
-  and `Delta`, `H'` and `G'` are their keep normal forms and `F` are
-  instances `fn(eps) = 0` and `fn(tau.a) = fn(tau.0)` of `fn` for terms of
-  `H'` and `G'`. The keep normal form replaces a basic term `@tau' z` by
-  the replacement of the keep rule of the row of Fig. 5 of [1] whose requirements
+  and `Delta`, `H'` and `G'` are their normal forms under the rewrite
+  rules and `F` are instances `fn(tau.a) = fn(tau.0)` of `fn` for terms of
+  `H'` and `G'`. The normal form replaces a basic term `@tau' z` by
+  the replacement of the rewrite rule of the row of Fig. 4 of [1] whose requirements
   `Req` are in the sequent (in `Gamma`, and for the return of an `if`
   `Q(tau.(i+1))` in `Delta`), repeatedly (`keep_repl` is that table; every
   replacement refers to an earlier state, Def. 6.1 of [1], so this terminates; a
   budget may stop it early, which only gives fewer replacements). Proof:
-  apply `fn` (an expansion rule; `tar(tau) = fn(tau.0)`) for the
-  instances `F`; then, for each replacement, the keep rule in the variant
+  apply `fn` (a symbolic execution rule; `tar(tau) = fn(tau.0)`) for the
+  instances `F`; then, for each replacement, the rewrite rule in the variant
   that keeps the original formula (derivable by `cut`, App. E of [1]), so
   that the requirements of later replacements stay in the sequent; this gives
   `Gamma, H', F => G', Delta`, which closes by `wk` and `arith`. The
@@ -183,7 +183,7 @@ Two derived rules are in `Kernel`, with this proof:
 
 Sequents are sets of formulas in the normal form of `Ast.norm_sf`. Every
 rule therefore also relies on these equivalences, which hold in every
-structure: the label rules of Fig. 4 of [1] and the distribution of labels over
+structure: the label rules of Fig. 3 of [1] and the distribution of labels over
 binder-free formulas (Def. 6.4 of [1]: `@tau` is pushed to the basic terms, with
 `@tau @tau' t = @tau' t`); renaming of bound variables (canonical names);
 and simplifications that evaluate constant arithmetic and comparisons,

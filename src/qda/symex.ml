@@ -142,7 +142,7 @@ let contradictory ?(quick = true) (s : Seq.t) =
   else Option.map (D.axiom s) (try_ (fun () -> K.keep_arith ~hyps ~goals:[] ~quick s))
 
 (** Prove the succedent without executing: decomposition of the goals and
-    keep*, arith. *)
+    re*, arith. *)
 let rec close_goals ?(depth = 6) (s : Seq.t) : D.t option =
   match close_trivial s with
   | Some d -> Some d
@@ -203,6 +203,11 @@ let invertible (s : Seq.t) : K.app option =
            | Lab (_, ExB (REps, _, Tru)) -> None
            | Lab (_, (ExB _ | Dia _)) -> try_ (fun () -> K.binder_l ~fresh:(fresh s "r") s f)
            | Lab (_, ExI _) when K.nonrigid f -> try_ (fun () -> K.binder_l ~fresh:(fresh s "k") s f)
+           (* a step x in t.any to a letter of the frame t (in-any-L), then
+              x in t.a.eps (in-a-L), then x replaced by t.a (in-eps-L) *)
+           | Mem (_, _, RAny) -> try_ (fun () -> K.mem_any_l s f)
+           | Mem ({ base = SV _; path = [] }, _, RLet _) -> try_ (fun () -> K.mem_l s f)
+           | Mem ({ base = SV _; path = [] }, _, REps) -> try_ (fun () -> K.rep s f)
            | _ -> None)
   in
   match ante with
@@ -356,7 +361,7 @@ let next_step (s : Seq.t) (unroll : st list) : K.app option =
         (List.rev states)
 
 (** tar(tau) = n from a fact fn(tau.a) = n (the rule fn and arith), by a
-    cut whose first premise closes by keep*, fn, arith. *)
+    cut whose first premise closes by re*, fn, arith. *)
 let tar_candidates (s : Seq.t) =
   let frame_of x = match K.split_last x with Some (tau, _) -> Some tau | None -> None in
   let known x = match frame_of x with Some tau -> K.tar_of s tau | None -> None in
@@ -472,7 +477,7 @@ let rec se fuel (unroll : st list) (s : Seq.t) : D.t option =
   else first attempts
 
 (** if: a premise whose condition contradicts the antecedent closes by
-    keep*, arith; the others are executed. Stops at the first failure. *)
+    re*, arith; the others are executed. Stops at the first failure. *)
 and branch fuel unroll s (a : K.app) =
   let rec kids = function
     | [] -> Some []

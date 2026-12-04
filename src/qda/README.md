@@ -10,7 +10,7 @@ in [2]:
    logical and the program rules of the calculus.
 2. **The assertions** are derived from the basic dependent assertions by the
    *cyclic prover* (module `Logic`): cyclic derivations from the logical rules
-   and lemma applications only. No program rule (Fig. 5 and 7 of [1]) occurs
+   and lemma applications only. No program rule (Fig. 4 of [1]) occurs
    here, so this layer does not depend on the program; every cycle (induction
    over the iterations of a loop, termination, recursion) is in this layer.
 
@@ -160,7 +160,7 @@ The modules, in order of dependence:
 | `Exec`    | executions (Table 1 of [1]), for testing |
 | `Smt`     | the arithmetic oracle (Z3), with the theory of `Perm` |
 | `Seq`     | sequents; their thread values (Def. 6.8 of [1]) are the Cyclist tags |
-| `Kernel`  | the primitive rules (Figs. 2–5, 7 of [1]); each rule computes the premises of a conclusion and checks its side conditions; the checking and instantiation of schemas of derived rules |
+| `Kernel`  | the primitive rules (Figs. 2–4 of [1]); each rule computes the premises of a conclusion and checks its side conditions; the checking and instantiation of schemas of derived rules |
 | `Derived` | the derived rules as schemas with their derivations from primitive rules (not trusted: checked by `Kernel`), and `Kernel` included: the provers use this module |
 | `Deriv`   | derivations made of rule applications; conversion to Cyclist proofs |
 | `Symex`   | the symbolic execution prover (basic dependent assertions) |
@@ -180,8 +180,8 @@ been checked, so lemmas cannot depend on each other cyclically.
 Rules that are not in [1] are derived from rules of [1]. Each derived rule
 is a schema whose derivation from primitive rules `Kernel` checks once (for
 each shape: a word, a number of alternatives); its applications are
-instances of the schema. Two derived rules (`repL, repR` on every formula,
-and `keep*, fn, arith`) have a proof by hand instead. The details are in
+instances of the schema. Two derived rules (`in-eps-L` on every occurrence,
+and `re*, fn, arith`) have a proof by hand instead. The details are in
 [doc/calculus.md](doc/calculus.md).
 
 How the assertions are proved, the lemmas that are generated from them, and
