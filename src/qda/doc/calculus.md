@@ -171,10 +171,11 @@ Two derived rules are in `Kernel`, with this proof:
   replacement refers to an earlier state, Def. 6.1 of [1], so this terminates; a
   budget may stop it early, which only gives fewer replacements). Proof:
   apply `fn` (a symbolic execution rule; `tar(tau) = fn(tau.0)`) for the
-  instances `F`; then, for each replacement, the rewrite rule in the variant
-  that keeps the original formula (derivable by `cut`, App. E of [1]), so
-  that the requirements of later replacements stay in the sequent; this gives
-  `Gamma, H', F => G', Delta`, which closes by `wk` and `arith`. The
+  instances `F`; then, for each replacement, the rewrite rule (the
+  requirements contain no basic terms, so they stay in the sequent for later
+  replacements); this gives a sequent with `H', F` in the antecedent and `G'`
+  in the succedent, which closes by `wk` and `arith`. The rule closes a
+  leaf, so no thread passes through it. The
   normaliser shares results between formulas of the same sequent (a
   cache keyed by the antecedent and the `Q(tau)` of the succedent, on
   which `keep_repl` only depends).
