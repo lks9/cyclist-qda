@@ -28,7 +28,7 @@ let string_of_tok = function
 
 let symbols =
   (* longest first *)
-  [ "<->"; "&fn"; "->"; "<="; ">="; "=="; "!="; "&&"; "||"; ":=";
+  [ "<->"; "&tar"; "->"; "<="; ">="; "=="; "!="; "&&"; "||"; ":=";
     "("; ")"; "["; "]"; "{"; "}"; ","; ";"; ":"; "."; "@"; "="; "<"; ">";
     "+"; "-"; "*"; "/"; "!"; "$"; "#"; "|" ]
 
@@ -65,12 +65,6 @@ let lex (file : string) (s : string) : token array =
       let st = !i in
       while !i < n && s.[!i] >= '0' && s.[!i] <= '9' do incr i done;
       push (INT (int_of_string (String.sub s st (!i - st)))) st)
-    else if c = '&' && !i + 1 < n && s.[!i + 1] >= '0' && s.[!i + 1] <= '9' then (
-      (* the positional argument &n of a frame *)
-      let st = !i in
-      incr i;
-      while !i < n && s.[!i] >= '0' && s.[!i] <= '9' do incr i done;
-      push (ID (String.sub s st (!i - st))) st)
     else if is_id_start c then (
       let st = !i in
       while !i < n && is_id s.[!i] do incr i done;
@@ -136,7 +130,7 @@ type ex =
   | EInt of int
   | EId of string
   | EIdx of string * ex
-  | EFn
+  | ETar
   | ETrue
   | EFalse
   | EApp of string * ex list
@@ -284,7 +278,7 @@ and p_unary p =
 and p_atom p =
   match peek p with
   | INT n -> advance p; EInt n
-  | SYM "&fn" -> advance p; EFn
+  | SYM "&tar" -> advance p; ETar
   | SYM "@" ->
       advance p;
       let s = p_stx p in
@@ -322,7 +316,7 @@ and p_atom p =
 type macro = { mparams : string list; mbody : ex }
 
 type env = {
-  consts : (string * int) list;  (** integer constants, incl. procedure identifiers *)
+  procs : (string * int) list;  (** the procedures (Proc): names and their internal numbers *)
   macros : (string, macro) Hashtbl.t;
   lvars : string list;
   in_program : bool;
@@ -339,7 +333,7 @@ let fresh_ctr = ref 0
 let rec subst_ex (m : (string * ex) list) e =
   let s = subst_ex m in
   match e with
-  | EInt _ | EFn | ETrue | EFalse -> e
+  | EInt _ | ETar | ETrue | EFalse -> e
   | EId x -> ( match List.assoc_opt x m with Some a -> a | None -> e)
   | EIdx (x, i) -> (
       match List.assoc_opt x m with
@@ -392,16 +386,14 @@ let rec to_term env e : term =
   | EId x -> (
       if List.mem x env.lvars then LV x
       else
-        match List.assoc_opt x env.consts with
-        | Some n -> Num n
-        | None -> (
-            match expand env x [] with
-            | Some e' -> to_term env e'
-            | None -> Var (x, Num 0)))
+        if List.mem_assoc x env.procs then cerr env ("the procedure " ^ x ^ " occurs only in &tar == " ^ x ^ " and as a call target")
+        else
+          match expand env x [] with
+          | Some e' -> to_term env e'
+          | None -> Var (x, Num 0))
   | EIdx (x, i) -> Var (x, to_term env i)
-  | EFn ->
-      if env.in_program then cerr env "&fn may not occur in programs";
-      Fn
+  | ETar ->
+      cerr env "&tar occurs only in &tar == F, F a procedure"
   | EAt (s, e) ->
       if env.in_program then cerr env "@ may not occur in programs";
       AtT (st_of_stx s, to_term env e)
@@ -421,6 +413,15 @@ let rec to_term env e : term =
   | EFalse -> Cond (Cmp (Le, Num 1, Num 0))
   | _ -> Cond (to_form env e)
 
+(* the description tar = F: &tar == F with F a procedure; internally the
+   number of F (Program.proc_names) *)
+and tar_eq env c =
+  if env.in_program then cerr env "&tar may not occur in programs";
+  match c with
+  | EId f when List.mem_assoc f env.procs -> Cmp (Eq, Tar, Num (List.assoc f env.procs))
+  | EId f -> cerr env ("&tar == " ^ f ^ ": " ^ f ^ " is not a procedure of the program")
+  | _ -> cerr env "&tar occurs only in &tar == F, F a procedure"
+
 and to_form env e : form =
   let tt = to_term env and tf = to_form env in
   match e with
@@ -428,6 +429,8 @@ and to_form env e : form =
   | EBin ("<", a, b) -> Cmp (Lt, tt a, tt b)
   | EBin (">=", a, b) -> Cmp (Le, tt b, tt a)
   | EBin (">", a, b) -> Cmp (Lt, tt b, tt a)
+  | EBin ("==", ETar, c) | EBin ("==", c, ETar) -> tar_eq env c
+  | EBin ("!=", ETar, c) | EBin ("!=", c, ETar) -> Not (tar_eq env c)
   | EBin ("==", a, b) -> Cmp (Eq, tt a, tt b)
   | EBin ("!=", a, b) -> Not (Cmp (Eq, tt a, tt b))
   | EBin ("&&", a, b) -> And (tf a, tf b)
@@ -485,24 +488,32 @@ and to_form env e : form =
 (* ------------------------------------------------------------------------- *)
 
 type pre_stmt =
-  | PCall of ex * (bool * string) list
+  | PCall of string * (bool * string) list
   | PAssign of string * ex * ex
   | PIf of ex
   | PDone
 
 type pre_proc = { pname : string; pparams : string list; pbody : pre_stmt list }
 
-let p_proc p =
-  expect_kw p "fn";
-  let name = expect_id p in
-  if peek p = SYM "[" then
-    fail p ("the identifier of a procedure is given by a constant: const " ^ name ^ " = <n>");
+let p_params p =
   expect p "(";
   let params = ref [] in
   if peek p <> SYM ")" then (
     params := [ expect_id p ];
     while accept p "," do params := expect_id p :: !params done);
   expect p ")";
+  List.rev !params
+
+(** extern F(p1, ..., pm): a procedure whose body is unknown *)
+let p_extern p =
+  expect_kw p "extern";
+  let name = expect_id p in
+  (name, p_params p)
+
+let p_proc p =
+  expect_kw p "fn";
+  let name = expect_id p in
+  let params = ref (List.rev (p_params p)) in
   let body = ref [] in
   let idx = ref 0 in
   let finished = ref false in
@@ -520,13 +531,7 @@ let p_proc p =
         finished := true
     | ID "call" ->
         advance p;
-        let target =
-          match peek p with
-          | ID x -> advance p; EId x
-          | INT n -> advance p; EInt n
-          | SYM "(" -> advance p; let e = p_expr p in expect p ")"; e
-          | _ -> fail p "expected call target"
-        in
+        let target = match peek p with ID x -> advance p; x | _ -> fail p "expected a procedure name as call target" in
         expect p "(";
         let args = ref [] in
         let p_arg () =
@@ -561,51 +566,25 @@ let check_dup file l what =
   in
   go l
 
-(** NAME = n  (after "const"), n an integer literal. *)
-let p_const_value p =
-  let name = expect_id p in
-  expect p "=";
-  let neg = accept p "-" in
-  let v = match peek p with INT n -> advance p; if neg then -n else n | _ -> fail p "expected an integer" in
-  if peek p = SYM ";" then fail p "no semicolon after a constant definition";
-  (name, v)
-
-(** const NAME = n *)
-let p_const p consts =
-  expect_kw p "const";
-  let name, v = p_const_value p in
-  if List.mem_assoc name consts then fail p ("constant " ^ name ^ " is declared twice");
-  (name, v)
-
 let parse_program_string ?(file = "<program>") (s : string) : program =
   let p = { toks = lex file s; pos = 0; file } in
-  let pre = ref [] and consts = ref [] in
+  let pre = ref [] and ext = ref [] in
   while peek p <> EOF do
     match peek p with
-    | ID "const" -> consts := !consts @ [ p_const p !consts ]
     | ID "fn" -> pre := p_proc p :: !pre
-    | _ -> fail p "expected 'const' or 'fn'"
+    | ID "extern" -> ext := p_extern p :: !ext
+    | _ -> fail p "expected 'fn' or 'extern'"
   done;
-  let pre = List.rev !pre in
-  check_dup file (List.map (fun pp -> pp.pname) pre) "procedure";
-  (* procedure identifiers: the constant of the same name (required) *)
-  let ids =
-    List.map
-      (fun pp ->
-        match List.assoc_opt pp.pname !consts with
-        | Some n -> (pp.pname, n)
-        | None -> raise (Parse_error (file ^ ": no identifier for procedure " ^ pp.pname ^ " (const " ^ pp.pname ^ " = <n>)")))
-      pre
-  in
-  let id_values = List.map snd ids in
-  check_dup file (List.map string_of_int id_values) "procedure identifier";
-  let consts = !consts in
-  let is_const x = List.mem_assoc x consts in
-  let env = { consts; macros = Hashtbl.create 1; lvars = []; in_program = true; file; rels = [] } in
+  let pre = List.rev !pre and ext = List.rev !ext in
+  check_dup file (List.map (fun pp -> pp.pname) pre @ List.map fst ext) "procedure";
+  (* Proc: the procedures (fn), then the extern ones, numbered in this order *)
+  let ids = List.mapi (fun i x -> (x, i + 1)) (List.map (fun pp -> pp.pname) pre @ List.map fst ext) in
+  let is_proc x = List.mem_assoc x ids in
+  let env = { procs = ids; macros = Hashtbl.create 1; lvars = []; in_program = true; file; rels = [] } in
   let conv pp =
     check_dup file pp.pparams ("parameter in " ^ pp.pname ^ ":");
     List.iter
-      (fun x -> if is_const x then raise (Parse_error (file ^ ": constant " ^ x ^ " used as a parameter of " ^ pp.pname)))
+      (fun x -> if is_proc x then raise (Parse_error (file ^ ": procedure " ^ x ^ " used as a parameter of " ^ pp.pname)))
       pp.pparams;
     let stmts =
       List.map
@@ -613,25 +592,50 @@ let parse_program_string ?(file = "<program>") (s : string) : program =
           | PDone -> IfRet tru_c
           | PIf c -> IfRet (to_form env c)
           | PAssign (x, i, e) ->
-              if is_const x then raise (Parse_error (file ^ ": assignment to constant " ^ x ^ " in " ^ pp.pname));
+              if is_proc x then raise (Parse_error (file ^ ": assignment to procedure " ^ x ^ " in " ^ pp.pname));
               Assign (x, to_term env i, to_term env e)
           | PCall (t, args) ->
               let refs = List.filter_map (fun (r, y) -> if r then Some y else None) args in
               check_dup file refs ("ref argument in a call in " ^ pp.pname ^ ":");
               List.iter
-                (fun (_, y) -> if is_const y then raise (Parse_error (file ^ ": constant " ^ y ^ " used as an argument in " ^ pp.pname)))
+                (fun (_, y) -> if is_proc y then raise (Parse_error (file ^ ": procedure " ^ y ^ " used as an argument in " ^ pp.pname)))
                 args;
-              Call (to_term env t, List.map (fun (r, y) -> if r then ByRef y else ByVal y) args))
+              if not (List.mem_assoc t ids) then
+                raise (Parse_error (file ^ ": call of " ^ t ^ " in " ^ pp.pname ^ ", which is not declared (fn or extern)"));
+              Call (List.assoc t ids, List.map (fun (r, y) -> if r then ByRef y else ByVal y) args))
         pp.pbody
     in
     { name = pp.pname; id = List.assoc pp.pname ids; params = pp.pparams; body = Array.of_list stmts }
   in
   let procs = List.map conv pre in
-  let vars = program_vars procs in
-  (match List.find_opt (fun x -> positional x <> None) vars with
-  | Some x -> raise (Parse_error (file ^ ": the positional argument " ^ x ^ " may not occur in programs"))
+  let externs =
+    List.map
+      (fun (x, ps) ->
+        check_dup file ps ("parameter in " ^ x ^ ":");
+        { name = x; id = List.assoc x ids; params = ps; body = [||] })
+      ext
+  in
+  (* a call has exactly one argument per parameter (Def. 2.2 of [1]) *)
+  List.iter
+    (fun p ->
+      Array.iter
+        (function
+          | Call (g, args) -> (
+              match List.find_opt (fun q -> q.id = g) (procs @ externs) with
+              | Some q when List.length q.params <> List.length args ->
+                  raise
+                    (Parse_error
+                       (Printf.sprintf "%s: call of %s in %s with %d arguments, but %s has %d parameters" file q.name p.name
+                          (List.length args) q.name (List.length q.params)))
+              | _ -> ())
+          | _ -> ())
+        p.body)
+    procs;
+  let vars = program_vars (procs @ externs) in
+  (match List.find_opt is_proc vars with
+  | Some x -> raise (Parse_error (file ^ ": procedure " ^ x ^ " used as a variable"))
   | None -> ());
-  { procs; vars; consts }
+  { procs; externs; vars; names = ids }
 
 let read_file f =
   let ic = open_in_bin f in
@@ -650,7 +654,6 @@ let parse_program_file f = parse_program_string ~file:f (read_file f)
 (* An input file contains nothing but QDA formulas and abbreviations:
 
      program "file.repeat";            the program P that validity refers to
-     const N = 3                        an integer constant
      define Name := phi;                an abbreviation (formula or term)
      define Name(x, y) := phi;          ... with parameters
      assert name: phi;                  a QDA formula phi, to prove |=QDA phi
@@ -676,7 +679,6 @@ type input = {
 }
 
 type pre_item =
-  | IConst of string * int
   | IProgram of string
   | IDefine of string * string list * ex
   | IAssert of string * ex * int
@@ -693,10 +695,6 @@ let p_items p =
         match peek p with
         | STR s -> advance p; expect p ";"; items := IProgram s :: !items
         | _ -> fail p "expected a file name in double quotes")
-    | ID "const" ->
-        advance p;
-        let name, v = p_const_value p in
-        items := IConst (name, v) :: !items
     | ID "define" ->
         advance p;
         let name = expect_id p in
@@ -732,7 +730,7 @@ let p_items p =
         let e = p_expr p in
         expect p ";";
         items := IAxiom (name, e) :: !items
-    | _ -> fail p "expected 'program', 'const', 'define', 'relation', 'axiom', 'assert' or 'assume'");
+    | _ -> fail p "expected 'program', 'define', 'relation', 'axiom', 'assert' or 'assume'");
     ()
   done;
   List.rev !items
@@ -753,16 +751,13 @@ let parse_input_file ?program (f : string) : input =
     | None, Some pf -> parse_program_file pf
     | None, None -> raise (Parse_error (f ^ ": no program given"))
   in
-  let env = ref { consts = prog.consts; macros = Hashtbl.create 16; lvars = []; in_program = false; file = f; rels = [] } in
+  let env = ref { procs = prog.names; macros = Hashtbl.create 16; lvars = []; in_program = false; file = f; rels = [] } in
   let goals = ref [] and defs = ref [] and axioms = ref [] in
   List.iter
     (fun it ->
       let e = !env in
       match it with
       | IProgram _ -> ()
-      | IConst (n, v) ->
-          if List.mem_assoc n e.consts then cerr e ("constant " ^ n ^ " is declared twice");
-          env := { e with consts = e.consts @ [ (n, v) ] }
       | IDefine (n, ps, body) ->
           if n = "Perm" then cerr e "Perm is built in (Def. C.1 of [1])";
           if List.mem_assoc n e.rels then cerr e (n ^ " is a relation");

@@ -8,16 +8,6 @@
 // to the side that contains position k (UPLO, UPHI update the bounds).
 // QSORT is recursive.
 
-const QSORT     = 30
-const PART      = 31
-const PLOOP     = 32
-const STEP      = 33
-const QSELECT   = 34
-const QSEL_LOOP = 35
-const UPLO      = 36
-const UPHI      = 37
-const SWAP      = 38
-
 fn PART(a, lo, hi, p)
   0 piv = a[hi - 1]
   1 i = lo

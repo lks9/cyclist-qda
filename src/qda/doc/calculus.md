@@ -25,7 +25,7 @@ Every rule application has a kind:
 | Kind | Rules |
 |------|-------|
 | logical | Fig. 2 of [1] (`id`, `wk`, `subst`, `cut`, `->L`, `->R`, `arith`), Fig. 3 of [1] (membership rules including `in-eps-L` and `prefix`, label and binder rules), the definitions of the abbreviations, and the derived rules built from them |
-| program | Fig. 4 of [1]: symbolic execution rules, forward (`root`, `fn`, `start`, `iter`, `exit`, `call`, `return`, `assign`, `repeat`), backward (`pred-line`, `pred-call`, `pred-iter`), branching (`if`, `pred-return`, `in-any-L`) and closing (`no-child`, `no-call`, `no-line`); rewrite rules (`re-iter`, `re-exit`, `re-param`, `re-arg`, `re-return`, `re-assign`, `re-keep`, `re-repeat`, `re-ifret`, `re-ifnext`); and `re*, fn, arith` |
+| program | Fig. 4 of [1] (see [Program rules](#program-rules)) with the rules for the implicit repeat (see [The implicit repeat](#the-implicit-repeat)); and `re*, arith` |
 | lemma | a proved sequent, applied by `subst` and `wk` (and the lemma rule built on it) |
 
 The cyclic prover uses no program rule, the symbolic execution prover no
@@ -46,33 +46,88 @@ a proved sequent `G => D` closes `Gamma => Delta` if `G eta` is contained
 in `Gamma` and `D eta` in `Delta` (`subst` and `wk`). A proved sequent is
 registered only by `Deriv.register_lemma`, which checks its proof.
 
+The rules of Fig. 3 of [1] with a condition on `Q`: `subst` (Fig. 2)
+requires `Q(eta(sigma))` in the antecedent of the conclusion for every
+state variable `sigma` of the premise that `eta` maps to a state term other
+than a state variable; `lemma_ax` (a lemma under `subst` and `wk`) has the
+same condition; `in-.-L` and `in-*-L` require `Q(tau')`; `exists-alpha-L`
+adds `tau' in tau.alpha` and `@tau' phi` for the fresh `tau'`, and `Q-var`
+adds `Q(sigma)` for a state variable `sigma` (the derived binder rules
+apply it after `exists-alpha-L`).
+
+## Program rules
+
+The program enters the rules through `&tar` and the program itself: the
+side conditions `F[i] = ...` and `param G_k = x` of Fig. 4 of [1] are
+read from the program, for the procedure `F` with `@tau &tar == F` in the
+antecedent. `&tar` occurs in formulas only as `&tar == F` or `&tar != F`
+for a procedure `F` (the parser accepts nothing else); `tar(tau)` is the
+term `@tau &tar`, and internally every procedure is a number.
+
+`Theta_F(tau.i)` is `Q(tau.i)` and `@tau &tar == F`. The rules of Fig. 4
+of [1], with their row in the figure:
+
+| Rule | Fig. 4 of [1] | `Kernel` |
+|---|---|---|
+| `root` | forward | `root` |
+| `frame` | forward | `step_forward` (`@tau &tar == G` and `Q(tau)` give `Q(tau.0)`) |
+| `return` | forward | `step_forward` (`Q(tau.i.#)` gives `Q(tau.(i+1))`) |
+| `assign` | forward | `step_forward` |
+| `tar` | forward | `step_forward` (`Theta_F(tau.i)`, `F[i] = call G` give `@tau.i &tar == G`) |
+| `tar-Q` | forward | `tar_q` |
+| `pred-line` | backward | `pred` |
+| `pred-frame` | backward | `pred_frame` |
+| `pred-call` | backward | `pred` |
+| `if` | branching | `if_` |
+| `in-any-L` (`∈•L`) | branching | `mem_any_l` |
+| `pred-return` | branching | `pred_return` |
+| `no-child`, `no-call`, `no-line` | closing | `closing` |
+| `re-param`, `re-arg`, `re-return`, `re-keep`, `re-assign`, `re-ifnext`, `re-ret` | rewrite rules | `keep_repl` (inside `re*, arith`) |
+
 For `if c return` at line `i` of a frame `tau`, the return premise of
 `if` is `Gamma, @tau.i c, Q(tau.#) => Q(tau.(i+1)), Delta` (the next line
 is not reached), the other premise `Gamma, @tau.i !c, Q(tau.(i+1)) =>
-Delta`; the case of `pred-return` for a return at line `i` is
-`Gamma, Q(tau.i) => Q(tau.(i+1)), Delta`. The rewrite rules do not refer
-to the condition `c`: the values at `tau.#` are those at `tau.i` if
-`Q(tau.i)` is in `Gamma` and `Q(tau.(i+1))` in `Delta` (`re-ifret`; in a
-countermodel, `tau.i` exists and `tau.(i+1)` does not, so the `if`
-returned); the values at `tau.(i+1)` are those at `tau.i` if `Q(tau.i)`
-and `Q(tau.(i+1))` are in `Gamma` (`re-ifnext`). `pred-line` gives
-`Q(tau.i)` only; the negated condition follows by `if`, whose return
-premise closes by `id`.
+Delta`. `pred-return` at line `i` has the premises `Gamma, Q(tau.(i+1))
+=> Delta` and, if line `i` is an if, `Gamma => Q(tau.(i+1)), Delta`; for
+any other line its second premise is closed by the description rules
+(Fig. 5 of [1]), so it is left out. `done` is `if TRUE return`. The
+rewrite rules do not refer to the condition `c`: the values at `tau.#`
+are those at `tau.i` if `Q(tau.i)` and `Q(tau.#)` are in `Gamma` and
+`Q(tau.(i+1))` in `Delta` (`re-ret`); the values at `tau.(i+1)` are those
+at `tau.i` if `Q(tau.i)` and `Q(tau.(i+1))` are in `Gamma` (`re-ifnext`).
+`pred-line` gives `Q(tau.i)` only; the negated condition follows by `if`,
+whose return premise closes by `id`.
 
-Positional arguments extend the language: `&n` (n >= 1) is a variable of
-every frame. In a frame of a declared procedure with at least n
-parameters it is parameter n; otherwise the call sets it to the n-th
-argument and the program does not change it (programs cannot name it),
-except in a frame of unknown code (an undeclared procedure), where it is
-arbitrary at the return. At the return, the n-th argument by reference gets
-`&n` of the callee. The rewrite rules follow: `&n` is replaced by parameter n
-in a frame of a known procedure; at the entry of a call, `@tau.i.0 &n` is
-the n-th argument at `tau.i` whatever the target; after a call whose target
-is undeclared or not known, the n-th argument by reference is `@tau.i.# &n`
-and the other variables are those at `tau.i` (before, the arguments by
-reference were arbitrary after unknown code: now they are named, and only a
-contract or an assumption restricts them). The rule `return` no longer
-needs a known target. The kernel tests check these replacements.
+## The implicit repeat
+
+The programs of [1] end every body with `end` (`F[n] = end`). Here a body
+of `n` lines has the implicit statement `repeat` at line `n` instead: a
+body that is not to loop ends with `done` (`if TRUE return`), so line `n`
+is not reached. This is not in [1]; the rules for it are:
+
+| Rule | Requirements | Adds |
+|---|---|---|
+| `repeat` (forward) | `Theta_F(tau.n)` | `Q(tau.$)`, `@tau.$ &tar == F` |
+| `exit` (forward) | `Q(tau.$.#)` | `Q(tau.#)` |
+| `pred-iter` (backward) | `Q(tau.$)`, `@tau &tar == F` | `Q(tau.n)` |
+| `pred-exit` (backward) | `Q(tau.#)`, `Q(tau.$)` | `Q(tau.$.#)` |
+| `re-iter` | `Q(tau.$)` | `@tau.$.0 z ~> @tau.$ z` |
+| `re-exit` | `Q(tau.$.#)` | `@tau.# z ~> @tau.$.# z` |
+| `re-repeat` | `Theta_F(tau.n)` | `@tau.$ z ~> @tau.n z` |
+
+The iteration `tau.$` is a frame of `F` again (its line `0` is `tau.$.0`),
+and the frame `tau` returns when the iteration returns. The other rules
+change at the line `n`: `no-line` closes `Theta_F(tau.i), Q(tau.(i+1))`
+for `i >= n` (the line after the repeat), `in-any-L` has the letters `0,
+..., n, $, #`, and `pred-return` and `re-ret` are applied at lines `i <
+n` only.
+
+An extern procedure `extern G(p1, ..., pm)` (unknown code) has the
+descriptions `param G_k = p_k` but none of its body (App. L of [1]: a
+procedure without description). So `re-param`, `re-arg` and `re-return`
+apply at its calls as at the calls of any procedure, while no program rule
+applies in its frames (`@tau &tar == G` gives no procedure with a body).
+The kernel tests check these replacements.
 
 A rule application (`Kernel.app`) is a private type: it can only be made
 by a rule of `Kernel`, which checks the side conditions. It records its
@@ -160,21 +215,19 @@ Two derived rules are in `Kernel`, with this proof:
   `in-eps-L` per free occurrence of `x`. A thread value `v` of
   the conclusion continues as `v[t/x]`: under the atom, `x` and `t` denote
   the same word, so both have the same value.
-* `re*, fn, arith`: the sequent closes if `H', F => G'` is
+* `re*, arith`: the sequent closes if `H' => G'` is
   arithmetically valid, where `H` and `G` are rigid formulas of `Gamma`
-  and `Delta`, `H'` and `G'` are their normal forms under the rewrite
-  rules and `F` are instances `fn(tau.a) = fn(tau.0)` of `fn` for terms of
-  `H'` and `G'`. The normal form replaces a basic term `@tau' z` by
+  and `Delta`, and `H'` and `G'` are their normal forms under the rewrite
+  rules. The normal form replaces a basic term `@tau' z` by
   the replacement of the rewrite rule of the row of Fig. 4 of [1] whose requirements
-  `Req` are in the sequent (in `Gamma`, and for the return of an `if`
+  `Req` are in the sequent (in `Gamma`, and for `re-ret`
   `Q(tau.(i+1))` in `Delta`), repeatedly (`keep_repl` is that table; every
   replacement refers to an earlier state, Def. 6.1 of [1], so this terminates; a
   budget may stop it early, which only gives fewer replacements). Proof:
-  apply `fn` (a symbolic execution rule; `tar(tau) = fn(tau.0)`) for the
-  instances `F`; then, for each replacement, the rewrite rule (the
-  requirements contain no basic terms, so they stay in the sequent for later
-  replacements); this gives a sequent with `H', F` in the antecedent and `G'`
-  in the succedent, which closes by `wk` and `arith`. The rule closes a
+  for each replacement, apply the rewrite rule (the requirements contain no
+  basic terms, so they stay in the sequent for later replacements); this
+  gives a sequent with `H'` in the antecedent and `G'` in the succedent,
+  which closes by `wk` and `arith`. The rule closes a
   leaf, so no thread passes through it. The
   normaliser shares results between formulas of the same sequent (a
   cache keyed by the antecedent and the `Q(tau)` of the succedent, on
@@ -217,6 +270,6 @@ before) are rejected.
 ## The arithmetic oracle
 
 `arith` is decided by Z3 (`Smt`): rigid formulas with integer arrays per
-state and variable, `fn` per state, and `Perm` with the axioms of App. C of
+state and variable, an integer `@tau &tar` per state, and `Perm` with the axioms of App. C of
 [1]. A query that Z3 does not decide within the limit counts as not valid,
 which is safe.

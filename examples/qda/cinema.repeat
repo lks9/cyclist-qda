@@ -1,7 +1,7 @@
 // The cinema example of Listing 10.3 of [3] (Chapter 10, Example 11).
-// Input and output are calls of the procedures READINT and PRINT, which are
-// not declared: the prover treats such a call as unknown code, so a value
-// read is arbitrary, and the call need not return. Prices
+// Input and output are calls of the extern procedures READINT and PRINT
+// (unknown code), so a value read is arbitrary, and a call need not return;
+// the messages printed in lines 0 and 2 are in msg. Prices
 // are in cent; the movies are the arrays minAge and price (data outside the
 // code). calcDscdPrice computes the price in 1/100 cent, price * (100 -
 // discount), so 5.00 EUR is 50000; since the language has no
@@ -13,18 +13,13 @@
 //
 // References [n] are those of src/qda/README.md.
 
-const NEXT      = 70
-const CALC      = 71
-const GETPRICE  = 72
-const GETDISC   = 73
-const GETMINAGE = 74
-const READINT   = 80
-const PRINT     = 81
+extern READINT(x)
+extern PRINT(x)
 
 fn NEXT(minAge, price, age, mv, movie, mina, dscdPrice)
-  0 call PRINT()
+  0 call PRINT(msg)
   1 call READINT(ref age)
-  2 call PRINT()
+  2 call PRINT(msg)
   3 call READINT(ref mv)
   4 movie = mv
   5 call GETMINAGE(minAge, movie, ref mina)

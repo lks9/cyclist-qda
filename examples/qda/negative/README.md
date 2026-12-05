@@ -6,10 +6,10 @@ expected results).
 | File | Change |
 |---|---|
 | `min_wrong.qda` | `aRes` assumes `a >= b` instead of `a <= b` |
-| `wrongcmp.qda` / `insert_wrongcmp.repeat` | INSERT returns if `a[pos-1] >= a[pos]` |
-| `noswap.qda` / `insert_noswap.repeat` | INSERT line 3 is `a[pos-1] = a[pos]`: sorted, but no permutation |
-| `noinc.qda` / `loop_noinc.repeat` | SORT_LOOP line 2 is `pos = pos + 0`: does not terminate |
-| `pos0.qda` / `sort_pos0.repeat` | SORT starts with `pos = 0` |
+| `wrongcmp.qda` / `insert_wrongcmp.repeat` | INSERT returns if `a[prev] >= a[pos]` (line 2 is `d = val - a[prev]`) |
+| `noswap.qda` / `insert_noswap.repeat` | INSERT line 5 is `a[prev] = a[pos]`: sorted, but no permutation |
+| `noinc.qda` / `loop_noinc.repeat` | SORT_LOOP line 3 is `pos = pos + 0`: does not terminate |
+| `pos0.qda` / `sort_pos0.repeat` | SORT line 1 is `pos = pos + 0`: SORT_LOOP starts with `pos = 0` |
 | `wrong_post.qda` | `sortPost` claims sortedness up to `@old len + 1` |
 | `sel_noswap.qda` / `sel_noswap.repeat` | the swap of SEL writes `a[i]` twice, so the array is not changed: the permutation still holds, sortedness fails |
 | `sel_minbound.qda` / `sel_minbound.repeat` | MIN stops one element too early |

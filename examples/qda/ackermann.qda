@@ -7,5 +7,5 @@
 
 program "ackermann.repeat";
 
-assert ackGt:  <0>(&fn == ACK  && 0 <= m && 0 <= n)         -> exists<0> old. <#>(@old n < r);
-assert acknGt: <0>(&fn == ACKN && 1 <= m && 0 <= n)         -> exists<0> old. <#>(@old n < r);
+assert ackGt:  (&tar == ACK && <0>(0 <= m && 0 <= n))         -> exists<0> old. <#>(@old n < r);
+assert acknGt: (&tar == ACKN && <0>(1 <= m && 0 <= n))         -> exists<0> old. <#>(@old n < r);

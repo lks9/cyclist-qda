@@ -1,14 +1,11 @@
 // Insertion sort by an external comparison CMP(a, i, j, ref c), which
-// compares the elements a[i] and a[j] in some total order. CMP is not
-// declared, so it is unknown code (the elements may be values of any type,
-// e.g. of an algebraic data type, represented by integers). What it does
-// is only known from its contract in adt_sort.qda, which names its
-// arguments by position.
+// compares the elements a[i] and a[j] in some total order. CMP is extern:
+// unknown code with known parameters (the elements may be values of any
+// type, e.g. of an algebraic data type, represented by integers). What it
+// does is only known from its contract in adt_sort.qda, which names its
+// parameters.
 
-const ASORT      = 90
-const ASORT_LOOP = 91
-const AINSERT    = 92
-const CMP        = 93
+extern CMP(a, i, j, c)
 
 fn ASORT(a, len)
   0 pos = 1

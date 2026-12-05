@@ -2,11 +2,6 @@
 // runs BUB over the unsorted prefix a[0..e), which moves its maximum to
 // a[e-1] by conditional swaps of neighbours (CSWAP); then e shrinks by one.
 
-const BSORT = 100
-const PASS  = 101
-const BUB   = 102
-const CSWAP = 103
-
 fn BSORT(a, n)
   0 e = n
   1 call PASS(ref a, n, e)

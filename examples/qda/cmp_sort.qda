@@ -1,15 +1,15 @@
-// Insertion sort by a comparison procedure: the invariants of
-// insertion_sort.qda. The sort uses the contract of CMP (cmpSpec) at its
-// calls, not its body.
+// Insertion sort with loops (repeat) and a comparison procedure: the
+// assertions of insertion_sort.qda for the loops. The sort uses the
+// contract of CMP (cmpSpec) at its calls, not its body.
 
 program "cmp_sort.repeat";
 
 define Sorted(A, l, h) := forall k. (l < k && k < h -> A[k-1] <= A[k]);
 
-define csortPre := <0>(&fn == CSORT);
+define csortPre := &tar == CSORT;
 
 // the contract of the comparison
-assert cmpSpec: <0>(&fn == CMP && 1 <= i) -> exists<0> old.
+assert cmpSpec: (&tar == CMP && <0>(1 <= i)) -> exists<0> old.
   <#>(c == 1 <-> @old (a[i-1]) <= @old (a[i]));
 
 assert cOuterInv: csortPre -> exists<0> old.

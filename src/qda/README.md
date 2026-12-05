@@ -32,9 +32,8 @@ An input file names the program and states the assertions; see
 
 ```
 program "insertion_sort.repeat";       // the program, relative to this file
-const N = 3                            // a constant
 define Sorted(A, l, h) := forall k. (l < k && k < h -> A[k-1] <= A[k]);
-define sortPre := <0>(&fn == SORT);    // an abbreviation (formula or term)
+define sortPre := &tar == SORT;         // an abbreviation (formula or term)
 assert sortPost: sortPre -> exists<0> old.
   <#>(Sorted(a, 0, @old len) && Perm(a, @old a, 0, @old len));
 ```
@@ -47,16 +46,14 @@ A variant for the termination of a loop or a recursion of a procedure `G`
 is given by an ordinary assertion, the *variant assertion*:
 
 ```
-assert V: <0>(&fn == G && I) -> exists<0> s. [$.0](0 <= @s t && t < @s t);
-assert V: <0>(&fn == G && I) -> exists<0> s. [i.0](0 <= @s t && t < @s t);
+assert V: &tar == G && <0>I -> exists<0> s. [$.0](0 <= @s t && t < @s t);
+assert V: &tar == G && <0>I -> exists<0> s. [i.0](0 <= @s t && t < @s t);
 ```
 
 The first form is for a loop: if there is a next iteration, `t` was
 non-negative at this entry and decreases to the next one (the last
 iteration, which exits, need not satisfy the bound). The second is for a
-recursive call of `G` at line `i`. The older forms with the bound as a
-separate conjunct, `[0](0 <= t) && exists<0> s. [$.0](t < @s t)`, are
-accepted too. `V` is about one
+recursive call of `G` at line `i`. `V` is about one
 iteration or call and is proved like every other assertion; once proved, it
 is a hypothesis at every frame of `G`, and `t` is tried first as the
 variant of `G`. A wrong variant assertion is not proved and not used. See
@@ -73,7 +70,8 @@ ASCII syntax of formulas (precedence from weak to strong):
 | `⟨α⟩φ`, `[α]φ`            | `<alpha>phi`, `[alpha]phi`         |
 | `@σ φ`, `@σ t`            | `@s phi`, `@s t`                   |
 | `t ≤ t'`, `<`, `=`, ...   | `t <= t'`, `<`, `==`, `!=`, `>=`, `>` |
-| `&fn`, `x[t]`, `x`        | `&fn`, `x[t]`, `x` (= `x[0]`)      |
+| `tar = F`, `tar ≠ F`      | `&tar == F`, `&tar != F` (`F` a procedure) |
+| `x[t]`, `x`               | `x[t]`, `x` (= `x[0]`)             |
 | `Perm(A, B, l, h)`        | `Perm(a, @s a, l, h)`              |
 | `TRUE`, `FALSE`           | `TRUE`, `FALSE`                    |
 
@@ -84,7 +82,6 @@ Relations: letters `0`, `1`, ... (lines), `$` (iteration), `#` (return),
 Programs (`.repeat`) have procedures with numbered lines:
 
 ```
-const SORT_LOOP = 9
 fn SORT_LOOP(a, len, pos)
   0 if len <= pos return
   1 call INSERT(ref a, pos)
@@ -92,37 +89,40 @@ fn SORT_LOOP(a, len, pos)
   3 repeat
 ```
 
-A body ends with `repeat` (a loop) or `done` (a return). A call of an
-undeclared procedure is unknown code: it need not return, and the variables
-passed by reference are arbitrary afterwards.
+A body ends with `repeat` (a loop) or `done` (a return): after the last
+line `n - 1` comes the implicit `repeat` at line `n` (not in [1], whose
+bodies end with `end`; see [doc/calculus.md](doc/calculus.md#the-implicit-repeat)),
+which `done` (`if TRUE return`) does not reach. The target of a call is a
+procedure, declared by `fn` or by `extern`; a call has one argument per
+parameter.
 
-In formulas, `&1`, `&2`, ... are the arguments of a frame by position:
-parameter n in a frame of a declared procedure with at least n parameters;
-in a frame of unknown code, the n-th argument at its entry, and at its
-return the value that the n-th argument by reference gets. So the contract
-of a procedure can be stated without its parameter names, also for an
-undeclared one. An input file may declare uninterpreted relations, axioms
-about them, and assumptions:
+Unknown code is a procedure declared by `extern F(p1, ..., pm)`: its
+parameters are known, its body is not (App. L of [1]: a procedure without
+description). Its call need not return, and at the return its parameters
+are arbitrary, so the argument passed by reference to `pk` gets `@tau.#
+pk` of the callee. Only a contract or an assumption says more. An input
+file may declare uninterpreted relations, axioms about them, and
+assumptions:
 
 ```
 relation Le/2;                                   // a relation symbol, arity 2
 axiom leTrans: forall x. forall y. forall z. (Le(x, y) && Le(y, z) -> Le(x, z));
-assume cmpSpec: <0>(&fn == CMP) -> exists<0> old.
-  <#>(&4 == 1 <-> Le(@old (&1[&2]), @old (&1[&3])));
+assume cmpSpec: &tar == CMP -> exists<0> old.
+  <#>(c == 1 <-> Le(@old (a[i]), @old (a[j])));
 ```
 
-Here `CMP` is not declared (only its identifier, `const CMP = 93`): a call
+Here `CMP` is declared by `extern CMP(a, i, j, c)` in the program: a call
 `call CMP(a, j, pos, ref c)` is unknown code, and what it does is only
 known from the assumption.
 
 A relation is applied to terms in formulas (not in programs). An axiom is
 closed and about numbers and relations only (no states, no program
 variables). An assumption is a QDA formula that is not proved; like a
-proved assertion it is a hypothesis, and if it is of the form `<0>(&fn == F
-...) -> ...` it is a contract at the frames of `F`. Axioms and assumptions
+proved assertion it is a hypothesis, and if it is of the form `&tar == F
+&& ... -> ...` it is a contract at the frames of `F`. Axioms and assumptions
 are trusted: an assertion that is proved holds for every interpretation of
 the relations that satisfies the axioms and every program (every
-implementation of the undeclared procedures) that satisfies the assumptions.
+implementation of the extern procedures) that satisfies the assumptions.
 The output lists them (`AXIOM`, `ASSUMED`). See `examples/qda/adt_sort.qda`.
 
 ## Usage
@@ -181,7 +181,7 @@ Rules that are not in [1] are derived from rules of [1]. Each derived rule
 is a schema whose derivation from primitive rules `Kernel` checks once (for
 each shape: a word, a number of alternatives); its applications are
 instances of the schema. Two derived rules (`in-eps-L` on every occurrence,
-and `re*, fn, arith`) have a proof by hand instead. The details are in
+and `re*, arith`) have a proof by hand instead. The details are in
 [doc/calculus.md](doc/calculus.md).
 
 How the assertions are proved, the lemmas that are generated from them, and
@@ -192,7 +192,8 @@ the basic dependent assertions are described in
 
 * The cyclic prover finds loop invariants only in the assertions: an
   assertion `... [w.$*.0] I` with `w` leading to a frame of a procedure with
-  a loop. Loops without such an assertion are unrolled by symbolic execution,
+  a loop, or `... [w.c*.0] I` for a procedure whose line `c` calls itself
+  and is followed by `done`. Loops without such an assertion are unrolled by symbolic execution,
   at most 10 iterations deep; this succeeds only if the branches decide the
   number of iterations. Recursive calls are never unrolled.
 * Variants are taken from variant assertions (see below), then generated
@@ -200,6 +201,8 @@ the basic dependent assertions are described in
   `a - b`, `if a == b return` gives `a - b` and `b - a`.
 * The arithmetic oracle is incomplete (quantifiers, `Perm`): a valid basic
   dependent assertion may fail.
+
+Planned work is described in [doc/future.md](doc/future.md).
 
 ## Tests
 

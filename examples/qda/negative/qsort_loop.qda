@@ -22,8 +22,8 @@ define LoKept := (forall k. (@old lo <= k && k < @old hi -> @old (a[lo - 1]) <= 
 define HiKept := (forall k. (@old lo <= k && k < @old hi -> @old (a[k]) <= @old (a[hi])))
                  -> (forall k. (@old lo <= k && k < @old hi -> a[k] <= a[@old hi]));
 
-define partPre := <0>(&fn == PART && 0 <= lo && lo < hi);
-define qsPre :=   <0>(&fn == QSORT && 0 <= lo && lo <= hi);
+define partPre := &tar == PART && <0>(0 <= lo && lo < hi);
+define qsPre :=   &tar == QSORT && <0>(0 <= lo && lo <= hi);
 
 // the partitioning loop of PART (line 4), at the start of every iteration
 assert plInv: partPre -> exists<0> old. [4] exists<0> e.

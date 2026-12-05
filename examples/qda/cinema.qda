@@ -16,53 +16,53 @@
 
 program "cinema.repeat";
 
-define junior :=  <2>(&fn == NEXT && age < 16);
-define regular := <2>(&fn == NEXT && 16 <= age && age < 65);
-define senior :=  <2>(&fn == NEXT && 65 <= age);
-define mv1 :=     <4>(&fn == NEXT && mv == 1);
-define mv2 :=     <4>(&fn == NEXT && mv == 2);
+define junior :=  &tar == NEXT && <2>(age < 16);
+define regular := &tar == NEXT && <2>(16 <= age && age < 65);
+define senior :=  &tar == NEXT && <2>(65 <= age);
+define mv1 :=     &tar == NEXT && <4>(mv == 1);
+define mv2 :=     &tar == NEXT && <4>(mv == 2);
 
-assert tooYoung: junior && mv1 -> <5>(&fn == NEXT && age < minAge[movie]);
-assert minPr:    TRUE -> [7.0.#](&fn == GETPRICE && res > 560);
-assert dscdReg:  regular -> [7.1.#](&fn == GETDISC && res == 0);
-assert dscdJun:  junior -> [7.1.#](&fn == GETDISC && res == 10);
-assert dscdSen:  senior -> [7.1.#](&fn == GETDISC && res == 15);
+assert tooYoung: junior && mv1 -> (&tar == NEXT && <5>(age < minAge[movie]));
+assert minPr:    TRUE -> ([7.0]&tar == GETPRICE && [7.0.#](res > 560));
+assert dscdReg:  regular -> ([7.1]&tar == GETDISC && [7.1.#](res == 0));
+assert dscdJun:  junior -> ([7.1]&tar == GETDISC && [7.1.#](res == 10));
+assert dscdSen:  senior -> ([7.1]&tar == GETDISC && [7.1.#](res == 15));
 
 assert pricePlausible:
-     (<7.1.#>(&fn == GETDISC && res == 0) && <7.0.#>(&fn == GETPRICE && res > 560))
-  || (<7.1.#>(&fn == GETDISC && res == 10) && <7.0.#>(&fn == GETPRICE && res > 560))
-  || (<7.1.#>(&fn == GETDISC && res == 15) && <7.0.#>(&fn == GETPRICE && res > 560))
-  -> <8>(&fn == NEXT && dscdPrice >= 50000);
+     ((<7.1>&tar == GETDISC && <7.1.#>(res == 0)) && (<7.0>&tar == GETPRICE && <7.0.#>(res > 560)))
+  || ((<7.1>&tar == GETDISC && <7.1.#>(res == 10)) && (<7.0>&tar == GETPRICE && <7.0.#>(res > 560)))
+  || ((<7.1>&tar == GETDISC && <7.1.#>(res == 15)) && (<7.0>&tar == GETPRICE && <7.0.#>(res > 560)))
+  -> (&tar == NEXT && <8>(dscdPrice >= 50000));
 
 // pricePlausible split by its disjuncts (not in [3]): the
 // first two are proved, the third one fails because of the bug
 assert ppRegular:
-  <7.1.#>(&fn == GETDISC && res == 0) && <7.0.#>(&fn == GETPRICE && res > 560)
-  -> <8>(&fn == NEXT && dscdPrice >= 50000);
+  (<7.1>&tar == GETDISC && <7.1.#>(res == 0)) && (<7.0>&tar == GETPRICE && <7.0.#>(res > 560))
+  -> (&tar == NEXT && <8>(dscdPrice >= 50000));
 assert ppJunior:
-  <7.1.#>(&fn == GETDISC && res == 10) && <7.0.#>(&fn == GETPRICE && res > 560)
-  -> <8>(&fn == NEXT && dscdPrice >= 50000);
+  (<7.1>&tar == GETDISC && <7.1.#>(res == 10)) && (<7.0>&tar == GETPRICE && <7.0.#>(res > 560))
+  -> (&tar == NEXT && <8>(dscdPrice >= 50000));
 assert ppSenior:
-  <7.1.#>(&fn == GETDISC && res == 15) && <7.0.#>(&fn == GETPRICE && res > 560)
-  -> <8>(&fn == NEXT && dscdPrice >= 50000);
+  (<7.1>&tar == GETDISC && <7.1.#>(res == 15)) && (<7.0>&tar == GETPRICE && <7.0.#>(res > 560))
+  -> (&tar == NEXT && <8>(dscdPrice >= 50000));
 
-// PRINT is undeclared, hence unknown code whose call need not return:
+// PRINT is extern, hence unknown code whose call need not return:
 // implicit assumes that the output in line 8 returns
 // ppRegular, ppJunior and ppSenior do not fix the procedure of the root:
-// only NEXT calls CALC in line 7 among the declared procedures, but a call of
-// an undeclared procedure is unknown code, and so is an undeclared root
-// procedure, which may call CALC in line 7 and continue arbitrarily. They are
+// only NEXT calls CALC in line 7 among the procedures with a body, but the
+// procedure of the root may be extern, which may call CALC in line 7 and
+// continue arbitrarily. They are
 // not proved. With the procedure of the root fixed (at line 1, after the
 // first output), they hold:
-define next := <1>(&fn == NEXT);
+define next := &tar == NEXT && <1>TRUE;
 assert ppRegularNext:
-  next && <7.1.#>(&fn == GETDISC && res == 0) && <7.0.#>(&fn == GETPRICE && res > 560)
-  -> <8>(&fn == NEXT && dscdPrice >= 50000);
+  next && (<7.1>&tar == GETDISC && <7.1.#>(res == 0)) && (<7.0>&tar == GETPRICE && <7.0.#>(res > 560))
+  -> (&tar == NEXT && <8>(dscdPrice >= 50000));
 assert ppJuniorNext:
-  next && <7.1.#>(&fn == GETDISC && res == 10) && <7.0.#>(&fn == GETPRICE && res > 560)
-  -> <8>(&fn == NEXT && dscdPrice >= 50000);
+  next && (<7.1>&tar == GETDISC && <7.1.#>(res == 10)) && (<7.0>&tar == GETPRICE && <7.0.#>(res > 560))
+  -> (&tar == NEXT && <8>(dscdPrice >= 50000));
 
 assert implicit:
-     (<8>(&fn == NEXT && dscdPrice >= 50000) && <8.#>(&fn == PRINT))
-  || <5>(&fn == NEXT && age < minAge[movie])
-  -> <#>(&fn == NEXT);
+     ((&tar == NEXT && <8>(dscdPrice >= 50000)) && (<8>&tar == PRINT && <8.#>TRUE))
+  || (&tar == NEXT && <5>(age < minAge[movie]))
+  -> (&tar == NEXT && <#>TRUE);

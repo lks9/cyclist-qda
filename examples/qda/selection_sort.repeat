@@ -4,11 +4,6 @@
 // procedure UPD. MIN and UPD get the array by value (they do not change it);
 // m is passed by reference.
 
-const SSORT = 20
-const SEL   = 21
-const MIN   = 22
-const UPD   = 23
-
 fn SSORT(a, len)
   0 i = 0
   1 call SEL(ref a, len, i)

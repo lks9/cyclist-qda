@@ -6,10 +6,6 @@
 //
 // References [n] are those of src/qda/README.md.
 
-const MAX      = 60
-const MAX_LOOP = 61
-const UPD      = 62
-
 fn MAX(a, len, m)
   0 m = a[0]
   1 k = 0

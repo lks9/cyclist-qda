@@ -1,18 +1,9 @@
 // Sorting twice: two calls of SORT (insertion sort, Listing 1
 // of [4]).
 //
-// Procedure identifiers are integers (Def. 2.2 of [1]). They are declared as
-// constants; a procedure takes the value of the constant with its name.
-// As in [4]: SORT = 8, SORT_LOOP = 9, INSERT = 10.
 // Line labels are optional; when present they must match the line index.
 //
 // References [n] are those of src/qda/README.md.
-
-
-const SORT      = 8
-const SORT_LOOP = 9
-const INSERT    = 10
-const TWICE     = 11
 
 fn TWICE(a, len)
   0 call SORT(ref a, len)

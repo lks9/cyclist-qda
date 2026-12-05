@@ -44,7 +44,6 @@ type execution = {
   tar : (word, int) Hashtbl.t;
   vals : (word, mem) Hashtbl.t;
   terminated : bool;
-  fn_eps : int;  (** fn(eps), arbitrary *)
   prog : program;
 }
 
@@ -81,13 +80,14 @@ let rec split_last = function
   | [ x ] -> Some ([], x)
   | x :: r -> ( match split_last r with Some (p, l) -> Some (x :: p, l) | None -> None)
 
-(** Run the program from the input (fn_eps, fn0, nu_eps, seeds) for at most
-    [max_steps] steps (Table 1 of [1]). The state 0 starts with its seed,
-    not with the memory of eps. *)
-let run ?(max_steps = 100000) ?(fn_eps = 0) (prog : program) ~(fn0 : int) ~(nu_eps : mem) ~(seed : word -> string -> int -> int) =
+(** Run the program from the input (the procedure tar0 of the frame eps,
+    nu_eps, seeds) for at most [max_steps] steps (Table 1 of [1], with the
+    main statement call tar0(), whose frame eps has the memory nu_eps).
+    The state 0 starts with its seed, not with the memory of eps. *)
+let run ?(max_steps = 100000) (prog : program) ~(tar0 : int) ~(nu_eps : mem) ~(seed : word -> string -> int -> int) =
   let tar = Hashtbl.create 64 and vals = Hashtbl.create 1024 in
   let fresh w = { arrays = SM.empty; default = seed w } in
-  Hashtbl.replace tar [] fn0;
+  Hashtbl.replace tar [] tar0;
   Hashtbl.replace vals [] nu_eps;
   let trace = ref [ [] ] in
   let rec loop w steps =
@@ -98,31 +98,23 @@ let run ?(max_steps = 100000) ?(fn_eps = 0) (prog : program) ~(fn0 : int) ~(nu_e
       match split_last w with
       | None -> next [ L 0 ] (fresh [ L 0 ])
       | Some (s, L _) when not (declared prog (Hashtbl.find tar s)) ->
-          (* an undeclared procedure (arbitrary): returns at once, with
-             arbitrary values (the seeds of the return state) of the
-             positional arguments &n, which the variables passed by
-             reference get (see the return below) *)
+          (* an extern procedure (some body): here it returns at once, with
+             arbitrary values (the seeds of the return state) of its
+             parameters, which the variables passed by reference get (see
+             the return below) *)
           let r = s @ [ Hash ] in
-          let arrays = SM.filter (fun x _ -> positional x = None) v.arrays in
-          next r { arrays; default = (fun x k -> if positional x <> None then seed r x k else v.default x k) }
+          let ps = (find_proc prog (Hashtbl.find tar s)).params in
+          let arrays = SM.filter (fun x _ -> not (List.mem x ps)) v.arrays in
+          next r { arrays; default = (fun x k -> if List.mem x ps then seed r x k else v.default x k) }
       | Some (s, L i) -> (
           let f = find_proc prog (Hashtbl.find tar s) in
           match stmt_at f i with
           | None -> failwith ("no line " ^ string_of_int i)
-          | Some (Call (e, args)) ->
-              let h = eval_e v e in
+          | Some (Call (h, args)) ->
               Hashtbl.replace tar w h;
               let hp = find_proc prog h in
               let m = ref (fresh (w @ [ L 0 ])) in
-              (* the parameters, and the positional arguments &n beyond them
-                 (Program.positional) *)
-              let rec bind n ps as_ =
-                match (ps, as_) with
-                | p :: ps, a :: as_ -> m := copy_array ~dst:!m p ~src:v (arg_var a); bind (n + 1) ps as_
-                | [], a :: as_ -> m := copy_array ~dst:!m ("&" ^ string_of_int n) ~src:v (arg_var a); bind (n + 1) [] as_
-                | _ -> ()
-              in
-              bind 1 hp.params args;
+              List.iter2 (fun p a -> m := copy_array ~dst:!m p ~src:v (arg_var a)) hp.params args;
               next (w @ [ L 0 ]) !m
           | Some (Assign (x, e1, e2)) -> next (s @ [ L (i + 1) ]) (set v x (eval_e v e1) (eval_e v e2))
           | Some (IfRet c) -> if eval_c v c then next (s @ [ Hash ]) v else next (s @ [ L (i + 1) ]) v
@@ -140,13 +132,8 @@ let run ?(max_steps = 100000) ?(fn_eps = 0) (prog : program) ~(fn0 : int) ~(nu_e
               let f = find_proc prog (Hashtbl.find tar s') in
               match stmt_at f i with
               | Some (Call (_, args)) ->
-                  let hid = Hashtbl.find tar s in
-                  let hp = find_proc prog hid in
+                  let hp = find_proc prog (Hashtbl.find tar s) in
                   let m = ref caller in
-                  if not (declared prog hid) then
-                    List.iteri
-                      (fun n -> function ByRef y -> m := copy_array ~dst:!m y ~src:v ("&" ^ string_of_int (n + 1)) | ByVal _ -> ())
-                      args;
                   let rec back ps as_ =
                     match (ps, as_) with
                     | p :: ps, ByRef y :: as_ -> m := copy_array ~dst:!m y ~src:v p; back ps as_
@@ -159,7 +146,7 @@ let run ?(max_steps = 100000) ?(fn_eps = 0) (prog : program) ~(fn0 : int) ~(nu_e
           | _ -> failwith "ill-formed state")
   in
   let terminated = loop [] 0 in
-  { states = List.rev !trace; tar; vals; terminated; prog; fn_eps }
+  { states = List.rev !trace; tar; vals; terminated; prog }
 
 (* ------------------------------------------------------------------------- *)
 (* Evaluation of QDA formulas (Def. 3.2 of [1])                             *)
@@ -169,7 +156,11 @@ type env = { e_lv : (string * int) list; e_sv : (string * word) list }
 
 let qbound = ref 32
 
-let fn_of ex w = match split_last w with None -> ex.fn_eps | Some (s, _) -> ( try Hashtbl.find ex.tar s with Not_found -> 0)
+(* tar(w), and a junk value -1 if w is not a frame (tar = F is false) *)
+let tar_of ex w = try Hashtbl.find ex.tar w with Not_found -> -1
+
+(* the procedure of the frame of w *)
+let proc_of ex w = match split_last w with None -> -1 | Some (s, _) -> tar_of ex s
 
 let state_of env tau =
   let b = match tau.base with Eps -> [] | SV v -> ( try List.assoc v env.e_sv with Not_found -> failwith ("unbound state variable " ^ v)) in
@@ -177,26 +168,15 @@ let state_of env tau =
 
 let mem_at ex w = try Hashtbl.find ex.vals w with Not_found -> { arrays = SM.empty; default = (fun _ _ -> 0) }
 
-(* &n at the state w: parameter n of the procedure of w's frame, if it has
-   at least n parameters (Program.positional) *)
-let pname ex w x =
-  match positional x with
-  | Some n -> (
-      let f = fn_of ex w in
-      match if declared ex.prog f then Some (find_proc ex.prog f) else None with
-      | Some p when n <= List.length p.params -> List.nth p.params (n - 1)
-      | _ -> x)
-  | None -> x
-
 let rec ev_t ex env u t =
   match t with
   | Num n -> n
-  | Var (x, i) -> get (mem_at ex u) (pname ex u x) (ev_t ex env u i)
+  | Var (x, i) -> get (mem_at ex u) x (ev_t ex env u i)
   | LV k -> ( try List.assoc k env.e_lv with Not_found -> failwith ("unbound logic variable " ^ k))
-  | Fn -> fn_of ex u
+  | Tar -> tar_of ex u
   | AtT (s, t) -> ev_t ex env (state_of env s) t
-  | Loc (s, x, i) -> let w = state_of env s in get (mem_at ex w) (pname ex w x) (ev_t ex env u i)
-  | LocFn s -> fn_of ex (state_of env s)
+  | Loc (s, x, i) -> let w = state_of env s in get (mem_at ex w) x (ev_t ex env u i)
+  | LocTar s -> tar_of ex (state_of env s)
   | Add (a, b) -> ev_t ex env u a + ev_t ex env u b
   | Sub (a, b) -> ev_t ex env u a - ev_t ex env u b
   | Mul (a, b) -> ev_t ex env u a * ev_t ex env u b
@@ -206,8 +186,8 @@ let rec ev_t ex env u t =
 
 and ev_d ex env u d =
   match d with
-  | DCur x -> fun k -> get (mem_at ex u) (pname ex u x) k
-  | DAt (s, x) -> let w = state_of env s in fun k -> get (mem_at ex w) (pname ex w x) k
+  | DCur x -> fun k -> get (mem_at ex u) x k
+  | DAt (s, x) -> let w = state_of env s in fun k -> get (mem_at ex w) x k
   | DUpd (d', i, v) ->
       let i = ev_t ex env u i and v = ev_t ex env u v and f = ev_d ex env u d' in
       fun k -> if k = i then v else f k

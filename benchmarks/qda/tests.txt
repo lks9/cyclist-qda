@@ -1,10 +1,9 @@
 # The expected results of the QDA prover on examples/qda: the input file,
 # then the assertions that are proved (all others must fail).
-min.qda: aRes bRes implicit
-any.qda: anyStep
+min.qda: aRes bRes implicit anyStep
 max_fixed.qda: max3res max0res implicit
 cinema.qda: dscdReg dscdJun dscdSen ppRegularNext ppJuniorNext implicit
-insertion_sort.qda: outerInv innerInv innerRet sortPost
+insertion_sort.qda: sortPost sortLoopInv insertInv insertPost
 selection_sort.qda: selSort selPerm minInv ssSorted ssPerm
 twice.qda: outerInv idOuterInv innerInv idInnerInv innerRet sortPost idInnerRet idPost twiceIdem
 qsort.qda: plInv partBounds partFrame partPerm partSplit qsKept qsSort
@@ -22,9 +21,9 @@ max.qda: max0res implicit
 negative/min_wrong.qda: bRes implicit
 negative/wrongcmp.qda:
 negative/noswap.qda:
-negative/noinc.qda: outerInv innerInv innerRet
+negative/noinc.qda: sortLoopInv insertInv insertPost
 negative/pos0.qda:
-negative/wrong_post.qda: outerInv innerInv innerRet
+negative/wrong_post.qda: sortLoopInv insertInv insertPost
 negative/sel_noswap.qda: selPerm minInv ssPerm
 negative/sel_minbound.qda: selPerm minInv ssPerm
 negative/sel_weak_invariant.qda: selPerm minInv ssPerm

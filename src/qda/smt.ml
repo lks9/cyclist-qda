@@ -4,9 +4,11 @@
 
    A rigid sequent is arithmetically valid if it is true for all integer
    values of its free logic variables and of its basic terms @tau x[.]
-   (functions Z -> Z) and fn(tau). Accordingly, every basic array @tau x is an
-   SMT constant of sort (Array Int Int) and every fn(tau) an Int constant;
-   distinct state terms give independent constants.
+   (functions Z -> Z) and @tau &tar. Accordingly, every basic array @tau x
+   is an SMT constant of sort (Array Int Int) and every @tau &tar an Int
+   constant; distinct state terms give independent constants. (&tar occurs
+   only as &tar == F for a procedure F, a number, so no equation between two of these
+   constants arises.)
 
    The permutation formula Perm (Def. C.1 of [1]) is passed to the solver as an
    uninterpreted predicate together with the axioms (Eq), (Sym), (Trans),
@@ -91,7 +93,7 @@ let rec tr_t d bound t =
       if not (List.exists (fun k -> List.mem k bound) (snd (fv_form (Cmp (Le, i, i))))) then
         d.indices <- add_uniq d.indices is;
       Printf.sprintf "(select %s %s)" a is
-  | LocFn tau ->
+  | LocTar tau ->
       let f = fn_sym tau in
       d.ints <- add_uniq d.ints f;
       f
@@ -106,7 +108,7 @@ let rec tr_t d bound t =
       if not (List.exists (fun k -> List.mem k bound) (snd (fv_form (Cmp (Le, i, i))))) then
         d.indices <- add_uniq d.indices is;
       Printf.sprintf "(select %s %s)" a is
-  | Var _ | Fn | AtT _ -> raise (Untranslatable (string_of_term t))
+  | Var _ | Tar | AtT _ -> raise (Untranslatable (string_of_term t))
 
 (* An array designator: a basic array @tau x is a constant, an update term
    f[t := t'] is (store f t t') (McCarthy's theory of arrays, Sect. 6.1 of [1]). *)

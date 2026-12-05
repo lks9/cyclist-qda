@@ -1,11 +1,13 @@
-// Insertion sort with dependent assertions (Chapter 10 of [3]; [2]).
+// NEGATIVE TEST: the program of sort_pos0.repeat; nothing is proved.
+// Insertion sort with dependent assertions: contr SORT and Table 2 of [1]
+// (Sect. 4).
 //
 // Every assertion is a QDA formula; "define" introduces abbreviations
-// (sortPre is the precondition). There are no helper contracts: the loop
-// invariants are anchored in SORT, like phi_SORT_LOOP and phi_INSERT
-// (Sect. 4 and Table 2 of [2]). From them the prover builds the loop
-// lemmas (induction, termination with a generated variant, loop contract)
-// and the basic dependent assertions they rest on.
+// (sortPre is the precondition). There are no helper contracts: the
+// invariants of the recursive procedures are anchored in SORT. From them the
+// prover builds the lemmas of Sect. 8.2 of [1] (induction over the recursive
+// calls, termination with a generated variant, contract) and the basic
+// dependent assertions they rest on.
 //
 // References [n] are those of src/qda/README.md.
 
@@ -13,26 +15,27 @@ program "sort_pos0.repeat";
 
 define Sorted(A, l, h) := forall k. (l < k && k < h -> A[k-1] <= A[k]);
 
-define sortPre := <0>(&fn == SORT);
-
-// SORT_LOOP, called in line 1 of SORT: at the start of every iteration
-assert outerInv: sortPre -> exists<0> old.
-  [1.$*.0](1 <= pos && len == @old len && Sorted(a, 0, pos) && Perm(a, @old a, 0, len));
-
-// INSERT, called in line 1 of every iteration of SORT_LOOP; e is its entry
-assert innerInv: sortPre -> exists<0> old. [1.$*.1] exists<0> e.
-  [$*.0](1 <= pos && pos <= @e pos && @e pos < @old len
-         && Sorted(a, 0, pos) && Sorted(a, pos, @e pos + 1)
-         && (pos < @e pos -> a[pos-1] <= a[pos+1])
-         && Perm(a, @old a, 0, @old len)
-         && forall k. (@e pos < k -> a[k] == @e (a[k])));
-
-// INSERT at its return (a located proposition at #, Chapter 10 of [3]): its loop
-// returns in line 0 or line 5, where the invariant (1 <= pos) need not hold
-assert innerRet: sortPre -> exists<0> old. [1.$*.1] exists<0> e.
-  [#](Sorted(a, 0, @e pos + 1) && Perm(a, @old a, 0, @old len)
-      && forall k. (@e pos < k -> a[k] == @e (a[k])));
+define sortPre := &tar == SORT;
 
 // the contract of SORT
 assert sortPost: sortPre -> exists<0> old.
   <#>(Sorted(a, 0, @old len) && Perm(a, @old a, 0, @old len));
+
+// phi_SORT_LOOP: SORT_LOOP, called in line 2 of SORT, at the start of this
+// call and of all recursive calls in line 4
+assert sortLoopInv: sortPre -> exists<0> old.
+  [2.4*.0](1 <= pos && len == @old len && Sorted(a, 0, pos) && Perm(a, @old a, 0, len));
+
+// phi_INSERT: INSERT, called in line 2 of each of these frames, with its
+// entry s, and its recursive calls in line 7
+assert insertInv: sortPre -> exists<0> old. [2.4*.2] exists<0> s.
+  [7*.0](1 <= pos && pos <= @s pos && @s pos < @old len
+         && Sorted(a, 0, pos) && Sorted(a, pos, @s pos + 1)
+         && (pos < @s pos -> a[pos-1] <= a[pos+1])
+         && Perm(a, @old a, 0, @old len)
+         && forall k. (@s pos < k -> a[k] == @s (a[k])));
+
+// phi#_INSERT: INSERT at its return
+assert insertPost: sortPre -> exists<0> old. [2.4*.2] exists<0> s.
+  [#](Sorted(a, 0, @s pos + 1) && Perm(a, @old a, 0, @old len)
+      && forall k. (@s pos < k -> a[k] == @s (a[k])));

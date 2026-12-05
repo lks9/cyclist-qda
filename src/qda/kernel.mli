@@ -1,6 +1,6 @@
 (** The rules of the calculus: the primitive rules (Figs. 2-4 of [1]),
     two derived rules with a proof by hand (in-eps-L on every occurrence;
-    re*, fn, arith), and the schemas of the other derived rules
+    re*, arith), and the schemas of the other derived rules
     with their instances (see kernel.ml and doc/calculus.md).
 
     A rule application ([app]) can only be made here: its type is private.
@@ -84,6 +84,8 @@ val unfold : Seq.t -> Ast.sf -> app
 
 val binder_l : ?fresh:string -> Seq.t -> FS.elt -> app
 
+val q_var : Seq.t -> string -> app
+
 val witness_r : Seq.t -> FS.elt -> Ast.st -> app
 
 val rigid_witness : Ast.term -> bool
@@ -125,21 +127,21 @@ val split_last : Ast.st -> (Ast.st * Ast.letter) option
 
 val step_forward : Seq.t -> Ast.st -> app
 
-val start : Seq.t -> app
-
 val root : Seq.t -> app
 
 val if_ : Seq.t -> Ast.st -> app
 
 val pred : Seq.t -> Ast.st -> app
 
-val pred_return : Seq.t -> Ast.st -> app
+val tar_q : Seq.t -> Ast.st -> app
+
+val pred_frame : Seq.t -> Ast.st -> app
+
+val pred_return : Seq.t -> Ast.st -> int -> app
 
 val closing : Seq.t -> app
 
 val keep_repl : Seq.t -> Ast.st -> string -> Ast.des option
-
-val fn_instances : Ast.form list -> Ast.form list
 
 val rep : Seq.t -> FS.elt -> app
 

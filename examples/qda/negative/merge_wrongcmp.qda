@@ -12,10 +12,10 @@ define Sorted(A, l, h) := forall k. (l < k && k < h -> A[k-1] <= A[k]);
 define Down(l) := forall k. (k < l -> a[k] == @old (a[k]));
 define Up(h)   := forall k. (h <= k -> a[k] == @old (a[k]));
 
-define halfPre  := <0>(&fn == HALF && lo + 2 <= hi);
-define mergePre := <0>(&fn == MERGE && lo < mid && mid < hi
+define halfPre  := &tar == HALF && <0>(lo + 2 <= hi);
+define mergePre := &tar == MERGE && <0>(lo < mid && mid < hi
                        && Sorted(a, lo, mid) && Sorted(a, mid, hi));
-define msPre    := <0>(&fn == MSORT && 0 <= lo && lo <= hi);
+define msPre    := &tar == MSORT && <0>(0 <= lo && lo <= hi);
 
 // HLOOP (line 2 of HALF), at the start of every iteration
 assert hlInv: halfPre -> exists<0> old. [2] exists<0> e.

@@ -6,15 +6,6 @@
 // smaller head, TRYL takes the left one if it is not larger) and copies b
 // back into a (CLOOP).
 
-const MSORT = 80
-const HALF  = 81
-const HLOOP = 82
-const MERGE = 83
-const MLOOP = 84
-const PICK  = 85
-const TRYL  = 86
-const CLOOP = 87
-
 fn MSORT(a, lo, hi)
   0 if hi <= lo + 1 return
   1 call HALF(lo, hi, ref mid)

@@ -1,32 +1,32 @@
-// Insertion sort in Repeat_arr (Listing 1 of [4]).
+// NEGATIVE TEST: INSERT returns if a[prev] >= a[pos] (line 2).
+// Insertion sort of Fig. 1 of [1] (the program of Listing 1 of [4], with
+// the loops written as recursion): every body returns at its end (done).
 //
-// Procedure identifiers are integers (Def. 2.2 of [1]). They are declared as
-// constants; a procedure takes the value of the constant with its name.
-// As in [4]: SORT = 8, SORT_LOOP = 9, INSERT = 10.
 // Line labels are optional; when present they must match the line index.
 //
 // References [n] are those of src/qda/README.md.
 
-const SORT      = 8
-const SORT_LOOP = 9
-const INSERT    = 10
-
 fn SORT(a, len)
-  0 pos = 1
-  1 call SORT_LOOP(ref a, len, pos)
-  2 done
+  0 pos = 0
+  1 pos = pos + 1
+  2 call SORT_LOOP(ref a, len, pos)
+  3 done
 
 fn SORT_LOOP(a, len, pos)
-  0 if len <= pos return
-  1 call INSERT(ref a, pos)
-  2 pos = pos + 1
-  3 repeat
+  0 d = len - pos
+  1 if d <= 0 return
+  2 call INSERT(ref a, pos)
+  3 pos = pos + 1
+  4 call SORT_LOOP(ref a, len, pos)
+  5 done
 
 fn INSERT(a, pos)
-  0 if a[pos-1] >= a[pos] return
+  0 prev = pos - 1
   1 val = a[pos]
-  2 a[pos] = a[pos-1]
-  3 a[pos-1] = val
-  4 pos = pos - 1
-  5 if pos <= 0 return
-  6 repeat
+  2 d = val - a[prev]
+  3 if d <= 0 return
+  4 a[pos] = a[prev]
+  5 a[prev] = val
+  6 if prev <= 0 return
+  7 call INSERT(ref a, prev)
+  8 done

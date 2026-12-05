@@ -1,11 +1,6 @@
 // Insertion sort by a comparison procedure: CMP compares a[i-1] with a[i]
 // and sets c = 1 iff the first is not greater; INSERT swaps while it is 0.
 
-const CSORT      = 80
-const CSORT_LOOP = 81
-const CINSERT    = 82
-const CMP        = 83
-
 fn CSORT(a, len)
   0 pos = 1
   1 call CSORT_LOOP(ref a, len, pos)

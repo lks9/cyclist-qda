@@ -83,7 +83,8 @@ let goal_states (s : Seq.t) =
       match f with
       | Lab (tau, Dia (r, _)) -> (
           match K.word_of r with Some w -> st_append tau w :: tau :: acc | None -> tau :: acc)
-      | Lab (tau, ExB _) -> tau :: acc
+      | Lab (tau, ExB (r, _, _)) -> (
+          match K.word_of r with Some w -> st_append tau w :: tau :: acc | None -> tau :: acc)
       | Lab (_, _) when is_rigid_sf f -> maxima (st_occ_sf f) @ acc
       | Lab (tau, _) -> tau :: acc
       | Mem _ -> acc)
@@ -95,6 +96,7 @@ let is_prefix (p : st) (x : st) = st_suffix ~prefix:p x <> None
     the frame. Their bodies are not executed while a hypothesis may apply. *)
 let rec entry_antecedent = function
   | Dia (RLet (L 0), _) | ExB (RLet (L 0), _, _) -> true
+  | Cmp (Eq, (Tar | LocTar _), Num _) | Cmp (Eq, Num _, (Tar | LocTar _)) -> true
   | And (a, b) -> entry_antecedent a || entry_antecedent b
   | _ -> false
 
@@ -261,9 +263,11 @@ let box_instances (s : Seq.t) =
 (* ------------------------------------------------------------------------- *)
 
 (** The states the antecedent A of a hypothesis @z (A -> B) refers to. *)
-let hyp_states z a =
-  let base = match a with Dia (r, _) | ExB (r, _, _) -> ( match K.word_of r with Some w -> [ st_append z w ] | None -> []) | _ -> [] in
-  base
+let rec hyp_states z a =
+  match a with
+  | Dia (r, _) | ExB (r, _, _) -> ( match K.word_of r with Some w -> [ st_append z w ] | None -> [])
+  | And (x, y) -> hyp_states z x @ hyp_states z y
+  | _ -> []
 
 (** The hypotheses applied on the current branch (a stack, as the search is
     depth first) and the failed attempts (per antecedent). *)
@@ -332,19 +336,35 @@ let recursive_entry (s : Seq.t) (x : st) =
     state that has none yet (not beyond the goal states, not inside a
     summarised frame), or a predecessor step for an assumed state. *)
 let next_step (s : Seq.t) (unroll : st list) : K.app option =
+  (* tar-Q: a frame with a known procedure exists *)
+  let tar_q =
+    FS.elements s.ante
+    |> List.find_map (function
+         | Lab ({ base = Eps; path = [] }, (Cmp (Eq, Num _, LocTar x) | Cmp (Eq, LocTar x, Num _))) when not (Seq.hasQ s x) ->
+             try_ (fun () -> K.tar_q s x)
+         | _ -> None)
+  in
+  match tar_q with
+  | Some a -> Some a
+  | None ->
   let goals = goal_states s in
   let states = List.sort st_cmp (qs s) in
   let forward =
     List.find_map
       (fun x ->
-        if
-          List.mem x goals || summarised s unroll x || recursive_entry s x
-          || List.length (List.filter (( = ) Dollar) x.path) > !max_iterations
-        then None
+        (* at a goal state, only the rules about x itself: frame (for a
+           frame x that is not a call line, whose states are after x) and
+           tar *)
+        let at_goal = List.mem x goals in
+        let entered_frame = match K.split_last x with Some (_, L _) -> false | _ -> true in
+        (* a recursive call is not entered, but its target is known (tar) *)
+        let recursive = recursive_entry s x in
+        if summarised s unroll x || List.length (List.filter (( = ) Dollar) x.path) > !max_iterations then None
         else
           match try_ (fun () -> K.step_forward s x) with
-          | Some a -> Some a
-          | None -> None)
+          | Some a when a.name = "tar" -> Some a
+          | Some a when (not recursive) && ((not at_goal) || (a.name = "frame" && entered_frame)) -> Some a
+          | _ -> None)
       states
   in
   match forward with
@@ -360,23 +380,17 @@ let next_step (s : Seq.t) (unroll : st list) : K.app option =
               | _ -> None))
         (List.rev states)
 
-(** tar(tau) = n from a fact fn(tau.a) = n (the rule fn and arith), by a
-    cut whose first premise closes by re*, fn, arith. *)
+(** @tau tar = n from a conjunct of a rigid fact, by a cut whose first
+    premise closes by re*, arith. *)
 let tar_candidates (s : Seq.t) =
-  let frame_of x = match K.split_last x with Some (tau, _) -> Some tau | None -> None in
-  let known x = match frame_of x with Some tau -> K.tar_of s tau | None -> None in
-  let unknown x = match frame_of x with Some tau when K.tar_of s tau = None -> Some tau | _ -> None in
+  let unknown x = if K.tar_of s x = None then Some x else None in
   FS.fold
     (fun f acc ->
       List.fold_left
         (fun acc g ->
           match g with
-          | Lab ({ base = Eps; path = [] }, Cmp (Eq, Num n, LocFn x)) | Lab ({ base = Eps; path = [] }, Cmp (Eq, LocFn x, Num n)) -> (
+          | Lab ({ base = Eps; path = [] }, Cmp (Eq, Num n, LocTar x)) | Lab ({ base = Eps; path = [] }, Cmp (Eq, LocTar x, Num n)) -> (
               match unknown x with Some tau -> (tau, n) :: acc | None -> acc)
-          | Lab ({ base = Eps; path = [] }, Cmp (Eq, LocFn x, LocFn y)) -> (
-              match (unknown x, known y, unknown y, known x) with
-              | Some tau, Some n, _, _ | _, _, Some tau, Some n -> (tau, n) :: acc
-              | _ -> acc)
           | _ -> acc)
         acc
         (if is_rigid_sf f then split_conj f else []))

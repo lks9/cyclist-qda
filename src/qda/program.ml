@@ -12,10 +12,10 @@ let arg_var = function ByVal y | ByRef y -> y
     terms/formulas that use only Num, Var, Add, Sub, Neg, Cond and boolean
     combinations of comparisons. *)
 type stmt =
-  | Call of term * arg list
+  | Call of int * arg list  (** call G(a1..am), G the number of a procedure (names) *)
   | Assign of string * term * term  (** x[e1] = e2 *)
   | IfRet of form  (** if c return *)
-  | Repeat
+  | Repeat  (** the implicit repeat at line n_F: not in [1] (doc/calculus.md) *)
 
 type proc = {
   name : string;
@@ -27,47 +27,41 @@ type proc = {
 type program = {
   procs : proc list;
   vars : string list;
-  consts : (string * int) list;  (** declared constants and procedure identifiers *)
+  externs : proc list;  (** extern F(p1..pm): parameters, no body (unknown code) *)
+  names : (string * int) list;
+      (** Proc: every procedure (fn and extern), with the number that
+          represents it in Call, &tar == F and Exec *)
 }
 
 let n_of p = Array.length p.body
 
-(** The positional argument &n (n >= 1) of a frame: in a frame of a declared
-    procedure with at least n parameters it is parameter n; otherwise it is
-    set to the n-th argument by the call and not changed by the program,
-    except that in a frame of unknown code (an undeclared procedure) it is
-    arbitrary at the return. At the return, the n-th
-    argument by reference gets &n (for a declared procedure with at least n
-    parameters: parameter n). Programs cannot name &n. *)
-let positional (z : string) =
-  let l = String.length z in
-  if l >= 2 && z.[0] = '&' && String.for_all (fun c -> c >= '0' && c <= '9') (String.sub z 1 (l - 1)) then
-    match int_of_string_opt (String.sub z 1 (l - 1)) with Some n when n >= 1 -> Some n | _ -> None
-  else None
-
 (** F[i] for i <= n_F; [None] if i > n_F. *)
 let stmt_at p i =
-  if i < n_of p then Some p.body.(i) else if i = n_of p then Some Repeat else None
+  if 0 <= i && i < n_of p then Some p.body.(i) else if i = n_of p then Some Repeat else None
 
-(** An undeclared identifier denotes fn F() done (Sect. 2 of [1]), but the prover
-    treats its call as unknown code (App. K of [1]): the placeholder has no
-    parameters and no body, so no program rule applies in its frames; the
-    call need not return, and the variables passed by reference are
-    arbitrary afterwards. A proved assertion thus holds for every program
-    that extends P by declarations of the undeclared identifiers (input,
-    output and other unknown code are calls of such procedures). *)
-let default_proc id = { name = string_of_int id; id; params = []; body = [||] }
-
+(** A procedure declared by extern F(p1..pm) is unknown code (App. L of
+    [1]: a procedure without description of its body): its parameters are
+    known, so the rewrite rules for parameters and arguments apply at its
+    calls, but no program rule applies in its frames; the call need not
+    return, and its parameters are arbitrary at the return. A proved
+    assertion thus holds for every program that gives the extern
+    procedures some bodies (input, output and other unknown code are calls
+    of such procedures). [declared] means: declared with a body (fn). *)
 let declared prog id = List.exists (fun p -> p.id = id) prog.procs
 
+let is_extern prog id = List.exists (fun p -> p.id = id) prog.externs
+
+(** A procedure with known parameters: fn or extern. *)
+let has_params prog id = declared prog id || is_extern prog id
+
 let find_proc prog id =
-  match List.find_opt (fun p -> p.id = id) prog.procs with
+  match List.find_opt (fun p -> p.id = id) (prog.procs @ prog.externs) with
   | Some p -> p
-  | None -> default_proc id
+  | None -> { name = string_of_int id; id; params = []; body = [||] }
 
 let rec vars_t acc = function
   | Var (x, i) -> vars_t (if List.mem x acc then acc else x :: acc) i
-  | Num _ | LV _ | Fn | LocFn _ -> acc
+  | Num _ | LV _ | Tar | LocTar _ -> acc
   | AtT (_, t) | Neg t -> vars_t acc t
   | Loc (_, x, i) -> vars_t (if List.mem x acc then acc else x :: acc) i
   | Add (a, b) | Sub (a, b) | Mul (a, b) -> vars_t (vars_t acc a) b
@@ -100,7 +94,7 @@ let program_vars procs =
       Array.fold_left
         (fun acc s ->
           match s with
-          | Call (e, args) -> List.fold_left add (vars_t acc e) (List.map arg_var args)
+          | Call (_, args) -> List.fold_left add acc (List.map arg_var args)
           | Assign (x, e1, e2) -> vars_t (vars_t (add acc x) e1) e2
           | IfRet c -> vars_f acc c
           | Repeat -> acc)
@@ -109,12 +103,8 @@ let program_vars procs =
   |> List.rev
 
 let string_of_stmt ?(names = []) = function
-  | Call (e, args) ->
-      let target =
-        match e with
-        | Num n -> ( match List.find_opt (fun (_, v) -> v = n) names with Some (x, _) -> x | None -> string_of_int n)
-        | _ -> "(" ^ string_of_term e ^ ")"
-      in
+  | Call (n, args) ->
+      let target = match List.find_opt (fun (_, v) -> v = n) names with Some (x, _) -> x | None -> string_of_int n in
       "call " ^ target ^ "("
       ^ String.concat ", "
           (List.map (function ByVal y -> y | ByRef y -> "ref " ^ y) args)
@@ -133,10 +123,8 @@ let string_of_proc ?(names = []) p =
   Buffer.add_string b (Printf.sprintf "  %d repeat\n" (n_of p));
   Buffer.contents b
 
-(** The whole program, with its constants, in the input syntax. *)
+(** The whole program in the input syntax. *)
 let string_of_program prog =
-  let names = List.map (fun p -> (p.name, p.id)) prog.procs in
-  String.concat ""
-    (List.map (fun (x, v) -> Printf.sprintf "const %s = %d\n" x v) prog.consts)
-  ^ "\n"
-  ^ String.concat "\n" (List.map (string_of_proc ~names) prog.procs)
+  String.concat "" (List.map (fun p -> Printf.sprintf "extern %s(%s)\n" p.name (String.concat ", " p.params)) prog.externs)
+  ^ (if prog.externs = [] then "" else "\n")
+  ^ String.concat "\n" (List.map (string_of_proc ~names:prog.names) prog.procs)

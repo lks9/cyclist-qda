@@ -40,16 +40,18 @@ type rel =
 type cmp = Le | Lt | Eq
 
 (** Terms (Def. 3.1 of [1]), extended by the distributed basic terms of Def. 6.4 of [1]:
-    [Loc (tau, x, t)] is @tau x[t] with a rigid index t and [LocFn tau] is
-    fn(tau) = @tau &fn. *)
+    [Loc (tau, x, t)] is @tau x[t] with a rigid index t and [LocTar tau] is
+    @tau &tar. The description tar = F of [1] is written &tar == F; &tar
+    occurs only there (an integer constant for the SMT solver, with a junk
+    value outside frames, so tar = F is false there). *)
 type term =
   | Num of int
   | Var of string * term  (** program variable x[t] in the current state *)
   | LV of string  (** logic variable *)
-  | Fn  (** &fn in the current state *)
+  | Tar  (** &tar in the current state *)
   | AtT of st * term  (** @tau t *)
   | Loc of st * string * term  (** @tau x[t], t rigid *)
-  | LocFn of st  (** fn(tau) *)
+  | LocTar of st  (** @tau &tar *)
   | Add of term * term
   | Sub of term * term
   | Mul of term * term
@@ -125,8 +127,8 @@ let mkQ tau = Lab (tau, q_body)
 let isQ = function Lab (_, ExB (REps, _, Tru)) -> true | _ -> false
 let destQ = function Lab (tau, ExB (REps, _, Tru)) -> Some tau | _ -> None
 
-(** tar(tau) := fn(tau.0). *)
-let tar tau = LocFn (tau +/ L 0)
+(** @tau &tar. *)
+let tar tau = LocTar tau
 
 (* ------------------------------------------------------------------------- *)
 (* Printing: ASCII (re-parseable, the default) or Unicode (paper notation)   *)
@@ -225,11 +227,11 @@ let rec pt prec t =
   | Var (x, Num 0) -> x
   | Var (x, i) -> x ^ "[" ^ pt 0 i ^ "]"
   | LV k -> lv_name k
-  | Fn -> "&fn"
+  | Tar -> "&tar"
   | AtT (s, t) -> "@" ^ string_of_st s ^ " " ^ pt 10 t
   | Loc (s, x, Num 0) -> "@" ^ string_of_st s ^ " " ^ x
   | Loc (s, x, i) -> "@" ^ string_of_st s ^ " " ^ x ^ "[" ^ pt 0 i ^ "]"
-  | LocFn s -> "@" ^ string_of_st s ^ " &fn"
+  | LocTar s -> "@" ^ string_of_st s ^ " &tar"
   | Add (a, b) -> paren 7 (pt 7 a ^ " + " ^ pt 8 b)
   | Sub (a, b) -> paren 7 (pt 7 a ^ " - " ^ pt 8 b)
   | Mul (a, b) -> paren 8 (pt 8 a ^ u " * " " \xc2\xb7 " ^ pt 9 b)
@@ -331,12 +333,12 @@ let rec map_t ~(fs : string list -> st -> st) ~(fl : string list -> string -> te
     (bs, bl) t =
   let mt = map_t ~fs ~fl (bs, bl) in
   match t with
-  | Num _ | Fn -> t
+  | Num _ | Tar -> t
   | Var (x, i) -> Var (x, mt i)
   | LV k -> if List.mem k bl then t else fl bs k
   | AtT (s, u) -> AtT (fs bs s, mt u)
   | Loc (s, x, i) -> Loc (fs bs s, x, mt i)
-  | LocFn s -> LocFn (fs bs s)
+  | LocTar s -> LocTar (fs bs s)
   | Add (a, b) -> Add (mt a, mt b)
   | Sub (a, b) -> Sub (mt a, mt b)
   | Mul (a, b) -> Mul (mt a, mt b)
@@ -455,7 +457,7 @@ let rec binder_free = function
   | Pred (_, ts) -> List.for_all bf_t ts
 
 and bf_t = function
-  | Num _ | LV _ | Fn | LocFn _ -> true
+  | Num _ | LV _ | Tar | LocTar _ -> true
   | Var (_, t) | AtT (_, t) | Loc (_, _, t) | Neg t -> bf_t t
   | Add (a, b) | Sub (a, b) | Mul (a, b) -> bf_t a && bf_t b
   | Cond f -> binder_free f
@@ -466,15 +468,15 @@ and bf_d = function DCur _ | DAt _ -> true | DUpd (d, i, v) -> bf_d d && bf_t i 
 exception Not_rigid
 
 (** Distribute @tau over a binder-free formula (Def. 6.4 of [1]): the result contains
-    no Var, Fn, AtT, At or DCur. *)
+    no Var, Tar, AtT, At or DCur. *)
 let rec dist_t tau = function
   | Num n -> Num n
   | LV k -> LV k
   | Var (x, i) -> Loc (tau, x, dist_t tau i)
-  | Fn -> LocFn tau
+  | Tar -> LocTar tau
   | AtT (s, t) -> dist_t s t
   | Loc (s, x, i) -> Loc (s, x, dist_t s i)
-  | LocFn s -> LocFn s
+  | LocTar s -> LocTar s
   | Add (a, b) -> Add (dist_t tau a, dist_t tau b)
   | Sub (a, b) -> Sub (dist_t tau a, dist_t tau b)
   | Mul (a, b) -> Mul (dist_t tau a, dist_t tau b)
@@ -502,7 +504,7 @@ and dist_f tau = function
   | Pred (r, ts) -> Pred (r, List.map (dist_t tau) ts)
   | ExB _ | AllB _ | Dia _ | Box _ | Meta _ -> raise Not_rigid
 
-(** A distributed formula is rigid: it contains no Var/Fn/AtT/At/DCur and no
+(** A distributed formula is rigid: it contains no Var/Tar/AtT/At/DCur and no
     binders. *)
 let rec is_dist_rigid_f = function
   | Cmp (_, a, b) -> rt a && rt b
@@ -517,12 +519,12 @@ let rec is_dist_rigid_f = function
 and rd = function DCur _ -> false | DAt _ -> true | DUpd (d, i, v) -> rd d && rt i && rt v
 
 and rt = function
-  | Num _ | LV _ | LocFn _ -> true
+  | Num _ | LV _ | LocTar _ -> true
   | Loc (_, _, i) | Neg i -> rt i
   | Add (a, b) | Sub (a, b) | Mul (a, b) -> rt a && rt b
   | Cond f -> is_dist_rigid_f f
   | Sel (d, i) -> rd d && rt i
-  | Var _ | Fn | AtT _ -> false
+  | Var _ | Tar | AtT _ -> false
 
 (* ------------------------------------------------------------------------- *)
 (* Simplification and canonical forms                                        *)
@@ -530,7 +532,7 @@ and rt = function
 
 let rec simp_t t =
   match t with
-  | Num _ | LV _ | Fn | LocFn _ -> t
+  | Num _ | LV _ | Tar | LocTar _ -> t
   | Var (x, i) -> Var (x, simp_t i)
   | AtT (s, u) -> AtT (s, simp_t u)
   | Loc (s, x, i) -> Loc (s, x, simp_t i)
@@ -653,12 +655,12 @@ let canon_f ?(prefix = "_b") f =
   and ct d env_s env_l t =
     let ct' = ct d env_s env_l and cs' = cs env_s in
     match t with
-    | Num _ | Fn -> t
+    | Num _ | Tar -> t
     | LV k -> ( match List.assoc_opt k env_l with Some n -> LV n | None -> t)
     | Var (x, i) -> Var (x, ct' i)
     | AtT (s, u) -> AtT (cs' s, ct' u)
     | Loc (s, x, i) -> Loc (cs' s, x, ct' i)
-    | LocFn s -> LocFn (cs' s)
+    | LocTar s -> LocTar (cs' s)
     | Add (a, b) -> Add (ct' a, ct' b)
     | Sub (a, b) -> Sub (ct' a, ct' b)
     | Mul (a, b) -> Mul (ct' a, ct' b)

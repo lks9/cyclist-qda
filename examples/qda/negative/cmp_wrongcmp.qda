@@ -9,10 +9,10 @@ program "cmp_wrongcmp.repeat";
 
 define Sorted(A, l, h) := forall k. (l < k && k < h -> A[k-1] <= A[k]);
 
-define csortPre := <0>(&fn == CSORT);
+define csortPre := &tar == CSORT;
 
 // the contract of the comparison
-assert cmpSpec: <0>(&fn == CMP && 1 <= i) -> exists<0> old.
+assert cmpSpec: (&tar == CMP && <0>(1 <= i)) -> exists<0> old.
   <#>(c == 1 <-> @old (a[i-1]) <= @old (a[i]));
 
 assert cOuterInv: csortPre -> exists<0> old.

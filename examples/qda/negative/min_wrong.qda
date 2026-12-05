@@ -7,11 +7,11 @@
 
 program "../min.repeat";
 
-define aLb := <0>(&fn == MIN && a <= b);
-define aGb := <0>(&fn == MIN && a >= b);
+define aLb := &tar == MIN && <0>(a <= b);
+define aGb := &tar == MIN && <0>(a >= b);
 
-assert aRes: aGb -> <#>(&fn == MIN && res == a);
-assert bRes: aGb -> <#>(&fn == MIN && res == b);
+assert aRes: aGb -> (&tar == MIN && <#>(res == a));
+assert bRes: aGb -> (&tar == MIN && <#>(res == b));
 
 // the implicit assertion with its PDNF assumption (step 4 of Example 9 of [3])
-assert implicit: (<#>(&fn == MIN && res == a) || <#>(&fn == MIN && res == b)) -> <#>(&fn == MIN);
+assert implicit: ((&tar == MIN && <#>(res == a)) || (&tar == MIN && <#>(res == b))) -> (&tar == MIN && <#>TRUE);

@@ -335,7 +335,7 @@ let elim_word x t r (k : tac) : tac =
         let mu = "?m" ^ string_of_int !n in
         incr n;
         let w1 = match word_of a with Some w -> w | None -> fail "not a word" in
-        by1 (mem_l ~fresh:mu s (Mem (x, t, r))) (go (sv mu) t a (go x (st_word t w1) b k))
+        by1 (mem_l ~fresh:mu s (Mem (x, t, r))) (fun s -> by1 (q_var s mu) (go (sv mu) t a (go x (st_word t w1) b k)))
     | _ -> fail "not a word"
   in
   go x t r k
@@ -355,11 +355,11 @@ let binder_l_schema kind r =
           let f = lab t_ (Dia (r', p0)) in
           let d = defn f in
           let p = mk ([ mkQ (fin r_); lab (fin r_) p0 ] @ atoms) [] in
-          ((match word with Some _ -> "<a>L" | None -> "<alpha>L"), mk [ f ] [], [ p ], unf f (fun s -> by1 (Kernel.binder_l ~fresh:"?r" s d) (after (prem 0 p))))
+          ((match word with Some _ -> "<a>L" | None -> "<alpha>L"), mk [ f ] [], [ p ], unf f (fun s -> by1 (Kernel.binder_l ~fresh:"?r" s d) (fun s -> by1 (q_var s "?r") (after (prem 0 p)))))
       | _ ->
           let f = lab t_ (ExB (r', b0, pst (sv b0))) in
           let p = mk ([ mkQ (fin r_); lab t_ (pst (fin r_)) ] @ atoms) [] in
-          ((match word with Some _ -> "exists-alpha-L (word)" | None -> "exists-alpha-L"), mk [ f ] [], [ p ], fun s -> by1 (Kernel.binder_l ~fresh:"?r" s f) (after (prem 0 p))))
+          ((match word with Some _ -> "exists-alpha-L (word)" | None -> "exists-alpha-L"), mk [ f ] [], [ p ], fun s -> by1 (Kernel.binder_l ~fresh:"?r" s f) (fun s -> by1 (q_var s "?r") (after (prem 0 p)))))
 
 (** <alpha>L, and exists-alpha-L and <a>L for a word w, where the state is
     tau.w itself; exists-alpha-L for other relations and exists-k-L are
@@ -375,6 +375,11 @@ let binder_l ?fresh (s : Seq.t) f =
   | Lab (_, ExB (REps, _, Tru)) -> Kernel.binder_l ?fresh s f
   | Lab (tau, ExB (r, sg, phi)) when word_of r <> None ->
       apply (binder_l_schema "exists" r) { no_inst with i_st = [ ("?t", tau) ]; i_fm = [ ("?P", ([ sg ], [], phi)) ] } s []
+  | Lab (tau, ExB (r, sg, phi)) ->
+      let rho = fresh_sv () in
+      apply (binder_l_schema "exists" r)
+        { no_inst with i_st = [ ("?t", tau); ("?r", sv rho) ]; i_rl = [ ("?R", r) ]; i_fm = [ ("?P", ([ sg ], [], phi)) ] }
+        s []
   | Lab (tau, Dia (r, phi)) -> (
       match word_of r with
       | Some _ -> apply (binder_l_schema "<alpha>L" r) { no_inst with i_st = [ ("?t", tau) ]; i_fm = [ ("?P", ([], [], phi)) ] } s []
@@ -410,7 +415,7 @@ let binder_r_schema kind r =
             unf f
               (unf d1
                  (impr d2
-                    (unf dia (fun s -> by1 (Kernel.binder_l ~fresh:"?r" s (defn dia)) (after (unf n (impl (defn n) (prem 0 p) close))))))) )
+                    (unf dia (fun s -> by1 (Kernel.binder_l ~fresh:"?r" s (defn dia)) (fun s -> by1 (q_var s "?r") (after (unf n (impl (defn n) (prem 0 p) close)))))))) )
       | "forall-alpha-R" ->
           (* forall[r] s. P(s) = !exists<r> s. !P(s) *)
           let f = lab t_ (AllB (r', b0, pst (sv b0))) in
@@ -421,7 +426,7 @@ let binder_r_schema kind r =
           ( (match word with Some _ -> "forall-alpha-R (word)" | None -> "forall-alpha-R"),
             mk [] [ f ],
             [ p ],
-            unf f (unf d1 (impr (defn d1) (fun s -> by1 (Kernel.binder_l ~fresh:"?r" s ex) (after (unf n (impl (defn n) (prem 0 p) close)))))) )
+            unf f (unf d1 (impr (defn d1) (fun s -> by1 (Kernel.binder_l ~fresh:"?r" s ex) (fun s -> by1 (q_var s "?r") (after (unf n (impl (defn n) (prem 0 p) close))))))) )
       | _ ->
           (* forall k. P(k) = !exists k. !P(k) *)
           let f = lab t_ (AllI (b0, plv (LV b0))) in

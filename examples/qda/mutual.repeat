@@ -1,6 +1,4 @@
 // Mutual recursion: F and G call each other; both compute r = 2 * n.
-const F = 60
-const G = 61
 
 fn F(n, r)
   0 r = 0

@@ -14,15 +14,14 @@ relation Le/2;
 axiom leTrans: forall x. forall y. forall z. (Le(x, y) && Le(y, z) -> Le(x, z));
 axiom leTotal: forall x. forall y. (Le(x, y) || Le(y, x));
 
-// the contract of the external comparison CMP(a, i, j, ref c), with the
-// arguments by position: &1 = a, &2 = i, &3 = j, &4 = c (not proved:
-// assumed): c = 1 iff a[i] is not above a[j] in the order Le
-assume cmpSpec: <0>(&fn == CMP) -> exists<0> old.
-  <#>(&4 == 1 <-> Le(@old (&1[&2]), @old (&1[&3])));
+// the contract of the external comparison, extern CMP(a, i, j, c) (not
+// proved: assumed): c = 1 iff a[i] is not above a[j] in the order Le
+assume cmpSpec: &tar == CMP -> exists<0> old.
+  <#>(c == 1 <-> Le(@old (a[i]), @old (a[j])));
 
 define Sorted(A, l, h) := forall k. (l < k && k < h -> Le(A[k-1], A[k]));
 
-define asortPre := <0>(&fn == ASORT);
+define asortPre := &tar == ASORT;
 
 assert aOuterInv: asortPre -> exists<0> old.
   [1.$*.0](1 <= pos && len == @old len && Sorted(a, 0, pos) && Perm(a, @old a, 0, len));

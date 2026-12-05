@@ -20,7 +20,7 @@ define UpE(h)   := forall k. (h <= k -> a[k] == @e (a[k]));
 define PreLe(l) := forall x. forall y. (0 <= x && x < l && l <= y && y < len -> a[x] <= a[y]);
 define SufGe(h) := forall x. forall y. (0 <= y && y < h && h <= x && x < len -> a[y] <= a[x]);
 
-define partPre := <0>(&fn == PART && 0 <= lo && lo < hi);
+define partPre := &tar == PART && <0>(0 <= lo && lo < hi);
 
 // the partitioning loop of PART (line 4), at the start of every iteration
 assert plInv: partPre -> exists<0> old. [4] exists<0> e.
@@ -46,7 +46,7 @@ assert partLow: partPre -> exists<0> old.
 assert partHigh: partPre -> exists<0> old.
   <#>(forall x. (@old hi <= x && @old (InGe(x, hi)) -> InGe(x, @old hi)));
 
-define qselPre := <0>(&fn == QSELECT && 0 <= k && k < len);
+define qselPre := &tar == QSELECT && <0>(0 <= k && k < len);
 
 // the selection loop, at the start of every iteration; the invariant is
 // split into three assertions (bounds, permutation, partition), so that each

@@ -3,8 +3,6 @@
 // recursion terminates by the lexicographic order on (m, n): every call
 // from ACKN decreases m, or keeps m and decreases n; the call from ACK to
 // ACKN keeps both.
-const ACK  = 70
-const ACKN = 71
 
 fn ACK(m, n, r)
   0 r = n + 1

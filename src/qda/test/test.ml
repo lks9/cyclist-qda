@@ -94,26 +94,31 @@ let () =
   rejects "a derivation node with an application of another sequent" (fun () -> Deriv.rule (Seq.mk [ b ] [ a ]) (K.id (Seq.mk [ a ] [ a ])) []);
   rejects "registering a lemma without a proof" (fun () -> Deriv.register_lemma "M" (Deriv.open_ (Seq.mk [] [ a ])));
 
-  (* positional arguments &n (Program.positional): F calls the undeclared
-     7 and then G; G assigns its parameter *)
+  (* extern procedures: F calls the extern U and then G; G assigns its
+     parameter. The procedures are numbered F = 1, G = 2 (fn), U = 3
+     (extern). *)
   K.prog :=
     Parse.parse_program_string
-      "const F = 1\nconst G = 2\nfn F(a, r)\n  0 call 7(a, ref r)\n  1 call G(ref r)\n  2 done\nfn G(p)\n  0 p = 5\n  1 done\n";
+      "extern U(x, y)\nfn F(a, r)\n  0 call U(a, ref r)\n  1 call G(ref r)\n  2 done\nfn G(p)\n  0 p = 5\n  1 done\n";
+  report (!K.prog.names = [ ("F", 1); ("G", 2); ("U", 3) ]) "procedures are numbered in order" "";
   let t = sv "t" in
   let t0 = t +/ L 0 and t1 = t +/ L 1 in
-  let base = [ K.tar_eq t 1; K.tar_eq t0 7; K.tar_eq t1 2; mkQ t0; mkQ (t0 +/ Hash); mkQ t1; mkQ (t1 +/ L 0); mkQ (t1 +/ L 0 +/ L 0) ] in
+  let base = [ K.tar_eq t 1; K.tar_eq t0 3; K.tar_eq t1 2; mkQ t0; mkQ (t0 +/ Hash); mkQ t1; mkQ (t1 +/ L 0); mkQ (t1 +/ L 0 +/ L 0) ] in
   let s_pos = Seq.mk base [] in
   let check what expected got =
     report (got = expected) what
       (match got with Some d -> "got " ^ string_of_des d | None -> "got nothing")
   in
-  check "&1 of unknown code at its call is the first argument" (Some (DAt (t0, "a"))) (K.keep_repl s_pos (t0 +/ L 0) "&1");
-  check "&3 of a call with two arguments is not determined" None (K.keep_repl s_pos (t0 +/ L 0) "&3");
-  check "the second argument by reference gets &2 of unknown code at the return"
-    (Some (DAt (t0 +/ Hash, "&2"))) (K.keep_repl s_pos t1 "r");
-  check "&1 in a frame of G is its parameter p (changed by p = 5)"
-    (Some (DUpd (DAt (t1 +/ L 0, "p"), Num 0, Num 5))) (K.keep_repl s_pos (t1 +/ L 1) "&1");
-  check "&1 at the entry of G is the first argument" (Some (DAt (t1, "r"))) (K.keep_repl s_pos (t1 +/ L 0) "&1");
+  check "a parameter of an extern procedure at its entry is the argument (re-param)" (Some (DAt (t0, "a"))) (K.keep_repl s_pos (t0 +/ L 0) "x");
+  check "a variable that is not a parameter of the extern procedure is not determined at its entry" None (K.keep_repl s_pos (t0 +/ L 0) "a");
+  check "the argument by reference gets the parameter of the extern procedure at the return (re-arg)"
+    (Some (DAt (t0 +/ Hash, "y"))) (K.keep_repl s_pos t1 "r");
+  check "an argument by value keeps its value after the extern procedure (re-return)"
+    (Some (DAt (t0, "a"))) (K.keep_repl s_pos t1 "a");
+  check "in a frame of G, p is changed by p = 5"
+    (Some (DUpd (DAt (t1 +/ L 0, "p"), Num 0, Num 5))) (K.keep_repl s_pos (t1 +/ L 1) "p");
+  check "p at the entry of G is the argument r" (Some (DAt (t1, "r"))) (K.keep_repl s_pos (t1 +/ L 0) "p");
+  check "nothing in a frame of an extern procedure (no program rule)" None (K.keep_repl s_pos (t0 +/ L 1) "x");
 
   if !failures > 0 then (
     Printf.printf "%d test(s) failed\n" !failures;

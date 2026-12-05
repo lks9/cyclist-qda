@@ -10,7 +10,7 @@ program "../twice.repeat";
 define Sorted(A, l, h) := forall k. (l < k && k < h -> A[k-1] <= A[k]);
 
 // --- sortedness ---------------------------------------------------------
-define sortPre := <0>(&fn == SORT);
+define sortPre := &tar == SORT;
 
 assert outerInv: sortPre -> exists<0> old.
   [1.$*.0](1 <= pos && len == @old len && Sorted(a, 0, pos));
@@ -28,7 +28,7 @@ assert sortPost: sortPre -> exists<0> old. <#>Sorted(a, 0, @old len);
 
 // --- a sorted array is not changed -----------------------------------------
 // (INSERT has no parameter len: in its frame, the length is @old len)
-define idPre := <0>(&fn == SORT && Sorted(a, 0, len));
+define idPre := &tar == SORT && <0>(Sorted(a, 0, len));
 
 assert idOuterInv: idPre -> exists<0> old.
   [1.$*.0](1 <= pos && len == @old len && Sorted(a, 0, len)
@@ -45,6 +45,6 @@ assert idPost: idPre -> exists<0> old. <#>(forall k. a[k] == @old (a[k]));
 
 // --- sorting twice -----------------------------------------------------------
 // wrong: the first call changes the array (old instead of mid)
-assert twiceOld: <0>(&fn == TWICE) -> exists<0> old. <#>(forall k. a[k] == @old (a[k]));
+assert twiceOld: &tar == TWICE -> exists<0> old. <#>(forall k. a[k] == @old (a[k]));
 // wrong: mid bound to line 0, before the first call
-assert twiceMid0: <0>(&fn == TWICE) -> exists<0> mid. <#>(forall k. a[k] == @mid (a[k]));
+assert twiceMid0: &tar == TWICE -> exists<0> mid. <#>(forall k. a[k] == @mid (a[k]));

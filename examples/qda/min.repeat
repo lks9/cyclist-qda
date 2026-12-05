@@ -3,8 +3,6 @@
 //
 // References [n] are those of src/qda/README.md.
 
-const MIN = 40
-
 fn MIN(a, b, res)
   0 res = a
   1 if res <= b return

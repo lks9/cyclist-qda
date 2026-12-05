@@ -11,7 +11,7 @@ define Sorted(A, l, h) := forall k. (l < k && k < h -> A[k-1] <= A[k]);
 define MinAt(A, m, l, h) := forall k. (l <= k && k < h -> A[m] <= A[k]);
 define Part(A, i, h) := forall k. forall l. (0 <= k && k < i && i <= l && l < h -> A[k] <= A[l]);
 
-define ssPre := <0>(&fn == SSORT);
+define ssPre := &tar == SSORT;
 
 // the outer loop: a sorted prefix of minimal elements
 assert selSort: ssPre -> exists<0> old.

@@ -4,5 +4,5 @@
 
 program "mutual.repeat";
 
-assert fDouble: <0>(&fn == F && 0 <= n) -> exists<0> old. <#>(r == 2 * @old n);
-assert gDouble: <0>(&fn == G && 0 <= n) -> exists<0> old. <#>(r == 2 * @old n);
+assert fDouble: (&tar == F && <0>(0 <= n)) -> exists<0> old. <#>(r == 2 * @old n);
+assert gDouble: (&tar == G && <0>(0 <= n)) -> exists<0> old. <#>(r == 2 * @old n);

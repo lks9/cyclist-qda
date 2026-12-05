@@ -10,12 +10,12 @@
 
 program "max_fixed.repeat";
 
-define max0of1 := <0>(&fn == MAX && len == 1);
-define max0of4 := <0>(&fn == MAX && len == 4 && a[1] <= a[0] && a[2] <= a[0] && a[3] <= a[0]);
-define max3of4 := <0>(&fn == MAX && len == 4 && a[0] <= a[3] && a[1] <= a[3] && a[2] <= a[3]);
+define max0of1 := &tar == MAX && <0>(len == 1);
+define max0of4 := &tar == MAX && <0>(len == 4 && a[1] <= a[0] && a[2] <= a[0] && a[3] <= a[0]);
+define max3of4 := &tar == MAX && <0>(len == 4 && a[0] <= a[3] && a[1] <= a[3] && a[2] <= a[3]);
 
-assert max3res: max3of4 -> <#>(&fn == MAX && m == a[3]);
-assert max0res: max0of1 || max0of4 -> <#>(&fn == MAX && m == a[0]);
+assert max3res: max3of4 -> (&tar == MAX && <#>(m == a[3]));
+assert max0res: max0of1 || max0of4 -> (&tar == MAX && <#>(m == a[0]));
 
 // the implicit assertion with its PDNF assumption
-assert implicit: <#>(&fn == MAX && m == a[3]) || <#>(&fn == MAX && m == a[0]) -> <#>(&fn == MAX);
+assert implicit: (&tar == MAX && <#>(m == a[3])) || (&tar == MAX && <#>(m == a[0])) -> (&tar == MAX && <#>TRUE);
