@@ -1083,7 +1083,8 @@ let prepare_record (r : Plan.record) =
 let wv = "_w"
 
 (** [=> @x f] from the general lemma [Q(w) => @w f] of [name], where Q(x)
-    follows from the antecedent of f (by <0>, Q(x.0), and prefix). *)
+    follows from the antecedent of f (by <0>, Q(x.0), and prefix; or, from
+    @x &tar == F, by tar-Q in a basic dependent assertion). *)
 let instance_at name (f : form) (x : st) : D.t option =
   let s = Seq.mk [] [ Lab (x, f) ] in
   match f with
@@ -1113,7 +1114,10 @@ let instance_at name (f : form) (x : st) : D.t option =
                                  | _ -> None)
                       with
                       | Some a -> all p a (dec (depth - 1))
-                      | None -> None
+                      | None ->
+                          (* Q(x) from @x &tar == F needs tar-Q, a program
+                             rule: a basic dependent assertion *)
+                          by_basic ~label:".state" p
                   in
                   dec 20 p1)
                 (fun p2 ->
