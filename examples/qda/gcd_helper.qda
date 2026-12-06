@@ -1,0 +1,12 @@
+// gcd.qda with the loop replaced by a recursion through a helper
+// procedure (GCD -> GCD_HELPER -> GCD). GCD_HELPER has no assertion: the
+// search for recursions passes through it, so the call site of GCD is the
+// path 2.0 (line 2 of GCD, then line 0 of GCD_HELPER). The parameters a and b
+// are the threads: on every path through STEP one of them decreases. No
+// variant and no invariant is given.
+
+program "gcd_helper.repeat";
+
+define gcdPre := &tar == GCD && <0>(0 < a && 0 < b);
+
+assert gcdRet: gcdPre -> <#>(0 < a && a == b);

@@ -32,8 +32,10 @@ and the examples of Chapter 10 of the thesis [3] (references as in
 * `ackermann.qda` (`ackermann.repeat`): Ackermann's function through two
   procedures that call each other; termination by the lexicographic order
   on `(m, n)`, found from the threads `m` and `n` without an order given
-* `gcd.qda` (`gcd.repeat`): Euclid's algorithm by subtraction; the variant
-  `a + b` is given by an assertion (`gcdVar`)
+* `gcd.qda` (`gcd.repeat`): Euclid's algorithm by subtraction; no variant
+  is given: per path through the loop body `a` or `b` decreases
+* `gcd_helper.qda` (`gcd_helper.repeat`): the same as a recursion through
+  a helper procedure without an assertion, which the search passes through
 * `twice.qda` (`twice.repeat`): sorting twice; the second call does not
   change the array (the binder `mid` names the state between the calls)
 * `min.qda` (`min.repeat`): Example 9 of [3], and an assertion about every

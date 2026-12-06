@@ -42,8 +42,12 @@ Every assertion is a QDA formula; nothing else is accepted, and every QDA
 formula is accepted. An assertion holds if it holds at the root of every
 execution. Abbreviations are expanded where they are used.
 
-A variant for the termination of a loop or a recursion of a procedure `G`
-is given by an ordinary assertion, the *variant assertion*:
+Termination needs no variant in the input: the candidates are the
+differences of the exit conditions and, if they give no proof, the
+parameters, of which one may decrease on one path and another on another
+(`examples/qda/gcd.qda`; see [doc/strategy.md](doc/strategy.md#recursion)).
+A variant the prover does not find can be given by an ordinary assertion,
+the *variant assertion*:
 
 ```
 assert V: &tar == G && <0>I -> exists<0> s. [$.0](t < @s t);
@@ -56,8 +60,7 @@ at line `i`. The bound `0 <= t` need not be stated: the termination proof
 shows it where it needs it (not at the last iteration, which exits). `V` is about one
 iteration or call and is proved like every other assertion; once proved, it
 is a hypothesis at every frame of `G`, and `t` is tried first as the
-variant of `G`. A wrong variant assertion is not proved and not used. See
-`examples/qda/gcd.qda`.
+variant of `G`. A wrong variant assertion is not proved and not used.
 
 ASCII syntax of formulas (precedence from weak to strong):
 

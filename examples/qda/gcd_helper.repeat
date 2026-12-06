@@ -1,0 +1,19 @@
+// Euclid's algorithm by subtraction, as a recursion through a helper:
+// GCD calls GCD_HELPER, which calls GCD. Neither a nor b decreases at
+// every call, but one of them does on every path through STEP.
+
+fn GCD(a, b)
+  0 if a == b return
+  1 call STEP(ref a, ref b)
+  2 call GCD_HELPER(ref a, ref b)
+
+fn GCD_HELPER(a, b)
+  0 call GCD(ref a, ref b)
+
+fn STEP(a, b)
+  0 call SUB(ref a, b)
+  1 call SUB(ref b, a)
+
+fn SUB(x, y)
+  0 if x <= y return
+  1 x = x - y

@@ -8,7 +8,8 @@ selection_sort.qda: selSort selPerm minInv ssSorted ssPerm
 twice.qda: outerInv idOuterInv innerInv idInnerInv innerRet sortPost idInnerRet idPost twiceIdem
 qsort.qda: plInv partBounds partFrame partPerm partSplit qsKept qsSort
 qselect.qda: plInv partBounds partFrame partPerm partSplit partLow partHigh qlBounds qlPerm qlPart qselPost
-gcd.qda: gcdVar gcdInv gcdRet
+gcd.qda: gcdRet
+gcd_helper.qda: gcdRet
 cmp_sort.qda: cmpSpec cOuterInv cInnerInv cInnerRet cSortPost
 adt_sort.qda: aOuterInv aInnerInv aInnerRet aSortPost
 mutual.qda: fDouble gDouble

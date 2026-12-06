@@ -1,15 +1,13 @@
-// A variant given by an assertion. The loop of GCD exits only at a == b,
-// so the variants guessed from the exit condition (a - b, b - a) fail.
-// gcdVar is an ordinary assertion about one iteration of GCD: if there is a
-// next iteration, a + b is smaller there than at this entry (exists<0> s.
-// names the entry, [$.0] is the entry of the next iteration; the bound
-// 0 <= a + b follows from the invariant). It is proved by itself and gives the variant a + b for the
-// termination proof of gcdRet.
+// The loop of GCD exits only at a == b, so the variants guessed from the
+// exit condition (a - b, b - a) fail. No variant is given: the search for
+// recursions takes the parameters a and b as threads; at the repeat, one
+// of them decreases and neither increases (per path through STEP), which
+// the global thread condition accepts. The precondition 0 < a && 0 < b
+// holds at every iteration (the search shows it at the repeat), so no
+// invariant is needed for gcdRet.
 
 program "gcd.repeat";
 
 define gcdPre := &tar == GCD && <0>(0 < a && 0 < b);
 
-assert gcdVar: gcdPre -> exists<0> s. [$.0](a + b < @s (a + b));
-assert gcdInv: gcdPre -> [$*.0](0 < a && 0 < b);
 assert gcdRet: gcdPre -> <#>(0 < a && a == b);

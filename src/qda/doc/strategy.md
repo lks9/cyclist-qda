@@ -190,13 +190,15 @@ loops in the procedure of the assertion itself.
 
 For an assertion `A -> psi` of a recursive procedure `F` with
 `A = &tar == F && <0>pre`, possibly in a group of procedures that call each other
-(each with an assertion of this form; a loop is the group of one
+(each with an assertion of this form, or none; a loop is the group of one
 procedure with the call site of its last line), the threads are all
 variant candidates `t1, ..., tk` of the group: from variant assertions
 first, then from the exit conditions, written with the values at the
 entry of the frame (by substituting the assignments before the `if`):
 `a - b` for `if a <= b return` or `if a < b return`, `a - b` and `b - a`
-for `if a == b return`. The search finds a cycle with the companion
+for `if a == b return`. If these give no cycle, the search is repeated
+with the parameters of the group as further candidates. The search finds a
+cycle with the companion
 
     Q(u), @u &tar == F, @u.0 pre, 0 <= @u.0 t1, ..., 0 <= @u.0 tk  =>  @u psi
 
@@ -211,12 +213,23 @@ dependent assertion decides whether the term decreases (`t' < t`) or does
 not increase (`t' <= t`) when the call is reached; its antecedent has only
 the conjuncts of `pre` about the variables of the term (so that it is the
 same for contracts of a procedure with different preconditions, and found
-in the cache). A term that decreases at no call site is dropped: it cannot
-progress on a cycle. With the hypothesis at every call `x.i` into the group
+in the cache; the scalar conjuncts, without quantifiers, arrays, `Perm`
+or relation symbols, are kept too). At a call site where no term
+decreases but several do not increase, a basic dependent assertion
+decides whether one of them decreases on every path to the call (the
+disjunction of their decreases): for `GCD`, `a` or `b`. A term that
+decreases at no call site, not even as part of such a disjunction, is
+dropped: it cannot progress on a cycle. A procedure of the group without an
+assertion is passed through: a call site is then a path `i.j...` of calls
+through such procedures to one with an assertion (`examples/qda/gcd_helper.qda`:
+`GCD` calls `GCD_HELPER`, which calls `GCD`, so the call site is `2.0`), and
+every cycle of calls must pass through a procedure with an assertion. With
+the hypothesis at every call site `x.i` into the group
 
     @x.i(&tar == G && <0>(pre' && c) -> psi')
 
-(the comparisons as the condition `c`), the basic dependent assertion
+(the comparisons and the disjunction as the condition `c`), the basic
+dependent assertion
 *body* of every procedure of the group is proved once:
 
     Q(u), @u &tar == F, @u.0 pre, H_1, ..., H_r  =>  @u psi
@@ -225,8 +238,9 @@ progress on a cycle. With the hypothesis at every call `x.i` into the group
 for the cycle then needs no symbolic execution: at the companion it cuts
 in the hypotheses at the calls and closes by *body*; a hypothesis is
 decomposed, the precondition and the comparisons of the callee are cut in
-(the comparisons are the thread pairs, Def. 6.8 of [1]), and the sign of
-every term at the callee is split: a negative one closes by *base*, else
+(the comparisons are the thread pairs, Def. 6.8 of [1]), the disjunction
+is split (each case has a decreasing term), and the sign of every term at
+the callee is split: a negative one closes by *base*, else
 the branch is a back-link to the companion, or, for another procedure of
 the group, the same steps follow through its *body*. The global thread condition, checked by
 Cyclist, decides whether every cycle makes progress: a single decreasing

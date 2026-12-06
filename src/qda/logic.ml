@@ -841,7 +841,7 @@ let c_lemma name eta : CRule.t =
     [lemmas s]: lemma instances to apply; [splits s]: rigid disjunctions
     to split by cases when they are in the antecedent; [basic]: a leaf may be closed by a
     basic dependent assertion. *)
-let c_rules ?(cuts_first = false) ?(cuts = fun _ -> []) ?(basic_cuts = fun _ -> []) ?(lemmas = fun _ -> []) ?(splits = fun _ -> []) ?(basic = true) () =
+let c_rules ?(cuts = fun _ -> []) ?(basic_cuts = fun _ -> []) ?(lemmas = fun _ -> []) ?(splits = fun _ -> []) ?(basic = true) () =
   (* id and mem_ax only: arith on a goal that stays in the succedent would
      be tried at every node and every depth *)
   let ax =
@@ -900,11 +900,16 @@ let c_rules ?(cuts_first = false) ?(cuts = fun _ -> []) ?(basic_cuts = fun _ -> 
                | _ -> None))
   in
   let lem idx prf = List.concat_map (fun (n, eta) -> c_lemma n eta idx prf) (lemmas (CProof.get_seq idx prf)) in
-  (* case split on a planned (rigid) disjunction *)
-  let split = one_app (fun s -> List.find_map (fun f -> if FS.mem f s.ante then try_ (fun () -> K.prop_l s f) else None) (splits s)) in
-  (* [cuts_first]: the planned cuts before any other choice (they only
-     add formulas, so their order is irrelevant) *)
-  let choices = if cuts_first then CRule.first [ cut; CRule.choice [ bcut; lem; star ] ] else CRule.choice [ cut; bcut; lem; star ] in
+  (* case split on a planned (rigid) disjunction, unless a case is already
+     in the antecedent (the disjunction stays there after the split) *)
+  let decided (s : Seq.t) = function
+    | Lab (_, Or (a, b)) -> FS.mem (norm_sf (Lab (eps, a))) s.ante || FS.mem (norm_sf (Lab (eps, b))) s.ante
+    | _ -> false
+  in
+  let split =
+    one_app (fun s -> List.find_map (fun f -> if FS.mem f s.ante && not (decided s f) then try_ (fun () -> K.prop_l s f) else None) (splits s))
+  in
+  let choices = CRule.choice [ cut; bcut; lem; star ] in
   let rules = [ c_backlink; one_app invertible; one_app prefix_step; split; choices ] in
   let rules = if basic then rules @ [ CRule.mk_axiom (fun s -> Option.map c_ax (by_basic s)) ] else rules in
   (ax, CRule.first rules)
@@ -943,9 +948,9 @@ let c_to_deriv (prf : CProof.t) : D.t =
   in
   go 0
 
-let cyc_search ?bound ?cuts_first ?cuts ?basic_cuts ?lemmas ?splits ?basic (s : Seq.t) : D.t option =
+let cyc_search ?bound ?cuts ?basic_cuts ?lemmas ?splits ?basic (s : Seq.t) : D.t option =
   let bound = match bound with Some b -> b | None -> !cyc_bound in
-  let ax, r = c_rules ?cuts_first ?cuts ?basic_cuts ?lemmas ?splits ?basic () in
+  let ax, r = c_rules ?cuts ?basic_cuts ?lemmas ?splits ?basic () in
   let t0 = Unix.gettimeofday () and n0 = !cctr in
   CProver.last_search_depth := 0;
   ignore n0;
@@ -1133,8 +1138,14 @@ let uv = "_u"
     Cyclist's check of the global thread condition decides whether every
     cycle makes progress: this covers lexicographic orders and other
     combinations of terms that decrease at different calls, without
-    choosing an order of the terms. *)
-let prove_recursive_terms ?(others = []) name (p : Program.proc) (a : form) (pre : form) (psi : form) (ts : term list) : D.t option =
+    choosing an order of the terms.
+
+    A procedure of the group without an assertion ([through]) has no
+    companion and no hypothesis: a call site is a path i.j... of calls from
+    a procedure with an assertion through such procedures to one with an
+    assertion (every cycle of the call graph passes through one), and the
+    comparisons and the hypothesis are about the frame at its end. *)
+let prove_recursive_terms ?(others = []) ?(through = []) name (p : Program.proc) (a : form) (pre : form) (psi : form) (ts : term list) : D.t option =
   let u = sv uv and w = sv wv in
   (* the precondition &tar == F /\ <0>pre at the frame x, decomposed *)
   let pre_fs (q : Program.proc) x pre_q = K.tar_eq x q.id :: (if pre_q = Tru then [] else [ at (x +/ L 0) pre_q ]) in
@@ -1173,55 +1184,130 @@ let prove_recursive_terms ?(others = []) name (p : Program.proc) (a : form) (pre
     let member id = List.find_opt (fun ((q : Program.proc), _, _) -> q.id = id) members in
     (* the procedure of the frame x, for u a frame of [root] (default: the
        first procedure of the group) *)
-    let rec proc_of ?(root = List.hd members) (x : st) =
-      if x = u then Some root
+    let rec id_of ?(root = List.hd members) (x : st) =
+      let (r : Program.proc), _, _ = root in
+      if x = u then Some r.id
       else
         match K.split_last x with
         | Some (y, L i) -> (
-            match proc_of ~root y with Some (q, _, _) -> ( match Plan.callee_id q i with Some h -> member h | None -> None) | None -> None)
+            match id_of ~root y with Some h -> Plan.callee_id (Program.find_proc !K.prog h) i | None -> None)
         | _ -> None
     in
-    let calls_of (q : Program.proc) =
-      List.filter (fun i -> match Plan.callee_id q i with Some h -> member h <> None | None -> false) (List.init (Program.n_of q) Fun.id)
+    let proc_of ?root x = match id_of ?root x with Some h -> member h | None -> None in
+    (* the frame at the end of the call site [path] from x *)
+    let ext x path = List.fold_left (fun x i -> x +/ L i) x path in
+    let site_name path = String.concat "." (List.map string_of_int path) in
+    (* the call sites of q: paths of calls through the procedures of
+       [through] to a procedure with an assertion *)
+    let rec paths_from (q : Program.proc) seen =
+      List.concat_map
+        (fun i ->
+          match Plan.callee_id q i with
+          | Some h when member h <> None -> [ [ i ] ]
+          | Some h when List.mem h through && not (List.mem h seen) ->
+              List.map (fun path -> i :: path) (paths_from (Program.find_proc !K.prog h) (h :: seen))
+          | _ -> [])
+        (List.init (Program.n_of q) Fun.id)
+    in
+    let calls_of (q : Program.proc) = paths_from q [] in
+    (* the caller of a frame x of a procedure with an assertion: the
+       nearest such frame y above it, and the call site from y to x *)
+    let site (x : st) =
+      if proc_of x = None then None
+      else
+        let rec go y acc =
+          match K.split_last y with
+          | Some (y', L i) -> ( match proc_of y' with Some _ -> Some (y', i :: acc) | None -> go y' (i :: acc))
+          | _ -> None
+        in
+        go x []
     in
     (* the conditions, relative to the callee's entry, about the caller's entry x.0 *)
     let le_rel x t = le t (AtT (x +/ L 0, t)) and lt_rel x t = lt t (AtT (x +/ L 0, t)) in
     (* the comparisons that hold at the call x.i of q when it is reached, proved once per call site and term (a basic dependent
        assertion at a frame u of q); the hypothesis at the call has them as
        its condition, so Symex proves them where it uses it *)
+    (* the conjuncts of pre that a comparison of the terms ts' may need:
+       those about their variables, and the scalar ones (without
+       quantifiers, arrays, Perm or relation symbols); the others are
+       rarely needed and costly, and without them the comparison is the
+       same for contracts of a procedure with different preconditions *)
+    let pre_of pre_q ts' =
+      let vt = List.fold_left Plan.cur_vars_t [] ts' in
+      let rec scalar_t = function
+        | Var (_, Num 0) | Num _ | LV _ -> true
+        | Add (a, b) | Sub (a, b) | Mul (a, b) -> scalar_t a && scalar_t b
+        | Neg a -> scalar_t a
+        | AtT (_, a) -> scalar_t a
+        | _ -> false
+      in
+      let rec scalar = function
+        | Cmp (_, a, b) -> scalar_t a && scalar_t b
+        | Not g -> scalar g
+        | And (a, b) | Or (a, b) | Imp (a, b) | Iff (a, b) -> scalar a && scalar b
+        | Tru | Fls -> true
+        | _ -> false
+      in
+      let rec conjs = function And (a, b) -> conjs a @ conjs b | Tru -> [] | g -> [ g ] in
+      conj (List.filter (fun c -> scalar c || List.exists (fun x -> List.mem x vt) (Plan.cur_vars_f [] c)) (conjs pre_q))
+    in
     let rel_cache = Hashtbl.create 16 in
     let call_rel (q : Program.proc) pre_q i t =
       let key = (q.id, i, t) in
+      let callee = ext u i +/ L 0 in
       match Hashtbl.find_opt rel_cache key with
       | Some r -> r
       | None ->
-          let callee = u +/ L i +/ L 0 in
-          (* the conjuncts of the precondition about the variables of t:
-             the comparison rarely needs more, and it is then the same for
-             the contracts of a procedure with different preconditions *)
-          let pre_t =
-            let vt = Plan.cur_vars_t [] t in
-            let rec conjs = function And (a, b) -> conjs a @ conjs b | Tru -> [] | g -> [ g ] in
-            conj (List.filter (fun c -> List.exists (fun x -> List.mem x vt) (Plan.cur_vars_f [] c)) (conjs pre_q))
-          in
+          let pre_t = pre_of pre_q [ t ] in
           let holds c lbl =
             let goal = norm_sf (Lab (eps, c (dist_t callee t) (dist_t (u +/ L 0) t))) in
             by_basic ~label:lbl (Seq.mk ((mkQ u :: pre_fs q u pre_t) @ [ mkQ callee ]) [ goal ]) <> None
           in
           let r =
-            if holds lt (Printf.sprintf ".call.%s.%d.lt" q.name i) then Some `Lt
-            else if holds le (Printf.sprintf ".call.%s.%d.le" q.name i) then Some `Le
+            if holds lt (Printf.sprintf ".call.%s.%s.lt" q.name (site_name i)) then Some `Lt
+            else if holds le (Printf.sprintf ".call.%s.%s.le" q.name (site_name i)) then Some `Le
             else None
           in
-          tr "recursion %s: at %s line %d, %s %s" name q.name i (string_of_term t)
+          tr "recursion %s: at %s line %s, %s %s" name q.name (site_name i) (string_of_term t)
             (match r with Some `Lt -> "decreases" | Some `Le -> "does not increase" | None -> "-");
           Hashtbl.replace rel_cache key r;
           r
     in
-    (* a term that decreases at no call site cannot progress on a cycle *)
+    let disj = function [] -> Fls | f :: r -> List.fold_left (fun a b -> Or (a, b)) f r in
+    (* decrease per path: at a call site where no term decreases but
+       several do not increase, one of them decreases (on every path
+       through the body to the call); the hypothesis has this disjunction
+       in its condition, and the search splits it *)
+    let disj_cache = Hashtbl.create 8 in
+    let disj_rel (q : Program.proc) pre_q i =
+      let key = (q.id, i) in
+      match Hashtbl.find_opt disj_cache key with
+      | Some r -> r
+      | None ->
+          let rels = List.map (fun t -> (t, call_rel q pre_q i t)) ts in
+          let les = List.filter_map (fun (t, r) -> if r = Some `Le then Some t else None) rels in
+          let r =
+            if List.exists (fun (_, r) -> r = Some `Lt) rels || List.length les < 2 then None
+            else
+              let callee = ext u i +/ L 0 in
+              let goal = norm_sf (Lab (eps, disj (List.map (fun t -> lt (dist_t callee t) (dist_t (u +/ L 0) t)) les))) in
+              if by_basic ~label:(Printf.sprintf ".call.%s.%s.or" q.name (site_name i)) (Seq.mk ((mkQ u :: pre_fs q u (pre_of pre_q les)) @ [ mkQ callee ]) [ goal ]) <> None
+              then Some les
+              else None
+          in
+          tr "recursion %s: at %s line %s, %s" name q.name (site_name i)
+            (match r with Some les -> "one of " ^ String.concat ", " (List.map string_of_term les) ^ " decreases" | None -> "no decrease per path");
+          Hashtbl.replace disj_cache key r;
+          r
+    in
+    (* a term that decreases at no call site (not even per path) cannot
+       progress on a cycle *)
     let useful t =
       List.exists
-        (fun ((q : Program.proc), pre_q, _) -> List.exists (fun i -> call_rel q pre_q i t = Some `Lt) (calls_of q))
+        (fun ((q : Program.proc), pre_q, _) ->
+          List.exists
+            (fun i -> call_rel q pre_q i t = Some `Lt || match disj_rel q pre_q i with Some les -> List.mem t les | None -> false)
+            (calls_of q))
         members
     in
     let ts, bases =
@@ -1237,17 +1323,31 @@ let prove_recursive_terms ?(others = []) name (p : Program.proc) (a : form) (pre
     let conds_at ?root x i =
       match proc_of ?root x with
       | Some (q, pre_q, _) ->
-          [ conj (List.filter_map (fun t -> match call_rel q pre_q i t with Some `Lt -> Some (lt_rel x t) | Some `Le -> Some (le_rel x t) | None -> None) ts) ]
+          [ conj
+              (List.filter_map (fun t -> match call_rel q pre_q i t with Some `Lt -> Some (lt_rel x t) | Some `Le -> Some (le_rel x t) | None -> None) ts
+              @ match disj_rel q pre_q i with Some les -> [ disj (List.map (lt_rel x) les) ] | None -> []) ]
       | None -> [ Tru ]
     in
     let hyps_at ?root x i =
-      match proc_of ?root (x +/ L i) with
+      match proc_of ?root (ext x i) with
       | Some (g, pre_g, psi_g) ->
           let entry c = match (pre_g, c) with Tru, Tru -> [] | _, Tru -> [ Dia (RLet (L 0), pre_g) ] | Tru, _ -> [ Dia (RLet (L 0), c) ] | _ -> [ Dia (RLet (L 0), And (pre_g, c)) ] in
           List.map
-            (fun c -> lab (x +/ L i) (Imp (conj (Cmp (Eq, Tar, Num g.id) :: entry c), psi_g)))
+            (fun c -> lab (ext x i) (Imp (conj (Cmp (Eq, Tar, Num g.id) :: entry c), psi_g)))
             (conds_at ?root x i)
       | None -> []
+    in
+    (* the decrease per path at a call x = y.i, as a disjunction to split *)
+    let disj_at x =
+      match (site x, proc_of x) with
+      | Some (y, i), Some _ -> (
+          match proc_of y with
+          | None -> []
+          | Some (q, pre_q, _) ->
+          match disj_rel q pre_q i with
+          | Some les -> [ norm_sf (Lab (eps, disj (List.map (fun t -> lt (dist_t (x +/ L 0) t) (dist_t (y +/ L 0) t)) les))) ]
+          | None -> [])
+      | _ -> []
     in
     (* the comparisons at a call x = y.i, as thread pairs *)
     let cmps y x =
@@ -1316,13 +1416,13 @@ let prove_recursive_terms ?(others = []) name (p : Program.proc) (a : form) (pre
         let called (s : Seq.t) =
           List.filter_map
             (fun (x : st) ->
-              match (K.split_last x, proc_of x) with
-              | Some (_, L _), Some (g, _, _) when FS.mem (K.tar_eq x g.id) s.ante && labelled s x -> Some x
+              match (site x, proc_of x) with
+              | Some _, Some (g, _, _) when FS.mem (K.tar_eq x g.id) s.ante && labelled s x -> Some x
               | _ -> None)
             (List.sort_uniq compare
                (FS.fold (fun f acc -> match f with Lab (x, _) -> x :: acc | _ -> acc) (FS.union s.ante s.succ) []))
         in
-        cyc_search comp ~basic:false ~cuts_first:true
+        cyc_search comp ~basic:false
           ~bound:(recursion_bound (List.fold_left (fun a ((q : Program.proc), _, _) -> a + List.length (calls_of q)) 0 members))
           ~cuts:(fun s ->
             (* the hypotheses at the calls of a frame (the companion, or a
@@ -1331,19 +1431,26 @@ let prove_recursive_terms ?(others = []) name (p : Program.proc) (a : form) (pre
             List.concat_map
               (fun ((x : st), (q : Program.proc)) ->
                 let cs = called s in
-                if List.exists (fun i -> List.mem (x +/ L i) cs) (calls_of q) then [] else List.concat_map (hyps_at x) (calls_of q))
+                if List.exists (fun i -> List.mem (ext x i) cs) (calls_of q) then [] else List.concat_map (hyps_at x) (calls_of q))
               (frames s)
             @ List.concat_map
                 (fun (x : st) ->
-                  match (K.split_last x, proc_of x) with
+                  match (site x, proc_of x) with
                   | Some (y, _), Some (g, pre_g, _) when Seq.hasQ s x ->
                       (* the precondition and the comparisons as the
                          companion has them, then the signs *)
-                      pre_fs g x pre_g @ cmps y x @ List.map (fun t -> split_k t x) (undecided s x)
+                      (* 0 <= t directly where arith shows it (no branch), else the sign split *)
+                      pre_fs g x pre_g @ cmps y x @ disj_at x
+                      @ List.map (fun t -> tv_k t x) (undecided s x)
+                      @ List.map (fun t -> split_k t x) (undecided s x)
                   | _ -> [])
                 (called s))
           ~basic_cuts:(fun s -> List.filter_map (fun x -> if Seq.hasQ s x then None else Some (mkQ x)) (called s))
-          ~splits:(fun s -> List.concat_map (fun x -> List.map (fun t -> split_k t x) ts) (states s))
+          ~splits:(fun s ->
+            (* the decrease per path before the signs: a back-link before
+               it would have no progress *)
+            List.concat_map disj_at (called s)
+            @ List.concat_map (fun x -> List.map (fun t -> split_k t x) ts) (states s))
           ~lemmas:(fun s ->
             List.concat_map
               (fun x ->
@@ -1384,14 +1491,21 @@ let prove_recursive_terms ?(others = []) name (p : Program.proc) (a : form) (pre
     assertions of the procedures it calls each other with ([others]): the
     variant candidates of all of them, the hinted ones (variant assertions)
     first, are the threads of [prove_recursive_terms]. *)
-let prove_recursive ?(others = []) name (p : Program.proc) (a : form) (pre : form) (psi : form) : D.t option =
+let prove_recursive ?(others = []) ?(through = []) name (p : Program.proc) (a : form) (pre : form) (psi : form) : D.t option =
   let hinted = List.filter_map (fun (gid, t) -> if gid = p.id then Some t else None) !hints in
   let add acc t = if List.mem t acc then acc else acc @ [ t ] in
   let cands =
     List.fold_left add [] (hinted @ Plan.variants p @ List.concat_map (fun ((q : Program.proc), _, _) -> Plan.variants q) others)
     |> List.filter (function Num _ -> false | _ -> true)
   in
-  if cands = [] then None else prove_recursive_terms ~others name p a pre psi cands
+  (* if they give no cycle: the parameters too, as threads that may
+     decrease per path (one of them on every path) *)
+  let params =
+    List.fold_left add [] (List.concat_map (fun (q : Program.proc) -> List.map (fun x -> Var (x, Num 0)) q.params) (p :: List.map (fun ((q : Program.proc), _, _) -> q) others))
+    |> List.filter (fun t -> not (List.mem t cands))
+  in
+  (if cands = [] then None else prove_recursive_terms ~others ~through name p a pre psi cands)
+  |? fun () -> if params = [] then None else prove_recursive_terms ~others ~through name p a pre psi (cands @ params)
 
 (** The contract of a loop record by the search for recursions: a repeat
     is a call of the procedure itself (Def. 2.2 of [1]). The
@@ -1470,8 +1584,9 @@ let rec about_iterations (f : form) =
 (** An assertion A -> psi about a procedure F on a cycle of the call graph,
     A = &tar == F /\ <0>pre (or &tar == F, pre = true): F, A, pre, psi, and
     for each other procedure G of the cycle (G and F reach each other) the
-    first assertion A' -> psi' about G (none: not a recursion this prover
-    handles). *)
+    first assertion A' -> psi' about G, and the procedures of the cycle
+    without an assertion (passed through at the calls; every cycle of
+    calls must pass through a procedure with an assertion). *)
 let recursive_split (f : form) =
   let shape (f : form) =
     match f with
@@ -1502,7 +1617,13 @@ let recursive_split (f : form) =
               !all_goals)
           group
       in
-      if List.for_all Option.is_some others then Some (p, a, pre, psi, List.map Option.get others) else None
+      let through = List.filteri (fun k _ -> List.nth others k = None) group in
+      (* no cycle of calls through procedures without an assertion only *)
+      let rec loops_in seen h =
+        List.mem h seen || List.exists (fun h' -> List.mem h' through && loops_in (h :: seen) h') (callees (Program.find_proc !K.prog h))
+      in
+      if List.exists (loops_in []) through then None
+      else Some (p, a, pre, psi, List.filter_map Fun.id others, through)
   | _ -> None
 
 let prove_assertion ?(variant = false) name (f : form) : D.t option * D.t option =
@@ -1513,7 +1634,7 @@ let prove_assertion ?(variant = false) name (f : form) : D.t option * D.t option
     match
       (* a variant assertion is about one iteration or call: no recursion *)
       (match if variant then None else recursive_split f with
-       | Some (p, a, pre, psi, others) -> ( match prove_recursive ~others name p a pre psi with Some d -> Some d | None -> search !max_depth [] s)
+       | Some (p, a, pre, psi, others, through) -> ( match prove_recursive ~others ~through name p a pre psi with Some d -> Some d | None -> search !max_depth [] s)
        | None -> search !max_depth [] s)
     with
     | Some d when D.check d && not (D.uses_program d) ->
