@@ -5,7 +5,6 @@
 fn BSORT(a, n)
   0 e = n
   1 call PASS(ref a, n, e)
-  2 done
 
 fn PASS(a, n, e)
   0 if e <= 1 return
@@ -26,4 +25,3 @@ fn CSWAP(a, j)
   1 val = a[j - 1]
   2 a[j - 1] = a[j]
   3 a[j] = val
-  4 done

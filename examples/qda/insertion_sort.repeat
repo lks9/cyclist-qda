@@ -1,5 +1,5 @@
 // Insertion sort of Fig. 1 of [1] (the program of Listing 1 of [4], with
-// the loops written as recursion): every body returns at its end (done).
+// the loops written as recursion): every body returns at its end.
 //
 // Line labels are optional; when present they must match the line index.
 //
@@ -9,7 +9,6 @@ fn SORT(a, len)
   0 pos = 0
   1 pos = pos + 1
   2 call SORT_LOOP(ref a, len, pos)
-  3 done
 
 fn SORT_LOOP(a, len, pos)
   0 d = len - pos
@@ -17,7 +16,6 @@ fn SORT_LOOP(a, len, pos)
   2 call INSERT(ref a, pos)
   3 pos = pos + 1
   4 call SORT_LOOP(ref a, len, pos)
-  5 done
 
 fn INSERT(a, pos)
   0 prev = pos - 1
@@ -28,4 +26,3 @@ fn INSERT(a, pos)
   5 a[prev] = val
   6 if prev <= 0 return
   7 call INSERT(ref a, prev)
-  8 done

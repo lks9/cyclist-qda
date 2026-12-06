@@ -6,7 +6,6 @@ fn F(n, r)
   2 m = n - 1
   3 call G(m, ref r)
   4 r = r + 2
-  5 done
 
 fn G(n, r)
   0 r = 0
@@ -14,4 +13,3 @@ fn G(n, r)
   2 m = n - 1
   3 call F(m, ref r)
   4 r = r + 2
-  5 done

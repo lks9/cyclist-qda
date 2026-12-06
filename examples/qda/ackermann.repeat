@@ -8,7 +8,6 @@ fn ACK(m, n, r)
   0 r = n + 1
   1 if m <= 0 return
   2 call ACKN(m, n, ref r)
-  3 done
 
 fn ACKN(m, n, r)
   0 k = m - 1
@@ -18,4 +17,3 @@ fn ACKN(m, n, r)
   4 j = n - 1
   5 call ACK(m, j, ref t)
   6 call ACK(k, t, ref r)
-  7 done

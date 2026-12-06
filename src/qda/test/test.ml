@@ -6,6 +6,7 @@ open Qda
 open Ast
 module K = Kernel
 module D = Derived
+module FS = Seq.FS
 
 let failures = ref 0
 
@@ -70,12 +71,12 @@ let () =
       K.make_schema "subst" ~conc:c ~prems:[ p ] (K.PRule (K.subst c p ~st:[ ("?u", sv "?v") ] ~lv:[], [ K.POpen 0 ])));
 
   (* instances *)
-  let box = Lab (x, Box (RStar (RLet Dollar), Cmp (Le, Var ("i", Num 0), Num 0))) in
+  let box = Lab (x, Box (RStar RDollar, Cmp (Le, Var ("i", Num 0), Num 0))) in
   let s_box = Seq.mk [ Lab (y, Tru); Seq.true_sf ] [ box ] in
   let s_box = Seq.add_ante [ px ] s_box in
-  let sc_box = D.binder_r_schema "[alpha]R" (RStar (RLet Dollar)) in
+  let sc_box = D.binder_r_schema "[alpha]R" (RStar RDollar) in
   let e_box r =
-    { K.no_inst with i_st = [ ("?t", x); ("?r", r) ]; i_rl = [ ("?R", RStar (RLet Dollar)) ]; i_fm = [ ("?P", ([], [], Cmp (Le, Var ("i", Num 0), Num 0))) ] }
+    { K.no_inst with i_st = [ ("?t", x); ("?r", r) ]; i_rl = [ ("?R", RStar RDollar) ]; i_fm = [ ("?P", ([], [], Cmp (Le, Var ("i", Num 0), Num 0))) ] }
   in
   accepts "[alpha]R with a fresh eigenvariable" (fun () -> K.apply sc_box (e_box (sv "z")) s_box []);
   rejects "[alpha]R with an eigenvariable that is not fresh" (fun () -> K.apply sc_box (e_box x) s_box []);
@@ -99,11 +100,15 @@ let () =
      (extern). *)
   K.prog :=
     Parse.parse_program_string
-      "extern U(x, y)\nfn F(a, r)\n  0 call U(a, ref r)\n  1 call G(ref r)\n  2 done\nfn G(p)\n  0 p = 5\n  1 done\n";
-  report (!K.prog.names = [ ("F", 1); ("G", 2); ("U", 3) ]) "procedures are numbered in order" "";
-  let t = sv "t" in
+      "extern U(x, y)\nfn F(a, r)\n  0 call U(a, ref r)\n  1 call G(ref r)\nfn G(p)\n  0 p = 5\nfn H(i)\n  0 if i <= 0 return\n  1 i = i - 1\n  2 repeat\n";
+  report (!K.prog.names = [ ("F", 1); ("G", 2); ("H", 3); ("U", 4) ]) "procedures are numbered in order" "";
+  let t = sv "t" and rho = sv "rho" in
   let t0 = t +/ L 0 and t1 = t +/ L 1 in
-  let base = [ K.tar_eq t 1; K.tar_eq t0 3; K.tar_eq t1 2; mkQ t0; mkQ (t0 +/ Hash); mkQ t1; mkQ (t1 +/ L 0); mkQ (t1 +/ L 0 +/ L 0) ] in
+  (* the return state of the frame t.0 of U is t.0.# (n_U is not known) *)
+  let ret0 = t0 +/ Hash in
+  let base =
+    [ K.tar_eq t 1; K.tar_eq t0 4; K.tar_eq t1 2; mkQ t0; mkQ ret0; mkQ t1; mkQ (t1 +/ L 0); mkQ (t1 +/ L 0 +/ L 0) ]
+  in
   let s_pos = Seq.mk base [] in
   let check what expected got =
     report (got = expected) what
@@ -112,13 +117,53 @@ let () =
   check "a parameter of an extern procedure at its entry is the argument (re-param)" (Some (DAt (t0, "a"))) (K.keep_repl s_pos (t0 +/ L 0) "x");
   check "a variable that is not a parameter of the extern procedure is not determined at its entry" None (K.keep_repl s_pos (t0 +/ L 0) "a");
   check "the argument by reference gets the parameter of the extern procedure at the return (re-arg)"
-    (Some (DAt (t0 +/ Hash, "y"))) (K.keep_repl s_pos t1 "r");
+    (Some (DAt (ret0, "y"))) (K.keep_repl s_pos t1 "r");
   check "an argument by value keeps its value after the extern procedure (re-return)"
     (Some (DAt (t0, "a"))) (K.keep_repl s_pos t1 "a");
   check "in a frame of G, p is changed by p = 5"
     (Some (DUpd (DAt (t1 +/ L 0, "p"), Num 0, Num 5))) (K.keep_repl s_pos (t1 +/ L 1) "p");
   check "p at the entry of G is the argument r" (Some (DAt (t1, "r"))) (K.keep_repl s_pos (t1 +/ L 0) "p");
   check "nothing in a frame of an extern procedure (no program rule)" None (K.keep_repl s_pos (t0 +/ L 1) "x");
+  report (K.return_of (Seq.mk (List.filter (fun f -> f <> mkQ ret0) base) []) t0 = None) "a return state needs Q" "";
+
+  (* repeat: a call of H itself with every variable by reference *)
+  let h = sv "h" in
+  let h2 = h +/ L 2 in
+  let hb = [ K.tar_eq h 3; mkQ h2; mkQ (h2 +/ L 0); mkQ (h2 +/ Hash); mkQ (h +/ Hash) ] in
+  let s_h = Seq.mk hb [] in
+  check "the iteration starts with the values of the repeat line (re-param)" (Some (DAt (h2, "i"))) (K.keep_repl s_h (h2 +/ L 0) "i");
+  check "every variable at the repeat line, also one H does not mention" (Some (DAt (h2, "k"))) (K.keep_repl s_h (h2 +/ L 0) "k");
+  check "after the repeat, every variable has its value at the return of the iteration (re-arg)" (Some (DAt (h2 +/ Hash, "i")))
+    (K.keep_repl s_h (h +/ Hash) "i");
+  accepts "tar at the repeat line: the target is H" (fun () ->
+      let a = K.step_forward (Seq.mk [ K.tar_eq h 3; mkQ h2 ] []) h2 in
+      match a.prems with
+      | [ (p, _, _) ] when FS.mem (K.tar_eq h2 3) p.ante -> ()
+      | _ -> K.fail "no @h.2 tar = H");
+  accepts "in-#-L: the return state of a frame is h.#" (fun () ->
+      let f = Mem (rho, h, RHash) in
+      let a = K.mem_o_l (Seq.mk [ f ] []) f in
+      match a.prems with
+      | [ (p, _, _) ] when FS.mem (Mem (rho, h +/ Hash, REps)) p.ante -> ()
+      | _ -> K.fail "no rho in h.#.eps");
+  accepts "in-$-L: the last line of a frame is h.$" (fun () ->
+      let f = Mem (rho, h, RDollar) in
+      let a = K.mem_o_l (Seq.mk [ f ] []) f in
+      match a.prems with
+      | [ (p, _, _) ] when FS.mem (Mem (rho, h +/ Dollar, REps)) p.ante -> ()
+      | _ -> K.fail "no rho in h.$.eps");
+  accepts "tar-norm: with tar(h) = H, h.3 is h.# and h.$ is h.2" (fun () ->
+      let a = K.tar_norm (Seq.mk [ K.tar_eq h 3; mkQ (h +/ L 3); mkQ (h +/ Dollar +/ L 0) ] []) in
+      match a.prems with
+      | [ (p, _, _) ] when FS.mem (mkQ (h +/ Hash)) p.ante && FS.mem (mkQ (h2 +/ L 0)) p.ante -> ()
+      | _ -> K.fail "not in normal form");
+  rejects "tar-norm: h.# and h.3 are not related without tar(h)" (fun () -> K.tar_norm (Seq.mk [ mkQ (h +/ L 3); mkQ (h +/ Hash) ] []));
+  rejects "free: h.# and h.3 are not distinct without tar(h)" (fun () -> K.free (Seq.mk [ Mem (h +/ Hash, h +/ L 3, REps) ] []));
+  accepts "in-$-L closes for a procedure without lines" (fun () ->
+      K.prog := Parse.parse_program_string "fn E()\nfn F()\n  0 call E()\n";
+      let f = Mem (rho, h, RDollar) in
+      let a = K.mem_o_l (Seq.mk [ K.tar_eq h 1; f ] []) f in
+      if a.prems <> [] then K.fail "a premise");
 
   if !failures > 0 then (
     Printf.printf "%d test(s) failed\n" !failures;

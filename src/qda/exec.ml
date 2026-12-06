@@ -80,16 +80,28 @@ let rec split_last = function
   | [ x ] -> Some ([], x)
   | x :: r -> ( match split_last r with Some (p, l) -> Some (x :: p, l) | None -> None)
 
+(** n_F of the frame [w] in the execution: the end of the body of F
+    (Def. 2.2 of [1]). An extern procedure runs one step here, which gives
+    its parameters arbitrary values (the seeds of its return state). *)
+let n_frame prog tar w =
+  match Hashtbl.find_opt tar w with
+  | Some g when declared prog g -> Some (n_of (find_proc prog g))
+  | Some _ -> Some 1
+  | None -> None
+
 (** Run the program from the input (the procedure tar0 of the frame eps,
     nu_eps, seeds) for at most [max_steps] steps (Table 1 of [1], with the
     main statement call tar0(), whose frame eps has the memory nu_eps).
-    The state 0 starts with its seed, not with the memory of eps. *)
+    The state 0 starts with its seed, not with the memory of eps. A repeat
+    in s.i calls the procedure of s with every variable passed by
+    reference (doc/calculus.md). *)
 let run ?(max_steps = 100000) (prog : program) ~(tar0 : int) ~(nu_eps : mem) ~(seed : word -> string -> int -> int) =
   let tar = Hashtbl.create 64 and vals = Hashtbl.create 1024 in
   let fresh w = { arrays = SM.empty; default = seed w } in
   Hashtbl.replace tar [] tar0;
   Hashtbl.replace vals [] nu_eps;
   let trace = ref [ [] ] in
+  let n_at w = Option.get (n_frame prog tar w) in
   let rec loop w steps =
     if steps >= max_steps then false
     else
@@ -97,12 +109,31 @@ let run ?(max_steps = 100000) (prog : program) ~(tar0 : int) ~(nu_eps : mem) ~(s
       let next w' m = Hashtbl.replace vals w' m; trace := w' :: !trace; loop w' (steps + 1) in
       match split_last w with
       | None -> next [ L 0 ] (fresh [ L 0 ])
-      | Some (s, L _) when not (declared prog (Hashtbl.find tar s)) ->
-          (* an extern procedure (some body): here it returns at once, with
-             arbitrary values (the seeds of the return state) of its
-             parameters, which the variables passed by reference get (see
-             the return below) *)
-          let r = s @ [ Hash ] in
+      | Some ([], L i) when i = n_at [] -> true
+      | Some (s, L i) when i = n_at s -> (
+          (* the end of the frame s = s'.j: return to s'.(j+1) (Table 1) *)
+          match split_last s with
+          | Some (s', L j) -> (
+              let caller = Hashtbl.find vals s in
+              let f = find_proc prog (Hashtbl.find tar s') in
+              match stmt_at f j with
+              | Some (Call (_, args)) ->
+                  let hp = find_proc prog (Hashtbl.find tar s) in
+                  let m = ref caller in
+                  let rec back ps as_ =
+                    match (ps, as_) with
+                    | p :: ps, ByRef y :: as_ -> m := copy_array ~dst:!m y ~src:v p; back ps as_
+                    | _ :: ps, _ :: as_ -> back ps as_
+                    | _ -> ()
+                  in
+                  back hp.params args;
+                  next (s' @ [ L (j + 1) ]) !m
+              | Some Repeat -> next (s' @ [ L (j + 1) ]) v
+              | _ -> failwith "return from a non-call")
+          | Some (_, (Hash | Dollar)) | None -> failwith "ill-formed state")
+      | Some (s, L i) when not (declared prog (Hashtbl.find tar s)) ->
+          (* the step of an extern procedure (see n_frame) *)
+          let r = s @ [ L (i + 1) ] in
           let ps = (find_proc prog (Hashtbl.find tar s)).params in
           let arrays = SM.filter (fun x _ -> not (List.mem x ps)) v.arrays in
           next r { arrays; default = (fun x k -> if List.mem x ps then seed r x k else v.default x k) }
@@ -116,34 +147,12 @@ let run ?(max_steps = 100000) (prog : program) ~(tar0 : int) ~(nu_eps : mem) ~(s
               let m = ref (fresh (w @ [ L 0 ])) in
               List.iter2 (fun p a -> m := copy_array ~dst:!m p ~src:v (arg_var a)) hp.params args;
               next (w @ [ L 0 ]) !m
-          | Some (Assign (x, e1, e2)) -> next (s @ [ L (i + 1) ]) (set v x (eval_e v e1) (eval_e v e2))
-          | Some (IfRet c) -> if eval_c v c then next (s @ [ Hash ]) v else next (s @ [ L (i + 1) ]) v
           | Some Repeat ->
-              Hashtbl.replace tar (s @ [ Dollar ]) (Hashtbl.find tar s);
-              next (s @ [ Dollar ]) v)
-      | Some (_, Dollar) -> next (w @ [ L 0 ]) v
-      | Some ([], Hash) -> true
-      | Some (s, Hash) -> (
-          match split_last s with
-          | Some (s', Dollar) -> next (s' @ [ Hash ]) v
-          | Some (s', L i) -> (
-              (* return from the call in s'.i *)
-              let caller = Hashtbl.find vals s in
-              let f = find_proc prog (Hashtbl.find tar s') in
-              match stmt_at f i with
-              | Some (Call (_, args)) ->
-                  let hp = find_proc prog (Hashtbl.find tar s) in
-                  let m = ref caller in
-                  let rec back ps as_ =
-                    match (ps, as_) with
-                    | p :: ps, ByRef y :: as_ -> m := copy_array ~dst:!m y ~src:v p; back ps as_
-                    | _ :: ps, _ :: as_ -> back ps as_
-                    | _ -> ()
-                  in
-                  back hp.params args;
-                  next (s' @ [ L (i + 1) ]) !m
-              | _ -> failwith "return from a non-call")
-          | _ -> failwith "ill-formed state")
+              Hashtbl.replace tar w f.id;
+              next (w @ [ L 0 ]) v
+          | Some (Assign (x, e1, e2)) -> next (s @ [ L (i + 1) ]) (set v x (eval_e v e1) (eval_e v e2))
+          | Some (IfRet c) -> if eval_c v c then next (s @ [ L (n_of f) ]) v else next (s @ [ L (i + 1) ]) v)
+      | Some (_, (Hash | Dollar)) -> failwith "ill-formed state"
   in
   let terminated = loop [] 0 in
   { states = List.rev !trace; tar; vals; terminated; prog }
@@ -162,9 +171,16 @@ let tar_of ex w = try Hashtbl.find ex.tar w with Not_found -> -1
 (* the procedure of the frame of w *)
 let proc_of ex w = match split_last w with None -> -1 | Some (s, _) -> tar_of ex s
 
-let state_of env tau =
+(* the word of a state term: # and $ after a frame w stand for n_F and
+   n_F - 1 (F = tar(w)); after a word that is not a frame, for a letter
+   that no state has *)
+let state_of ex env tau =
   let b = match tau.base with Eps -> [] | SV v -> ( try List.assoc v env.e_sv with Not_found -> failwith ("unbound state variable " ^ v)) in
-  b @ tau.path
+  List.fold_left
+    (fun w a ->
+      let n () = match n_frame ex.prog ex.tar w with Some n -> n | None -> -2 in
+      w @ [ (match a with L i -> L i | Hash -> L (n ()) | Dollar -> L (n () - 1)) ])
+    b tau.path
 
 let mem_at ex w = try Hashtbl.find ex.vals w with Not_found -> { arrays = SM.empty; default = (fun _ _ -> 0) }
 
@@ -174,9 +190,9 @@ let rec ev_t ex env u t =
   | Var (x, i) -> get (mem_at ex u) x (ev_t ex env u i)
   | LV k -> ( try List.assoc k env.e_lv with Not_found -> failwith ("unbound logic variable " ^ k))
   | Tar -> tar_of ex u
-  | AtT (s, t) -> ev_t ex env (state_of env s) t
-  | Loc (s, x, i) -> let w = state_of env s in get (mem_at ex w) x (ev_t ex env u i)
-  | LocTar s -> tar_of ex (state_of env s)
+  | AtT (s, t) -> ev_t ex env (state_of ex env s) t
+  | Loc (s, x, i) -> let w = state_of ex env s in get (mem_at ex w) x (ev_t ex env u i)
+  | LocTar s -> tar_of ex (state_of ex env s)
   | Add (a, b) -> ev_t ex env u a + ev_t ex env u b
   | Sub (a, b) -> ev_t ex env u a - ev_t ex env u b
   | Mul (a, b) -> ev_t ex env u a * ev_t ex env u b
@@ -187,7 +203,7 @@ let rec ev_t ex env u t =
 and ev_d ex env u d =
   match d with
   | DCur x -> fun k -> get (mem_at ex u) x k
-  | DAt (s, x) -> let w = state_of env s in fun k -> get (mem_at ex w) x k
+  | DAt (s, x) -> let w = state_of ex env s in fun k -> get (mem_at ex w) x k
   | DUpd (d', i, v) ->
       let i = ev_t ex env u i and v = ev_t ex env u v and f = ev_d ex env u d' in
       fun k -> if k = i then v else f k
@@ -205,12 +221,12 @@ and ev_f ex env u f =
   | Or (a, b) -> ev_f ex env u a || ev_f ex env u b
   | Imp (a, b) -> (not (ev_f ex env u a)) || ev_f ex env u b
   | Iff (a, b) -> ev_f ex env u a = ev_f ex env u b
-  | At (s, g) -> ev_f ex env (state_of env s) g
+  | At (s, g) -> ev_f ex env (state_of ex env s) g
   | ExB (r, s, g) ->
       List.exists
         (fun w ->
           match st_suffix ~prefix:{ base = Eps; path = u } { base = Eps; path = w } with
-          | Some v -> in_lang v r && ev_f ex { env with e_sv = (s, w) :: env.e_sv } u g
+          | Some _ -> in_rel ~n_at:(n_frame ex.prog ex.tar) u w r && ev_f ex { env with e_sv = (s, w) :: env.e_sv } u g
           | None -> false)
         ex.states
   | AllB (r, s, g) -> not (ev_f ex env u (ExB (r, s, Not g)))

@@ -10,7 +10,6 @@ fn MAX(a, len, m)
   0 m = a[0]
   1 k = 0
   2 call MAX_LOOP(a, len, k, ref m)
-  3 done
 
 fn MAX_LOOP(a, len, k, m)
   0 if len <= k return
@@ -21,4 +20,3 @@ fn MAX_LOOP(a, len, k, m)
 fn UPD(a, k, m)
   0 if a[k] <= m return
   1 m = a[k]
-  2 done

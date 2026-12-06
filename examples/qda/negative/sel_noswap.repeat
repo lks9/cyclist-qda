@@ -8,7 +8,6 @@
 fn SSORT(a, len)
   0 i = 0
   1 call SEL(ref a, len, i)
-  2 done
 
 fn SEL(a, len, i)
   0 if len <= i return
@@ -30,4 +29,3 @@ fn MIN(a, len, i, j, m)
 fn UPD(a, i, j, m)
   0 if a[m] <= a[j] return
   1 m = j
-  2 done

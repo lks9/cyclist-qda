@@ -22,20 +22,20 @@ assert sortPost: sortPre -> exists<0> old.
   <#>(Sorted(a, 0, @old len + 1) && Perm(a, @old a, 0, @old len));
 
 // phi_SORT_LOOP: SORT_LOOP, called in line 2 of SORT, at the start of this
-// call and of all recursive calls in line 4
+// call and of all recursive calls in its last line 4 ($)
 assert sortLoopInv: sortPre -> exists<0> old.
-  [2.4*.0](1 <= pos && len == @old len && Sorted(a, 0, pos) && Perm(a, @old a, 0, len));
+  [2.$*.0](1 <= pos && len == @old len && Sorted(a, 0, pos) && Perm(a, @old a, 0, len));
 
 // phi_INSERT: INSERT, called in line 2 of each of these frames, with its
-// entry s, and its recursive calls in line 7
-assert insertInv: sortPre -> exists<0> old. [2.4*.2] exists<0> s.
-  [7*.0](1 <= pos && pos <= @s pos && @s pos < @old len
+// entry s, and its recursive calls in its last line 7 ($)
+assert insertInv: sortPre -> exists<0> old. [2.$*.2] exists<0> s.
+  [$*.0](1 <= pos && pos <= @s pos && @s pos < @old len
          && Sorted(a, 0, pos) && Sorted(a, pos, @s pos + 1)
          && (pos < @s pos -> a[pos-1] <= a[pos+1])
          && Perm(a, @old a, 0, @old len)
          && forall k. (@s pos < k -> a[k] == @s (a[k])));
 
 // phi#_INSERT: INSERT at its return
-assert insertPost: sortPre -> exists<0> old. [2.4*.2] exists<0> s.
+assert insertPost: sortPre -> exists<0> old. [2.$*.2] exists<0> s.
   [#](Sorted(a, 0, @s pos + 1) && Perm(a, @old a, 0, @old len)
       && forall k. (@s pos < k -> a[k] == @s (a[k])));

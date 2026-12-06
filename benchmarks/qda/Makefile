@@ -11,5 +11,5 @@ archive:
 	./archive.sh
 
 cases:
-	@grep -v '^\s*\(#\|$$\)' tests.txt | cut -d: -f1 | while read -r f; do \
-		printf '%s\t' "qda-$${f%.qda}" "examples/qda" qda prove "$$f"; echo; done
+	@grep -v '^\s*\(#\|$$\)' tests.txt | cut -d: -f1 | while read -r f o; do \
+		printf '%s\t' "qda-$${f%.qda}$$(echo " $$o" | sed 's/ *$$//; s/ --*/-/g')" "examples/qda" qda prove $$o "$$f"; echo; done

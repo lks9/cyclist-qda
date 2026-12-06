@@ -10,7 +10,6 @@ extern CMP(a, i, j, c)
 fn ASORT(a, len)
   0 pos = 1
   1 call ASORT_LOOP(ref a, len, pos)
-  2 done
 
 fn ASORT_LOOP(a, len, pos)
   0 if len <= pos return

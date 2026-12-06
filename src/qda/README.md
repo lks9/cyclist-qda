@@ -75,7 +75,9 @@ ASCII syntax of formulas (precedence from weak to strong):
 | `Perm(A, B, l, h)`        | `Perm(a, @s a, l, h)`              |
 | `TRUE`, `FALSE`           | `TRUE`, `FALSE`                    |
 
-Relations: letters `0`, `1`, ... (lines), `$` (iteration), `#` (return),
+In a state term (`@s.$.0 i`), `#` and `$` abbreviate the return and the
+last line of the frame (`n_F` and `n_F - 1`). Relations: letters `0`,
+`1`, ... (lines), `$` (iteration), `#` (return),
 `any` (any letter), `empty`, `eps`, and `alpha.beta`, `alpha | beta`,
 `alpha*`, with parentheses. The state `eps` is the root.
 
@@ -89,12 +91,13 @@ fn SORT_LOOP(a, len, pos)
   3 repeat
 ```
 
-A body ends with `repeat` (a loop) or `done` (a return): after the last
-line `n - 1` comes the implicit `repeat` at line `n` (not in [1], whose
-bodies end with `end`; see [doc/calculus.md](doc/calculus.md#the-implicit-repeat)),
-which `done` (`if TRUE return`) does not reach. The target of a call is a
-procedure, declared by `fn` or by `extern`; a call has one argument per
-parameter.
+After the last line `n - 1` of a body comes `end` at line `n` (as in
+[1]): the frame returns. A body may end with `repeat` (a loop, not in
+[1]; see [doc/calculus.md](doc/calculus.md#the-repeat-statement-extension)):
+it starts the next iteration of the procedure with all values, and
+returns them when the iteration returns. The last line may not be an
+`if`. The target of a call is a procedure, declared by `fn` or by
+`extern`; a call has one argument per parameter.
 
 Unknown code is a procedure declared by `extern F(p1, ..., pm)`: its
 parameters are known, its body is not (App. L of [1]: a procedure without
@@ -131,8 +134,14 @@ The output lists them (`AXIOM`, `ASSUMED`). See `examples/qda/adt_sort.qda`.
 cyclist qda prove FILE        # prove every assertion
 cyclist qda prove FILE -p     # and print the derivations
 cyclist qda prove FILE --trace
+cyclist qda prove FILE --free-companions
 cyclist qda rules             # the derived rules and their derivations
 ```
+
+With `--free-companions`, the cycle of the termination of a loop
+(Fig. 6 of [1]) is found by the search from the loop contract instead of
+from a termination lemma of fixed shape; see
+[doc/future.md](doc/future.md#option---free-companions).
 
 For every assertion the result is `NAME: PROVED` or `NAME: NOT PROVED`.
 With `-p`, a proved assertion is followed by its derivation and by every
@@ -191,9 +200,8 @@ the basic dependent assertions are described in
 ## Limitations
 
 * The cyclic prover finds loop invariants only in the assertions: an
-  assertion `... [w.$*.0] I` with `w` leading to a frame of a procedure with
-  a loop, or `... [w.c*.0] I` for a procedure whose line `c` calls itself
-  and is followed by `done`. Loops without such an assertion are unrolled by symbolic execution,
+  assertion `... [w.$*.0] I` with `w` leading to a frame of a procedure
+  whose last line is a `repeat` or a call of itself. Loops without such an assertion are unrolled by symbolic execution,
   at most 10 iterations deep; this succeeds only if the branches decide the
   number of iterations. Recursive calls are never unrolled.
 * Variants are taken from variant assertions (see below), then generated

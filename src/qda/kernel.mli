@@ -94,11 +94,15 @@ val term_witness : Seq.t -> Ast.sf -> Ast.term -> app
 
 val mem_l : ?fresh:string -> Seq.t -> FS.elt -> app
 
-val mem_any_l : Seq.t -> FS.elt -> app
-
 val star_l : ?fresh:string -> Seq.t -> FS.elt -> app
 
 val prefix : Seq.t -> Ast.st -> Ast.st -> app
+
+val parent : ?fresh:string -> Seq.t -> Ast.st -> app
+
+val free : Seq.t -> app
+
+val cancel : Seq.t -> FS.elt -> app
 
 val mem_r :
   ?mu:Ast.st -> ?letter:Ast.letter -> Seq.t -> FS.elt -> app
@@ -125,13 +129,49 @@ val succQ : Seq.t -> Ast.st -> bool
 
 val split_last : Ast.st -> (Ast.st * Ast.letter) option
 
+(** The return state tau.# of the frame tau, if Q(tau.#) is in the
+    antecedent. *)
+val return_of : Seq.t -> Ast.st -> Ast.st option
+
+(** The frame tau of a return state tau.#. *)
+val frame_of_return : Ast.st -> Ast.st option
+
+(** The line of a letter after the frame tau (# is n_F, $ is n_F - 1, if
+    the procedure of tau is known). *)
+val line_of : Seq.t -> Ast.st -> Ast.letter -> int option
+
+(** The state of line i of the frame tau in normal form (tau.# for n_F). *)
+val line_st : Seq.t -> Ast.st -> int -> Ast.st
+
+(** The procedure called (or repeated) at line i. *)
+val callee_at : Program.proc -> int -> int option
+
 val step_forward : Seq.t -> Ast.st -> app
+
+val return_ : Seq.t -> Ast.st -> app
 
 val root : Seq.t -> app
 
+val mem_o_l : Seq.t -> FS.elt -> app
+
+val mem_o_tar : Seq.t -> FS.elt -> app
+
+val mem_o_r : Seq.t -> FS.elt -> app
+
+(** The normal form of the state terms by the procedures known
+    (tau.n_F as tau.#, tau.$ as tau.(n_F - 1)), and the map of state terms. *)
+val norm_letters : Seq.t -> Seq.t * (Ast.st -> Ast.st)
+
+(** tar-norm: the premise is the conclusion in that normal form. *)
+val tar_norm : Seq.t -> app
+
+val mem_any_l : Seq.t -> FS.elt -> app
+
 val if_ : Seq.t -> Ast.st -> app
 
-val pred : Seq.t -> Ast.st -> app
+val pred_line : Seq.t -> Ast.st -> app
+
+val pred_call : Seq.t -> Ast.st -> int -> app
 
 val tar_q : Seq.t -> Ast.st -> app
 
@@ -164,6 +204,7 @@ type schema = private {
   sleaves : Seq.t list;
   seigen_st : string list;
   seigen_lv : string list;
+  skind : kind;  (** Program if the derivation uses a program rule *)
   spf : pf;
 }
 

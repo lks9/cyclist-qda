@@ -9,9 +9,7 @@ fn GCD(a, b)
 fn STEP(a, b)
   0 call SUB(ref a, b)
   1 call SUB(ref b, a)
-  2 done
 
 fn SUB(x, y)
   0 if x <= y return
   1 x = x - y
-  2 done

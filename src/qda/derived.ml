@@ -109,6 +109,7 @@ type mplan =
   | MEps  (** in-eps *)
   | MLet of mplan
   | MAny of letter * mplan
+  | MO of mplan  (** in-#-R, in-$-R: the frame's procedure is known *)
   | MSeq of st * mplan * mplan
   | MAlt of bool * mplan
   | MStar0
@@ -116,16 +117,29 @@ type mplan =
 
 let splits v = List.init (List.length v + 1) (fun k -> (List.filteri (fun i _ -> i < k) v, List.filteri (fun i _ -> i >= k) v))
 
-(** tau.v in tau.alpha for v in L(alpha). *)
-let rec plan_word t v r =
+(** n_F for a frame t with @t tar = F in [s] (F declared). *)
+let n_at_of (s : Seq.t) (t : st) = Option.map n_of (cur_proc s t)
+
+(** tau.v in tau.alpha for v in L(alpha); [n_at] gives n_F of a frame
+    (for # and $). *)
+let rec plan_word n_at t v r =
+  let plan_word = plan_word n_at in
+  let in_l t v r = in_rel ~n_at:(fun w -> n_at { t with path = t.path @ w }) [] v r in
   match r with
   | REps -> if v = [] then Some MEps else None
   | RLet a -> if v = [ a ] then Some (MLet MEps) else None
   | RAny -> ( match v with [ a ] -> Some (MAny (a, MLet MEps)) | _ -> None)
+  | RHash | RDollar -> (
+      match n_at t with
+      | Some n ->
+          (* tau.n_o, or its abbreviation tau.o *)
+          if (v = [ L (if r = RHash then n else n - 1) ] || v = [ (if r = RHash then Hash else Dollar) ]) && (r = RHash || n >= 1) then Some (MO MEps)
+          else None
+      | None -> None)
   | RSeq (a, b) ->
       List.find_map
         (fun (v1, v2) ->
-          if in_lang v1 a && in_lang v2 b then
+          if in_l t v1 a && in_l (st_word t v1) v2 b then
             match (plan_word t v1 a, plan_word (st_word t v1) v2 b) with Some p1, Some p2 -> Some (MSeq (st_word t v1, p1, p2)) | _ -> None
           else None)
         (splits v)
@@ -136,7 +150,7 @@ let rec plan_word t v r =
       else
         List.find_map
           (fun (v1, v2) ->
-            if v1 <> [] && in_lang v1 a && in_lang v2 r then
+            if v1 <> [] && in_l t v1 a && in_l (st_word t v1) v2 r then
               match (plan_word t v1 a, plan_word (st_word t v1) v2 r) with
               | Some p1, Some p2 -> Some (MStar1 (st_word t v1, p1, p2))
               | _ -> None
@@ -146,8 +160,9 @@ let rec plan_word t v r =
 
 (** A plan for tau' in tau.alpha from the membership atoms [atoms], and
     the atoms it uses. *)
-let rec plan_in atoms depth t' t r =
-  let word = match st_suffix ~prefix:t t' with Some v -> plan_word t v r | None -> None in
+let rec plan_in ?(n_at = fun _ -> None) atoms depth t' t r =
+  let plan_in = plan_in ~n_at in
+  let word = match st_suffix ~prefix:t t' with Some v -> plan_word n_at t v r | None -> None in
   match word with
   | Some p -> Some (p, [])
   | None -> (
@@ -190,6 +205,13 @@ let rec build_mem u t' t r plan : tac =
   | MEps, _ -> ax (mem_r s g)
   | MLet p, RLet a -> by1 (mem_r s g) (build_mem u t' (t +/ a) REps p)
   | MAny (a, p), RAny -> by1 (mem_r ~letter:a s g) (build_mem u t' t (RLet a) p)
+  | MO p, (RHash | RDollar) -> (
+      match prems_of (mem_o_r s g) with
+      | [ q ] -> (
+          match FS.elements (FS.diff q.succ s.succ) with
+          | [ Mem (_, t1, REps) ] -> by1 (mem_o_r s g) (build_mem u t' t1 REps p)
+          | _ -> fail "membership plan: in-o-R")
+      | _ -> fail "membership plan: in-o-R")
   | MSeq (mu, p1, p2), RSeq (a, b) -> by2 (mem_r ~mu s g) (build_mem u mu t a p1) (build_mem u t' mu b p2)
   | MAlt (left, p), RAlt (a, b) ->
       let r' = if left then a else b in
@@ -204,11 +226,21 @@ let rec build_mem u t' t r plan : tac =
    (the schema of a membership axiom is shared by all sequents that differ
    only in the names of state variables). *)
 let abstract_bases (fs : sf list) =
-  let bases = List.sort_uniq compare (List.concat_map (function Mem (a, b, _) -> List.filter_map (fun t -> match t.base with SV v -> Some v | Eps -> None) [ a; b ] | _ -> []) fs) in
+  let bases = List.sort_uniq compare (List.concat_map (fun f -> fst (fv_sf f)) fs) in
   let ren = List.mapi (fun i v -> (v, "?s" ^ string_of_int i)) bases in
-  let abs t = match t.base with SV v -> { t with base = SV (List.assoc v ren) } | Eps -> t in
-  let abs_sf = function Mem (a, b, r) -> Mem (abs a, abs b, r) | f -> f in
+  let abs_sf f = subst_sf ~st:(List.map (fun (v, a) -> (v, sv a)) ren) ~lv:[] f in
   (abs_sf, List.map (fun (v, a) -> (a, sv v)) ren)
+
+(** The facts @t tar = F that a plan uses (for in-#-R, in-$-R). *)
+let rec plan_tars (s : Seq.t) t' t r p =
+  match (p, r) with
+  | MO _, (RHash | RDollar) -> ( match tar_of s t with Some n -> [ tar_eq t n ] | None -> [])
+  | MLet p, RLet a -> plan_tars s t' (t +/ a) REps p
+  | MAny (a, p), RAny -> plan_tars s t' t (RLet a) p
+  | MSeq (mu, p1, p2), RSeq (a, b) -> plan_tars s mu t a p1 @ plan_tars s t' mu b p2
+  | MAlt (left, p), RAlt (a, b) -> plan_tars s t' t (if left then a else b) p
+  | MStar1 (mu, p1, p2), RStar a -> plan_tars s mu t a p1 @ plan_tars s t' mu r p2
+  | _ -> []
 
 (** A membership atom of the succedent derivable from atoms of the
     antecedent: the plan, the atom and the atoms used. *)
@@ -218,7 +250,8 @@ let derivable_mem (s : Seq.t) =
     (fun f acc ->
       match (acc, f) with
       | Some _, _ -> acc
-      | None, Mem (t', t, r) -> Option.map (fun (p, u) -> (f, p, u)) (plan_in atoms 3 t' t r)
+      | None, Mem (t', t, r) ->
+          Option.map (fun (p, u) -> (f, p, List.sort_uniq compare (u @ plan_tars s t' t r p))) (plan_in ~n_at:(n_at_of s) atoms 3 t' t r)
       | None, _ -> None)
     s.succ None
 
@@ -236,7 +269,7 @@ let mem_ax (s : Seq.t) =
           (fun () ->
             match (g', derivable_mem conc) with
             | Mem (t', t, r), Some (Mem (t1, t2, r2), plan, _) when t1 = t' && t2 = t && r2 = r ->
-                ("in-eps, in-a-R, in-.-R, in-u-R, in-*-R, in-any-R", conc, [], build_mem used' t' t r plan)
+                ("in-eps, in-a-R, in-.-R, in-u-R, in-*-R, in-any-R, in-o-R", conc, [], build_mem used' t' t r plan)
             | _ -> fail "membership schema")
       in
       apply sc (inst_st back) s []
@@ -469,7 +502,7 @@ let binder_r ?fresh (s : Seq.t) f =
 let witness_ok (s : Seq.t) t' tau r what =
   if not (Seq.hasQ s t') then fail "%s: Q(%s) not in the antecedent" what (string_of_st t');
   let atoms = FS.elements (FS.filter (function Mem _ -> true | _ -> false) s.ante) in
-  if plan_in atoms 3 t' tau r = None then
+  if plan_in ~n_at:(n_at_of s) atoms 3 t' tau r = None then
     fail "%s: %s in %s.(%s) not derivable" what (string_of_st t') (string_of_st tau) (string_of_rel r)
 
 (* the schemas with a witness ?x: [present] says that the membership
@@ -637,22 +670,22 @@ let lemma (s : Seq.t) name ~st ~lv =
     the schemas made so far, sorted by name. *)
 let check_fixed () =
   List.iter (fun n -> ignore (prop_schema n)) [ "/\\L"; "\\/L"; "!L"; "<->L"; "/\\R"; "\\/R"; "!R"; "<->R" ];
-  let w = RSeq (RLet (L 1), RLet Hash) and general = RStar RAny in
+  let w = RSeq (RLet (L 1), RLet (L 2)) and general = RStar RAny in
   List.iter (fun r -> ignore (binder_l_schema "<alpha>L" r)) [ general; w ];
   ignore (binder_l_schema "exists" w);
   List.iter (fun r -> ignore (binder_r_schema "[alpha]R" r); ignore (binder_r_schema "forall-alpha-R" r)) [ general; w ];
   ignore (binder_r_schema "forall-k-R" REps);
   List.iter (fun k -> List.iter (fun p -> ignore (witness_schema k p)) [ true; false ]) [ "<alpha>R"; "exists-alpha-R"; "[alpha]L"; "forall-alpha-L" ];
   ignore (forall_k_l_schema ());
-  ignore (prefix_schema [ L 0; Hash ]);
+  ignore (prefix_schema [ L 0; L 2 ]);
   List.iter (fun n -> ignore (lemma_schema n)) [ 0; 1; 2; 3 ];
   let x = sv "x" and y = sv "y" in
   List.iter
     (fun (a, g) -> ignore (mem_ax (mk a [ g ])))
     [
-      ([], Mem (st_word x [ L 1; Hash ], x, w));
-      ([], Mem (st_word x [ Dollar; Dollar ], x, RStar (RLet Dollar)));
-      ([ Mem (y, x, RLet (L 0)) ], Mem (st_word y [ Dollar ], x, RSeq (RLet (L 0), RAlt (RLet Dollar, RLet Hash))));
-      ([ Mem (y, x, RLet Dollar) ], Mem (st_word y [ Dollar ], x, RStar (RLet Dollar)));
+      ([], Mem (st_word x [ L 1; L 2 ], x, w));
+      ([], Mem (st_word x [ L 3; L 3 ], x, RStar (RLet (L 3))));
+      ([ Mem (y, x, RLet (L 0)) ], Mem (st_word y [ L 3 ], x, RSeq (RLet (L 0), RAlt (RLet (L 3), RLet (L 4)))));
+      ([ Mem (y, x, RLet (L 3)) ], Mem (st_word y [ L 3 ], x, RStar (RLet (L 3))));
     ];
   Hashtbl.fold (fun key sc acc -> (key, sc) :: acc) schemas [] |> List.sort compare |> List.map snd

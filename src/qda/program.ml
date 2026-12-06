@@ -15,13 +15,16 @@ type stmt =
   | Call of int * arg list  (** call G(a1..am), G the number of a procedure (names) *)
   | Assign of string * term * term  (** x[e1] = e2 *)
   | IfRet of form  (** if c return *)
-  | Repeat  (** the implicit repeat at line n_F: not in [1] (doc/calculus.md) *)
+  | Repeat
+      (** repeat, only as the last line: like a call of the procedure itself
+          with every variable passed by reference (an extension of [1],
+          doc/calculus.md) *)
 
 type proc = {
   name : string;
   id : int;
   params : string list;
-  body : stmt array;  (** F[0..n-1]; F[n] = repeat is implicit *)
+  body : stmt array;  (** F[0..n-1]; the frame returns in line n (end) *)
 }
 
 type program = {
@@ -35,9 +38,11 @@ type program = {
 
 let n_of p = Array.length p.body
 
-(** F[i] for i <= n_F; [None] if i > n_F. *)
-let stmt_at p i =
-  if 0 <= i && i < n_of p then Some p.body.(i) else if i = n_of p then Some Repeat else None
+(** F[i] for i < n_F; [None] (end) otherwise. *)
+let stmt_at p i = if 0 <= i && i < n_of p then Some p.body.(i) else None
+
+(** A call or repeat at line i: the line has a callee frame. *)
+let is_call_like = function Call _ | Repeat -> true | _ -> false
 
 (** A procedure declared by extern F(p1..pm) is unknown code (App. L of
     [1]: a procedure without description of its body): its parameters are
@@ -120,7 +125,6 @@ let string_of_proc ?(names = []) p =
   Array.iteri
     (fun i s -> Buffer.add_string b (Printf.sprintf "  %d %s\n" i (string_of_stmt ~names s)))
     p.body;
-  Buffer.add_string b (Printf.sprintf "  %d repeat\n" (n_of p));
   Buffer.contents b
 
 (** The whole program in the input syntax. *)

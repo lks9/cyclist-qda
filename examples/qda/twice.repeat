@@ -8,12 +8,10 @@
 fn TWICE(a, len)
   0 call SORT(ref a, len)
   1 call SORT(ref a, len)
-  2 done
 
 fn SORT(a, len)
   0 pos = 1
   1 call SORT_LOOP(ref a, len, pos)
-  2 done
 
 fn SORT_LOOP(a, len, pos)
   0 if len <= pos return

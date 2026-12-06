@@ -12,7 +12,11 @@
 (* Dynamic indices, state terms and relations                                *)
 (* ------------------------------------------------------------------------- *)
 
-(** Letters of Sigma = N u {$, #} (Def. 2.3 of [1]). *)
+(** The letters of dynamic indices: Sigma = N (Def. 2.3 of [1]). In state
+    terms, # and $ abbreviate n_F and n_F - 1 for the procedure F of the
+    frame they follow (tau.# = tau.n_F is the return state of tau, tau.$ =
+    tau.(n_F - 1) its last line; doc/calculus.md): they are not letters of
+    Sigma, but the calculus keeps them until F is known. *)
 type letter = L of int | Dollar | Hash
 
 (** State terms tau ::= sigma | eps | tau.a (Def. 6.3 of [1]). A state term is a base
@@ -26,6 +30,8 @@ type st = { base : sbase; path : letter list }
 type rel =
   | RLet of letter
   | RAny
+  | RHash  (** # : the return state u.n_F of the frame u (Def. 3.2 of [1]) *)
+  | RDollar  (** $ : the last line u.(n_F - 1) of the frame u *)
   | REmpty
   | REps
   | RSeq of rel * rel
@@ -201,6 +207,8 @@ let rec string_of_rel r =
     match r with
     | RLet a -> string_of_letter a
     | RAny -> u "any" "\xe2\x80\xa2"
+    | RHash -> "#"
+    | RDollar -> "$"
     | REmpty -> u "empty" "\xe2\x88\x85"
     | REps -> u "eps" "\xce\xb5"
     | RStar r -> p 3 r ^ "*"
@@ -702,25 +710,43 @@ let rec split_conj sf =
 (* Relations                                                                 *)
 (* ------------------------------------------------------------------------- *)
 
-(** Does the empty word belong to L(alpha)? *)
-let rec nullable = function
-  | RLet _ | RAny | REmpty | RMeta _ -> false
-  | REps | RStar _ -> true
-  | RSeq (a, b) -> nullable a && nullable b
-  | RAlt (a, b) -> nullable a || nullable b
-
-(** Brzozowski derivative, used to decide w in L(alpha) for concrete words. *)
-let rec deriv a = function
-  | RLet b -> if a = b then REps else REmpty
-  | RAny -> REps
-  | REmpty | REps | RMeta _ -> REmpty
-  | RSeq (r, s) ->
-      let d = RSeq (deriv a r, s) in
-      if nullable r then RAlt (d, deriv a s) else d
-  | RAlt (r, s) -> RAlt (deriv a r, deriv a s)
-  | RStar r -> RSeq (deriv a r, RStar r)
-
-let in_lang w r = nullable (List.fold_left (fun r a -> deriv a r) r w)
+(** Does the word [w] lie in [u]·alpha (Def. 3.2 of [1]), for words [u] and
+    [w]? [n_at v] is n_F for the frame v (tar(v) = F), if known; # and $
+    are not decided without it. *)
+let in_rel ?(n_at = fun (_ : letter list) -> (None : int option)) (u : letter list) (w : letter list) r =
+  let lu = List.length u in
+  if List.length w < lu || List.filteri (fun i _ -> i < lu) w <> u then false
+  else
+    let wa = Array.of_list w in
+    let n = Array.length wa in
+    let pre k = Array.to_list (Array.sub wa 0 k) in
+    (* the positions k' reached from k by r (prefixes of w) *)
+    let rec reach r k : int list =
+      match r with
+      | REps -> [ k ]
+      | REmpty | RMeta _ -> []
+      | RLet a -> if k < n && wa.(k) = a then [ k + 1 ] else []
+      | RAny -> if k < n then [ k + 1 ] else []
+      | RHash when k < n && wa.(k) = Hash -> [ k + 1 ]
+      | RDollar when k < n && wa.(k) = Dollar -> [ k + 1 ]
+      | RHash | RDollar -> (
+          match n_at (pre k) with
+          | Some m ->
+              let c = if r = RHash then m else m - 1 in
+              if c >= 0 && k < n && wa.(k) = L c then [ k + 1 ] else []
+          | None -> [])
+      | RSeq (a, b) -> List.sort_uniq compare (List.concat_map (reach b) (reach a k))
+      | RAlt (a, b) -> List.sort_uniq compare (reach a k @ reach b k)
+      | RStar a ->
+          let rec fix seen = function
+            | [] -> seen
+            | x :: todo ->
+                let nx = List.filter (fun y -> not (List.mem y seen)) (reach a x) in
+                fix (seen @ nx) (todo @ nx)
+          in
+          fix [ k ] [ k ]
+    in
+    List.mem n (reach r lu)
 
 (** If tau' = tau.v syntactically, return v. *)
 let st_suffix ~prefix tau' =
@@ -733,3 +759,13 @@ let st_suffix ~prefix tau' =
       | _ -> None
     in
     go prefix.path tau'.path
+
+(** [g] applied to every free state term of a sequent formula (and of a
+    term), the result in normal form. *)
+let map_st_term (g : st -> st) t =
+  map_t ~fs:(fun bs (u : st) -> match u.base with SV v when List.mem v bs -> u | _ -> g u) ~fl:(fun _ k -> LV k) ([], []) t
+
+let map_st_sf (g : st -> st) = function
+  | Lab (tau, f) ->
+      norm_sf (Lab (g tau, map_f ~fs:(fun bs (u : st) -> match u.base with SV v when List.mem v bs -> u | _ -> g u) ~fl:(fun _ k -> LV k) ([], []) f))
+  | Mem (a, b, r) -> Mem (g a, g b, r)

@@ -7,4 +7,3 @@ fn MIN(a, b, res)
   0 res = a
   1 if res <= b return
   2 res = b
-  3 done

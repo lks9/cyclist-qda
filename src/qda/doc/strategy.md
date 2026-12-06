@@ -65,12 +65,29 @@ by a cut, proved as the basic dependent assertion *state* without
 hypotheses. Then `Symex` proves it, and the leaf is closed by a lemma
 application.
 
+Two caches avoid repeated work, both keyed by the text of the sequent:
+
+* a proved basic dependent assertion is a lemma; an equal leaf is closed
+  by that lemma;
+* a sequent on which the search failed at some depth, with the same
+  contracts and loop lemmas available, is not searched again at that
+  depth or a smaller one.
+
+So that equal sequents are equal as text, a fresh variable gets the
+smallest number not used in the sequent, a next iteration `y in s.$` and
+a return state `k in rho.#` become the state terms `s.$` and `rho.#`
+(`in-o-L`, `in-eps-L`), and the equation left by `in-eps-L` is weakened
+away.
+
 ## Loop records
 
-A procedure `G` iterates in one of two ways: with the letter `$` if its
-implicit repeat can be reached (its last line is not `done`), or with the
-letter `c` if its line `c` calls `G` itself and is followed by `done` (the
-recursion of Theorem 8.1 of [1]: the frames `s`, `s.c`, `s.c.c`, ...).
+A procedure `G` iterates if its last line is a `repeat` (a loop, see
+[calculus.md](calculus.md#the-repeat-statement-extension)) or a call of
+`G` itself (tail recursion, as `SORT_LOOP` in Fig. 1 of [1]). In both
+cases the iterations of a frame `s` are the frames `s.$*`: `s.$` is the
+frame of the last line (`$` is the relation `u.$ = {u.(n_G - 1)}`), and
+`s` returns when its last iteration does (the iteration theorem,
+Theorem 8.1 of [1]).
 
 `Plan` reads every assertion `A -> B` whose `A` fixes the procedure of the
 root (the conjunct `&tar == F`). It follows `B` through binders
@@ -78,11 +95,11 @@ root (the conjunct `&tar == F`). It follows `B` through binders
 relations are words with `a*` for the letter `a` of the procedure, along
 the procedures of the call lines. It records
 
-* an invariant `I` for an assertion `... [w.a*.0] I` where `w` leads to a
-  frame of a procedure `G` that iterates with `a`, and
+* an invariant `I` for an assertion `... [w.$*.0] I` where `w` leads to a
+  frame of a procedure `G` that iterates, and
 * an exit assertion `R` for an assertion `... [w.#] R` with the same `A`
-  and `w`. Without one, `R` is, for a recursion `c`, the exit assertion of
-  the caller if `G` is called in its last line before `done` and `R` is
+  and `w`. Without one, `R` is, for a tail recursion, the exit assertion
+  of the caller if `G` is called in the caller's last line and `R` is
   only about the variables passed by reference to the parameters of the
   same name (`post SORT` for `SORT_LOOP`, Sect. 8.2 of [1]); for a loop,
   `I` and the exit condition when the loop exits only in line 0.
@@ -120,7 +137,7 @@ its depth counts choices. The depth bound is 24 for loops (they need at most
 8 in the examples) and `12 + 4 k` for a recursion through `k` call sites
 (the depth grows with them); `QDA_CYCBOUND` sets both.
 
-For a record with procedure `G` and letter `a`, the cyclic prover proves:
+For a record with procedure `G`, the cyclic prover proves (with `a := $`):
 
 **Invariant** (induction over the iterations, Lemma 7.3 of [1]):
 
@@ -135,20 +152,21 @@ and is a back-link to the companion with `m.a` for `m`. The membership
 `x in m.a*` is the thread, which progresses at `in-*-L`.
 
 **Termination** (a variant `t` that needs to be non-negative only at the
-entries of iterations that continue; for a recursion this is Theorem 8.1 of
-[1]): the cycle
+entries of iterations that continue; Theorem 8.1 of [1]): the cycle of
+Fig. 6 of [1]
 
-    D(s) = Q(s.a), X(s.a), 0 <= @s.0 t, @s.a.0 t < @s.0 t  =>  @s<#>R
+    D(s) = Q(s.$), X(s.$), 0 <= @s.0 t, @s.$.0 t < @s.0 t, @s &tar == G  =>  @s<#>R
 
-(the iteration `s` has continued; for a recursion also `@s &tar == G`)
-from the basic dependent assertions *iter* and *exit*
+(the iteration `s` has continued) from the basic dependent assertions
+*iter* and *exit*
 
-    Q(s), X(s)  =>  @s<#>R,  @s exists<a> y. (@y &tar == G && @y.0(chi && 0 <= @s.0 t && t < @s.0 t))
-    Q(s.a.#), @s.a.# R  =>  @s<#>R          (for a recursion with @s &tar == G)
+    Q(s), X(s)  =>  @s<#>R,  @s exists<$> y. (@y &tar == G && @y.0(chi && 0 <= @s.0 t && t < @s.0 t))
+    Q(s.$.#), @s.$.# R, @s &tar == G  =>  @s<#>R
 
-*iter* at `s.a`: either `s.a` ends (`@s.a<#>R`, then *exit*), or it
-continues too, which is `D(s.a)`: a back-link with `s.a` for `s`. The
-thread `@s.0 t` progresses to `@s.a.0 t`. An iteration that ends is not
+(*exit* is the return condition: the frame returns with `R` if its next
+iteration does). *iter* at `s.$`: either `s.$` ends (`@s.$<#>R`, then
+*exit*), or it continues too, which is `D(s.$)`: a back-link with `s.$`
+for `s`. The thread `@s.0 t` progresses to `@s.$.0 t`. An iteration that ends is not
 bounded by `t`: the variant need not be non-negative at the entry of the
 last one. The variants are generated from the exit conditions of `G`
 (written with the values at the entry of the frame, by substituting the
@@ -161,15 +179,18 @@ return` or `if a < b return`, `a - b` and `b - a` for `if a == b return`.
 
 from *iter* at `z`: `z` ends, or it continues, which is `D(z)`. Contracts
 are the hypotheses of basic dependent assertions at the calls of `G`
-(for a recursion, also at its own call in line `c`).
+(for a tail recursion, also at its own call in the last line).
+
+With `--free-companions`, there is no termination lemma of the form
+`D(s)`: one search from `Q(s), X(s) => @s<#>R` with the same lemmas and
+cuts finds the cycle, whose companion is an inner node of the search
+(see [future.md](future.md#option---free-companions)).
 
 ## Variant assertions
 
 An assertion `&tar == G && ... -> ...` with a conjunct
-`exists<0> s. [$.0](0 <= @s t && t < @s t)` (a loop of `G`: if there is a
-next iteration, `t` was non-negative and decreases) or
-`exists<0> s. [i.0](0 <= @s t && t < @s t)` (a recursive call of `G` at
-line `i`) is a variant assertion. `Plan` puts `t` first among the variant candidates of
+`exists<0> s. [$.0](0 <= @s t && t < @s t)` (if there is a next
+iteration, `t` was non-negative and decreases) is a variant assertion. `Plan` puts `t` first among the variant candidates of
 `G`. The variant assertion is proved before the loop records and the other
 assertions of `G`; it is about one iteration or call, so it is proved
 without the recursion schema. Its contract `call.V` is instantiated not
@@ -231,12 +252,17 @@ splits at `w`, from *base* and the companion.
   the call is executed instead;
 * it gets `Q(tau)` from `@tau &tar == G` (`tar-Q`);
 * it executes the program forwards from the known states (one row of Table 1
-  of [1] at a time: `frame`, `tar`, `return`, `assign`, and `repeat`,
-  `exit` for the implicit repeat), up to the target states of the
-  succedent; at a recursive call it applies `tar` only;
+  of [1] at a time: `frame`, `tar`, `return`, `assign`; a repeat is a
+  call), up to the target states of the succedent; at a recursive call it
+  applies `tar` only, while a repeat is unrolled;
+* it writes the state terms in normal form (`tar-norm`: `tau.n_F` as
+  `tau.#`, `tau.$` as `tau.(n_F - 1)` once `tar(tau)` is known) and makes
+  the return states and last lines explicit (`in-#-L`, `in-$-L`, then
+  `in-eps-L`); a return state `tau.#` is a state term, not a fresh
+  variable, so equal sequents arise on different branches and the caches
+  below find them;
 * it explains assumed states backwards (`pred-line`, `pred-frame`,
-  `pred-call`, and `pred-iter`, `pred-exit`) and adds the prefixes
-  (`prefix`);
+  `pred-call`) and adds the prefixes (`prefix`);
 * at an `if`, it branches; a branch whose condition contradicts the
   antecedent closes by `re*, arith`;
 * it closes the goals by `re*, arith`, `id` and the membership axioms,

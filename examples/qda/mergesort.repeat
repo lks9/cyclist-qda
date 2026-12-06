@@ -11,13 +11,11 @@ fn MSORT(a, lo, hi)
   2 call MSORT(ref a, lo, mid)
   3 call MSORT(ref a, mid, hi)
   4 call MERGE(ref a, lo, mid, hi)
-  5 done
 
 fn HALF(lo, hi, m)
   0 m = lo
   1 k = hi
   2 call HLOOP(ref m, ref k)
-  3 done
 
 fn HLOOP(m, k)
   0 if k <= m + 1 return
@@ -32,7 +30,6 @@ fn MERGE(a, lo, mid, hi)
   3 call MLOOP(ref b, a, ref i, ref j, ref k, mid, hi)
   4 i = lo
   5 call CLOOP(ref a, b, i, hi)
-  6 done
 
 fn MLOOP(b, a, i, j, k, mid, hi)
   0 if hi <= k return
@@ -46,7 +43,6 @@ fn PICK(b, a, i, j, k, mid, hi)
   1 if took == 1 return
   2 b[k] = a[j]
   3 j = j + 1
-  4 done
 
 fn TRYL(b, a, i, j, k, mid, hi, took)
   0 took = 0
@@ -55,7 +51,6 @@ fn TRYL(b, a, i, j, k, mid, hi, took)
   3 b[k] = a[i]
   4 i = i + 1
   5 took = 1
-  6 done
 
 fn CLOOP(a, b, i, hi)
   0 if hi <= i return

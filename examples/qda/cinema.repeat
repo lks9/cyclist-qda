@@ -26,7 +26,6 @@ fn NEXT(minAge, price, age, mv, movie, mina, dscdPrice)
   6 if age < mina return
   7 call CALC(price, movie, age, ref dscdPrice)
   8 call PRINT(dscdPrice)
-  9 done
 
 fn CALC(price, movie, age, res)
   0 call GETPRICE(price, movie, ref p)
@@ -37,11 +36,9 @@ fn CALC(price, movie, age, res)
   5 res = res + t
   6 if d == 10 return
   7 res = res + t + t
-  8 done
 
 fn GETPRICE(price, movie, res)
   0 res = price[movie]
-  1 done
 
 fn GETDISC(age, res)
   0 res = 10
@@ -49,8 +46,6 @@ fn GETDISC(age, res)
   2 res = 15
   3 if 65 <= age return
   4 res = 0
-  5 done
 
 fn GETMINAGE(minAge, movie, res)
   0 res = minAge[movie]
-  1 done

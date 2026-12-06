@@ -7,7 +7,7 @@ and the examples of Chapter 10 of the thesis [3] (references as in
 
 * `insertion_sort.qda` (`insertion_sort.repeat`, the program of Fig. 1 of
   [1]): `contr SORT` and the assertions of Table 2 of [1]; SORT_LOOP and
-  INSERT are recursive (their invariants at `[2.4*.0]` and `[7*.0]`)
+  INSERT are tail-recursive (their invariants at `[2.$*.0]` and `[$*.0]`)
 * `selection_sort.qda` (`selection_sort.repeat`)
 * `qsort.qda`, `qselect.qda` (`quick.repeat`): a contract of PART in four
   parts; QSORT is recursive

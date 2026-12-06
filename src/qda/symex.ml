@@ -21,7 +21,7 @@ module FS = Seq.FS
 
 let fuel_max = ref 3000
 
-(** The most iterations ($ letters) on the path of a state that symbolic
+(** The most iterations (repeat lines) on the path of a state that symbolic
     execution goes beyond: a loop whose number of iterations the branches
     do not decide is not unrolled forever. *)
 let max_iterations = ref 10
@@ -38,16 +38,15 @@ let tr fmt = Printf.ksprintf (fun s -> if !trace then prerr_endline ("[symex] " 
 (* Helpers                                                                   *)
 (* ------------------------------------------------------------------------- *)
 
-let ctr = ref 0
-
+(** A variable not free in [s]: [base] with the smallest number that is
+    not used, so that equal sequents get equal names (for the caches). *)
 let fresh (s : Seq.t) base =
   let used = Seq.state_vars s @ Seq.logic_vars s in
-  let rec go () =
-    incr ctr;
-    let v = base ^ string_of_int !ctr in
-    if List.mem v used then go () else v
+  let rec go i =
+    let v = base ^ string_of_int i in
+    if List.mem v used then go (i + 1) else v
   in
-  go ()
+  go 1
 
 (** Order of the trace (Def. 6.1 of [1]): letters 0 < 1 < ... < $ < #, prefixes
     first. States with different bases are ordered by the base. *)
@@ -70,6 +69,54 @@ let try_ f = try Some (f ()) with K.Inapplicable _ -> None
 
 let qs (s : Seq.t) = FS.fold (fun f acc -> match destQ f with Some t -> t :: acc | None -> acc) s.ante []
 
+(** The word w with tau.w the only state of tau.alpha, for a relation
+    without choice and star; # and $ by the procedure of the frame. *)
+let proc_of (s : Seq.t) (t : st) =
+  match K.cur_proc s t with
+  | Some p -> Some p
+  | None ->
+      (* also from a conjunct of a rigid fact *)
+      FS.fold
+        (fun f acc ->
+          match acc with
+          | Some _ -> acc
+          | None ->
+              if is_rigid_sf f then
+                List.find_map
+                  (function
+                    | Lab (_, (Cmp (Eq, Num n, LocTar x) | Cmp (Eq, LocTar x, Num n))) when x = t && declared !K.prog n ->
+                        Some (find_proc !K.prog n)
+                    | _ -> None)
+                  (split_conj f)
+              else None)
+        s.ante None
+
+let rec cword (s : Seq.t) (t : st) r =
+  match r with
+  | REps -> Some []
+  | RLet a -> Some [ a ]
+  (* tau.# is the return state in normal form; tau.$ is tau.(n_F - 1) *)
+  | RHash -> Some [ Hash ]
+  | RDollar -> (
+      match proc_of s t with
+      | Some p -> if n_of p >= 1 then Some [ L (n_of p - 1) ] else None
+      | None -> Some [ Dollar ])
+  | RSeq (a, b) -> (
+      match cword s t a with Some w1 -> Option.map (fun w2 -> w1 @ w2) (cword s (st_append t w1) b) | None -> None)
+  | _ -> None
+
+(** The number of iterations of loops on the path of x: the prefixes t.c
+    with c the repeat line of the procedure of t. *)
+let iterations (s : Seq.t) (x : st) =
+  let rec go (t : st) path n =
+    match path with
+    | [] -> n
+    | a :: rest ->
+        let n = match (K.cur_proc s t, a) with Some p, L c when c = n_of p - 1 && Plan.loops p -> n + 1 | _ -> n in
+        go (t +/ a) rest n
+  in
+  go { x with path = [] } x.path 0
+
 (** The target states of the succedent, where execution stops: the states
     reached by the words of <w> and exists<w>, and in a rigid formula the
     last state of each base (the earlier ones are values it refers to). *)
@@ -82,9 +129,9 @@ let goal_states (s : Seq.t) =
     (fun f acc ->
       match f with
       | Lab (tau, Dia (r, _)) -> (
-          match K.word_of r with Some w -> st_append tau w :: tau :: acc | None -> tau :: acc)
+          match cword s tau r with Some w -> st_append tau w :: tau :: acc | None -> tau :: acc)
       | Lab (tau, ExB (r, _, _)) -> (
-          match K.word_of r with Some w -> st_append tau w :: tau :: acc | None -> tau :: acc)
+          match cword s tau r with Some w -> st_append tau w :: tau :: acc | None -> tau :: acc)
       | Lab (_, _) when is_rigid_sf f -> maxima (st_occ_sf f) @ acc
       | Lab (tau, _) -> tau :: acc
       | Mem _ -> acc)
@@ -168,7 +215,7 @@ let rec close_goals ?(depth = 6) (s : Seq.t) : D.t option =
                        | Some a -> all_prems s a (close_goals ~depth:(depth - 1))
                        | None -> None)
                    | Lab (tau, (Dia (r, _) | ExB (r, _, _))) when not (isQ f) -> (
-                       match K.word_of r with
+                       match cword s tau r with
                        | Some w -> (
                            let t' = st_append tau w in
                            match try_ (fun () -> K.witness_r s f t') with
@@ -208,7 +255,11 @@ let invertible (s : Seq.t) : K.app option =
            (* a step x in t.any to a letter of the frame t (in-any-L), then
               x in t.a.eps (in-a-L), then x replaced by t.a (in-eps-L) *)
            | Mem (_, _, RAny) -> try_ (fun () -> K.mem_any_l s f)
+           (* a return state or last line: in-o-L, then in-eps-L *)
+           | Mem ({ base = SV _; path = [] }, _, (RHash | RDollar)) -> try_ (fun () -> K.mem_o_l s f)
            | Mem ({ base = SV _; path = [] }, _, RLet _) -> try_ (fun () -> K.mem_l s f)
+           | Mem ({ base = SV _; path = [] }, _, RSeq _) when Seq.hasQ s (List.hd (st_occ_sf f)) ->
+               try_ (fun () -> K.mem_l ~fresh:(fresh s "m") s f)
            | Mem ({ base = SV _; path = [] }, _, REps) -> try_ (fun () -> K.rep s f)
            | _ -> None)
   in
@@ -224,7 +275,7 @@ let invertible (s : Seq.t) : K.app option =
              | Lab (_, AllI _) when K.nonrigid f -> try_ (fun () -> K.binder_r ~fresh:(fresh s "k") s f)
              | Lab (tau, ExB (r, _, _)) when not (isQ f) -> (
                  (* a word has one witness: exists-alpha-R is invertible then *)
-                 match K.word_of r with
+                 match cword s tau r with
                  | Some w when Seq.hasQ s (st_append tau w) -> try_ (fun () -> K.witness_r s f (st_append tau w))
                  | _ -> None)
              | _ -> None)
@@ -247,7 +298,7 @@ let box_instances (s : Seq.t) =
   |> List.find_map (fun f ->
          match f with
          | Lab (tau, (Box (r, _) | AllB (r, _, _))) -> (
-             match K.word_of r with
+             match cword s tau r with
              | Some w ->
                  let t' = st_append tau w in
                  if Seq.hasQ s t' then
@@ -263,10 +314,10 @@ let box_instances (s : Seq.t) =
 (* ------------------------------------------------------------------------- *)
 
 (** The states the antecedent A of a hypothesis @z (A -> B) refers to. *)
-let rec hyp_states z a =
+let rec hyp_states s z a =
   match a with
-  | Dia (r, _) | ExB (r, _, _) -> ( match K.word_of r with Some w -> [ st_append z w ] | None -> [])
-  | And (x, y) -> hyp_states z x @ hyp_states z y
+  | Dia (r, _) | ExB (r, _, _) -> ( match cword s z r with Some w -> [ st_append z w ] | None -> [])
+  | And (x, y) -> hyp_states s z x @ hyp_states s z y
   | _ -> []
 
 (** The hypotheses applied on the current branch (a stack, as the search is
@@ -283,7 +334,7 @@ let apply_hyp (s : Seq.t) : (K.app * D.t * sf) option =
          match f with
          | Lab (z, Imp (a, _)) when K.nonrigid f ->
              if List.mem f !applied || Hashtbl.mem failed (f, s.ante) then None
-             else if not (List.for_all (fun t -> Seq.hasQ s t || t = z) (hyp_states z a)) then None
+             else if not (List.for_all (fun t -> Seq.hasQ s t || t = z) (hyp_states s z a)) then None
              else (
                match try_ (fun () -> K.imp_l s f) with
                | Some app -> (
@@ -306,14 +357,17 @@ let apply_hyp (s : Seq.t) : (K.app * D.t * sf) option =
 (** A frame z is summarised if a hypothesis about z is in the antecedent
     and has not failed; its body is not executed. *)
 let summarised (s : Seq.t) (unroll : st list) (x : st) =
-  List.exists (fun z -> (not (List.mem z unroll)) && is_prefix z x && x <> z && x <> z +/ Hash) (hyp_frames s)
+  (* a return state y.# is not: the return leads to the state after the
+     call y, which is checked itself *)
+  K.frame_of_return x = None
+  && List.exists (fun z -> (not (List.mem z unroll)) && is_prefix z x && x <> z && x <> z +/ Hash) (hyp_frames s)
 
 (** Entering the call at x = tau.i would start a frame of a procedure that
     is already the procedure of tau or of a frame around it: a recursive
     call. Symbolic execution does not unroll recursion (cycles belong to
     the cyclic prover); such a call is summarised by a hypothesis or not
     executed at all: the call is entered only if a hypothesis is about its
-    frame. *)
+    frame. A repeat is unrolled (up to [max_iterations]). *)
 let recursive_entry (s : Seq.t) (x : st) =
   (not (Seq.hasQ s (x +/ L 0)))
   && (not (List.mem x (hyp_frames s)))
@@ -322,13 +376,13 @@ let recursive_entry (s : Seq.t) (x : st) =
   | Some (tau, L i) -> (
       match K.cur_proc s tau with
       | Some p -> (
-          match Plan.callee_id p i with
-          | Some h ->
+          match stmt_at p i with
+          | Some (Call (h, _)) ->
               let rec frames (t : st) =
                 t :: (match K.split_last t with Some (t', _) -> frames t' | None -> [])
               in
               List.exists (fun t -> match K.cur_proc s t with Some q -> q.id = h | None -> false) (frames tau)
-          | None -> false)
+          | _ -> false)
       | None -> false)
   | _ -> false
 
@@ -359,8 +413,13 @@ let next_step (s : Seq.t) (unroll : st list) : K.app option =
         let entered_frame = match K.split_last x with Some (_, L _) -> false | _ -> true in
         (* a recursive call is not entered, but its target is known (tar) *)
         let recursive = recursive_entry s x in
-        if summarised s unroll x || List.length (List.filter (( = ) Dollar) x.path) > !max_iterations then None
+        if summarised s unroll x || iterations s x > !max_iterations then None
         else
+          (* a return state tau.i.#: return to tau.(i+1) *)
+          let ret = try_ (fun () -> K.return_ s x) in
+          match ret with
+          | Some a -> Some a
+          | None ->
           match try_ (fun () -> K.step_forward s x) with
           | Some a when a.name = "tar" -> Some a
           | Some a when (not recursive) && ((not at_goal) || (a.name = "frame" && entered_frame)) -> Some a
@@ -370,9 +429,21 @@ let next_step (s : Seq.t) (unroll : st list) : K.app option =
   match forward with
   | Some a -> Some a
   | None ->
+      let pred x =
+        match try_ (fun () -> K.pred_line s x) with
+        | Some a -> Some a
+        | None -> (
+            (* pred-call for x = tau.(i+1) after a call in tau.i *)
+            match K.split_last x with
+            | Some (tau, a) -> (
+                match K.line_of s tau a with
+                | Some i1 when i1 >= 1 -> try_ (fun () -> K.pred_call s tau (i1 - 1))
+                | _ -> None)
+            | None -> None)
+      in
       List.find_map
         (fun x ->
-          match try_ (fun () -> K.pred s x) with
+          match pred x with
           | Some a -> Some a
           | None -> (
               match K.split_last x with
@@ -403,10 +474,10 @@ let next_if (s : Seq.t) (unroll : st list) =
   |> List.find_map (fun x ->
          if
           List.mem x goals || summarised s unroll x || recursive_entry s x
-          || List.length (List.filter (( = ) Dollar) x.path) > !max_iterations
+          || iterations s x > !max_iterations
           (* decided on this branch: it returned *)
           || (match K.split_last x with
-              | Some (tau, L i) -> K.succQ s (tau +/ L (i + 1))
+              | Some (tau, L i) -> K.succQ s (K.line_st s tau (i + 1))
               | _ -> false)
         then None
          else
@@ -425,12 +496,14 @@ let next_if (s : Seq.t) (unroll : st list) =
    keeps the failure of a false basic dependent assertion linear in the
    length of the execution instead of exponential. *)
 let rec se fuel (unroll : st list) (s : Seq.t) : D.t option =
-  let continue1 a = all_prems s a (se (fuel - 1) unroll) in
+  let continue1 (a : K.app) = all_prems s a (se (fuel - 1) unroll) in
   let soft = function Some d -> Some (Some d) | None -> None in
   let closing () = match close_goals s with Some d -> Some d | None -> contradictory ~quick:false s in
   let attempts =
     [
       (fun () -> soft (close_trivial s));
+      (* the state terms in normal form (tau.#, tau.(n_F - 1)) *)
+      (fun () -> Option.map continue1 (try_ (fun () -> K.tar_norm s)));
       (fun () -> Option.map continue1 (invertible s));
       (fun () -> Option.map continue1 (box_instances s));
       (fun () ->
@@ -447,7 +520,9 @@ let rec se fuel (unroll : st list) (s : Seq.t) : D.t option =
         let stuck =
           List.filter
             (fun z ->
-              Seq.hasQ s (z +/ L 0) && (not (List.mem z unroll)) && (not (Seq.hasQ s (z +/ Hash)))
+              Seq.hasQ s (z +/ L 0) && (not (List.mem z unroll)) && K.return_of s z = None
+              (* nor the state after the call z = tau.i in the caller *)
+              && (match K.split_last z with Some (tau, L i) -> not (Seq.hasQ s (K.line_st s tau (i + 1))) | _ -> true)
               && match K.cur_proc s z with Some p -> not (Plan.loops p) | None -> false)
             (hyp_frames s)
         in

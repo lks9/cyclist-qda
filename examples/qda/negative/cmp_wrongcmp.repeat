@@ -5,7 +5,6 @@
 fn CSORT(a, len)
   0 pos = 1
   1 call CSORT_LOOP(ref a, len, pos)
-  2 done
 
 fn CSORT_LOOP(a, len, pos)
   0 if len <= pos return
@@ -27,4 +26,3 @@ fn CMP(a, i, c)
   0 c = 1
   1 if a[i] <= a[i-1] return
   2 c = 0
-  3 done

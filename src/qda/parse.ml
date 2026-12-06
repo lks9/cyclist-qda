@@ -163,8 +163,8 @@ and p_star p =
 and p_ratom p =
   match peek p with
   | INT n -> advance p; RLet (L n)
-  | SYM "$" -> advance p; RLet Dollar
-  | SYM "#" -> advance p; RLet Hash
+  | SYM "$" -> advance p; RDollar
+  | SYM "#" -> advance p; RHash
   | ID ("any" | "_") -> advance p; RAny
   | ID "eps" -> advance p; REps
   | ID "empty" -> advance p; REmpty
@@ -491,7 +491,7 @@ type pre_stmt =
   | PCall of string * (bool * string) list
   | PAssign of string * ex * ex
   | PIf of ex
-  | PDone
+  | PRepeat
 
 type pre_proc = { pname : string; pparams : string list; pbody : pre_stmt list }
 
@@ -516,19 +516,22 @@ let p_proc p =
   let params = ref (List.rev (p_params p)) in
   let body = ref [] in
   let idx = ref 0 in
-  let finished = ref false in
-  while not !finished do
+  (* the body ends before the next declaration (Def. 2.2 of [1]); repeat
+     can only be its last line *)
+  let at_end () = match peek p with ID ("fn" | "extern") | EOF -> true | _ -> false in
+  while not (at_end ()) do
     (match peek p with
     | INT n ->
         if n <> !idx then fail p (Printf.sprintf "line label %d, but this is line %d" n !idx);
         advance p
     | _ -> ());
     (match peek p with
-    | ID "repeat" -> advance p; finished := true
-    | ID "done" ->
+    | ID "repeat" ->
         advance p;
-        body := PDone :: !body;
-        finished := true
+        body := PRepeat :: !body;
+        ignore (accept p ";");
+        if not (at_end ()) then fail p ("repeat must be the last line of " ^ name)
+    | ID "done" -> fail p "done is not a statement: a body returns at its end (Def. 2.2 of [1])"
     | ID "call" ->
         advance p;
         let target = match peek p with ID x -> advance p; x | _ -> fail p "expected a procedure name as call target" in
@@ -552,11 +555,13 @@ let p_proc p =
         let i = if accept p "[" then (let i = p_expr p in expect p "]"; i) else EInt 0 in
         expect p "=";
         body := PAssign (x, i, p_expr p) :: !body
-    | EOF -> fail p ("procedure " ^ name ^ " must end with 'repeat' or 'done'")
     | _ -> fail p "expected a statement");
     ignore (accept p ";");
     incr idx
   done;
+  (match !body with
+  | PIf _ :: _ -> fail p ("the last line of " ^ name ^ " is an if (Def. 2.2 of [1])")
+  | _ -> ());
   { pname = name; pparams = List.rev !params; pbody = List.rev !body }
 
 let check_dup file l what =
@@ -589,7 +594,7 @@ let parse_program_string ?(file = "<program>") (s : string) : program =
     let stmts =
       List.map
         (function
-          | PDone -> IfRet tru_c
+          | PRepeat -> Repeat
           | PIf c -> IfRet (to_form env c)
           | PAssign (x, i, e) ->
               if is_proc x then raise (Parse_error (file ^ ": assignment to procedure " ^ x ^ " in " ^ pp.pname));
