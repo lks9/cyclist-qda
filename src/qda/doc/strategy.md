@@ -85,9 +85,10 @@ A procedure `G` iterates if its last line is a `repeat` (a loop, see
 [calculus.md](calculus.md#the-repeat-statement-extension)) or a call of
 `G` itself (tail recursion, as `SORT_LOOP` in Fig. 1 of [1]). In both
 cases the iterations of a frame `s` are the frames `s.$*`: `s.$` is the
-frame of the last line (`$` is the relation `u.$ = {u.(n_G - 1)}`), and
-`s` returns when its last iteration does (the iteration theorem,
-Theorem 8.1 of [1]).
+frame of the last line (`$` is the relation `u.$ = {u.(n_G - 1)}`). A
+repeat is a call of `G` itself, so a loop is a recursion through one call
+site, the last line, and its contract is proved by the search for
+recursions (below).
 
 `Plan` reads every assertion `A -> B` whose `A` fixes the procedure of the
 root (the conjunct `&tar == F`). It follows `B` through binders
@@ -127,15 +128,14 @@ lemma is sound, so this only prunes the search.
 
 ## Loop lemmas
 
-The cycles of the loop lemmas and of recursion are found by Cyclist's proof
-search (`Prover.idfs`, iterative deepening) over kernel rules, with
-candidate formulas to cut in (invariants, bounds and decreases of variants,
-hypotheses at calls) and lemmas to apply; Cyclist checks the global thread
-condition of every back-link. The proofs below are the ones it finds. The
-cuts of rigid formulas that arithmetic proves are one step of the search, so
-its depth counts choices. The depth bound is 24 for loops (they need at most
-8 in the examples) and `12 + 4 k` for a recursion through `k` call sites
-(the depth grows with them); `QDA_CYCBOUND` sets both.
+The cycles are found by Cyclist's proof search (`Prover.idfs`, iterative
+deepening) over kernel rules, with candidate formulas to cut in and lemmas
+to apply; Cyclist checks the global thread condition of every back-link.
+The proofs below are the ones it finds. The cuts of rigid formulas that
+arithmetic proves are one step of the search, so its depth counts
+choices. The depth bound is 24 for the invariants (they need at most 8 in
+the examples) and `12 + 4 k` for a recursion through `k` call sites (the
+depth grows with them); `QDA_CYCBOUND` sets both.
 
 For a record with procedure `G`, the cyclic prover proves (with `a := $`):
 
@@ -149,54 +149,35 @@ gets `X(m.a)` from the basic dependent assertion *step*
     Q(m), X(m), Q(m.a)  =>  X(m.a)
 
 and is a back-link to the companion with `m.a` for `m`. The membership
-`x in m.a*` is the thread, which progresses at `in-*-L`.
-
-**Termination** (a variant `t` that needs to be non-negative only at the
-entries of iterations that continue; Theorem 8.1 of [1]): the cycle of
-Fig. 6 of [1]
-
-    D(s) = Q(s.$), X(s.$), 0 <= @s.0 t, @s.$.0 t < @s.0 t, @s &tar == G  =>  @s<#>R
-
-(the iteration `s` has continued) from the basic dependent assertions
-*iter* and *exit*
-
-    Q(s), X(s)  =>  @s<#>R,  @s exists<$> y. (@y &tar == G && @y.0(chi && 0 <= @s.0 t && t < @s.0 t))
-    Q(s.$.#), @s.$.# R, @s &tar == G  =>  @s<#>R
-
-(*exit* is the return condition: the frame returns with `R` if its next
-iteration does). *iter* at `s.$`: either `s.$` ends (`@s.$<#>R`, then
-*exit*), or it continues too, which is `D(s.$)`: a back-link with `s.$`
-for `s`. The thread `@s.0 t` progresses to `@s.$.0 t`. An iteration that ends is not
-bounded by `t`: the variant need not be non-negative at the entry of the
-last one. The variants are generated from the exit conditions of `G`
-(written with the values at the entry of the frame, by substituting the
-assignments before the `if`) and tried in turn: `a - b` for `if a <= b
-return` or `if a < b return`, `a - b` and `b - a` for `if a == b return`.
+`x in m.a*` is the thread, which progresses at `in-*-L`. The invariant
+needs no variant: it holds also for a loop that does not terminate.
 
 **Contract**:
 
     =>  @z(&tar == G && <0>chi -> <#>R)
 
-from *iter* at `z`: `z` ends, or it continues, which is `D(z)`. Contracts
-are the hypotheses of basic dependent assertions at the calls of `G`
-(for a tail recursion, also at its own call in the last line).
-
-With `--free-companions`, there is no termination lemma of the form
-`D(s)`: one search from `Q(s), X(s) => @s<#>R` with the same lemmas and
-cuts finds the cycle, whose companion is an inner node of the search
-(see [future.md](future.md#option---free-companions)).
+by the search for recursions (below) with the precondition `chi` and the
+postcondition `<#>R`: its companion is at any frame `u` of `G`, with the
+frame `z` where the loop starts (and the other parameters) fixed, and the
+contract is its instance at `z`. While it runs, the contracts of the other
+records of `G` are not offered: they would summarise the frames of `G`
+that the search executes. If the assertion that gave `R` is itself of the
+form `&tar == G && <0>pre -> psi`, the search for recursions proves that
+assertion directly instead. Contracts are the hypotheses of basic
+dependent assertions at the calls of `G` (for a tail recursion or a loop,
+also at its own call in the last line).
 
 ## Variant assertions
 
 An assertion `&tar == G && ... -> ...` with a conjunct
-`exists<0> s. [$.0](0 <= @s t && t < @s t)` (if there is a next
-iteration, `t` was non-negative and decreases) is a variant assertion. `Plan` puts `t` first among the variant candidates of
+`exists<0> s. [$.0](t < @s t)` (if there is a next iteration, `t`
+decreases; `[i.0]` for a recursive call at line `i`) is a variant
+assertion. `Plan` puts `t` first among the variant candidates of
 `G`. The variant assertion is proved before the loop records and the other
 assertions of `G`; it is about one iteration or call, so it is proved
 without the recursion schema. Its contract `call.V` is instantiated not
-only at the calls of `G` but also at the frames of `G` itself (the
-iteration frames of the loop lemmas, the frame of the recursion
-companion). Its consequent has no diamond, so it does not summarise the
+only at the calls of `G` but also at the frames of `G` itself (the frame
+of the recursion companion). Its consequent has no diamond, so it does not summarise the
 frame: symbolic execution still executes the frame and gets the facts
 `0 <= t` and `t' < t` from it where the next iteration or call exists.
 
@@ -209,9 +190,13 @@ loops in the procedure of the assertion itself.
 
 For an assertion `A -> psi` of a recursive procedure `F` with
 `A = &tar == F && <0>pre`, possibly in a group of procedures that call each other
-(each with an assertion of this form), the threads are all variant
-candidates `t1, ..., tk` of the group (from variant assertions first, then
-from the exit conditions). The search finds a cycle with the companion
+(each with an assertion of this form; a loop is the group of one
+procedure with the call site of its last line), the threads are all
+variant candidates `t1, ..., tk` of the group: from variant assertions
+first, then from the exit conditions, written with the values at the
+entry of the frame (by substituting the assignments before the `if`):
+`a - b` for `if a <= b return` or `if a < b return`, `a - b` and `b - a`
+for `if a == b return`. The search finds a cycle with the companion
 
     Q(u), @u &tar == F, @u.0 pre, 0 <= @u.0 t1, ..., 0 <= @u.0 tk  =>  @u psi
 
@@ -223,17 +208,27 @@ For every term and procedure of the group, the basic dependent assertion
 (the procedure returns without recursion if `t` is negative) must hold; a
 term for which it does not is dropped. For every call site and term, a basic
 dependent assertion decides whether the term decreases (`t' < t`) or does
-not increase (`t' <= t`) when the call is reached. At every call `x.i` into
-the group, the hypothesis
+not increase (`t' <= t`) when the call is reached; its antecedent has only
+the conjuncts of `pre` about the variables of the term (so that it is the
+same for contracts of a procedure with different preconditions, and found
+in the cache). A term that decreases at no call site is dropped: it cannot
+progress on a cycle. With the hypothesis at every call `x.i` into the group
 
     @x.i(&tar == G && <0>(pre' && c) -> psi')
 
-with these comparisons as the condition `c` is cut in, and the leaf (the
-body) is a basic dependent assertion with the hypotheses. A hypothesis is
-derived by splitting on the sign of every term at the callee (a negative
-one: *base*), cutting in the comparisons as thread pairs (Def. 6.8 of [1]) and a
-back-link to the companion, or, for another procedure of the group, by the
-same steps through its body. The global thread condition, checked by
+(the comparisons as the condition `c`), the basic dependent assertion
+*body* of every procedure of the group is proved once:
+
+    Q(u), @u &tar == F, @u.0 pre, H_1, ..., H_r  =>  @u psi
+
+(if the calls keep their contracts, the frame keeps its own). The search
+for the cycle then needs no symbolic execution: at the companion it cuts
+in the hypotheses at the calls and closes by *body*; a hypothesis is
+decomposed, the precondition and the comparisons of the callee are cut in
+(the comparisons are the thread pairs, Def. 6.8 of [1]), and the sign of
+every term at the callee is split: a negative one closes by *base*, else
+the branch is a back-link to the companion, or, for another procedure of
+the group, the same steps follow through its *body*. The global thread condition, checked by
 Cyclist, decides whether every cycle makes progress: a single decreasing
 variant, but also a lexicographic order such as Ackermann's `(m, n)`, which
 needs no order of the terms, because on every infinite path either `m`

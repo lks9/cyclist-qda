@@ -34,9 +34,3 @@ negative/cmp_wrongcmp.qda:
 negative/adt_nototal.qda:
 negative/merge_wrongcmp.qda: hlInv halfPost
 
-# the option --free-companions (src/qda/doc/future.md): the cycle of
-# termination is found from the loop contract; the same results
-gcd.qda --free-companions: gcdVar gcdInv gcdRet
-insertion_sort.qda --free-companions: sortPost sortLoopInv insertInv insertPost
-selection_sort.qda --free-companions: selSort selPerm minInv ssSorted ssPerm
-negative/gcd_noterm.qda --free-companions: gcdInv

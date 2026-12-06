@@ -2,7 +2,7 @@
 # Regression tests of the QDA prover: each input file of examples/qda is
 # proved, and the set of proved assertions is compared with the expected one
 # (tests.txt: "file [options]: name name ..."; an empty list means none is
-# proved; the options, such as --free-companions, are passed to the prover).
+# proved; the options are passed to the prover).
 #
 # Usage: run.sh [OUTDIR]
 #   The full output of every file is kept in OUTDIR (default: results), with

@@ -132,14 +132,8 @@ The output lists them (`AXIOM`, `ASSUMED`). See `examples/qda/adt_sort.qda`.
 cyclist qda prove FILE        # prove every assertion
 cyclist qda prove FILE -p     # and print the derivations
 cyclist qda prove FILE --trace
-cyclist qda prove FILE --free-companions
 cyclist qda rules             # the derived rules and their derivations
 ```
-
-With `--free-companions`, the cycle of the termination of a loop
-(Fig. 6 of [1]) is found by the search from the loop contract instead of
-from a termination lemma of fixed shape; see
-[doc/future.md](doc/future.md#option---free-companions).
 
 For every assertion the result is `NAME: PROVED` or `NAME: NOT PROVED`.
 With `-p`, a proved assertion is followed by its derivation and by every
@@ -152,7 +146,7 @@ Environment variables:
 
 | Variable | Effect |
 |----------|--------|
-| `QDA_CYCBOUND=n` | depth bound of the proof search (default: 24 for loops, `12 + 4k` for a recursion through `k` call sites) |
+| `QDA_CYCBOUND=n` | depth bound of the proof search (default: 24 for the invariants, `12 + 4k` for a recursion through `k` call sites) |
 | `QDA_STATS=1` | statistics after the results: basic dependent assertions, Z3 calls, every search with its rounds |
 | `QDA_SMT_DUMP=DIR` | write every query of the arithmetic oracle to `DIR` |
 | `QDA_CYCDEBUG=1` | print every rule application of the proof search |
@@ -172,7 +166,7 @@ The modules, in order of dependence:
 | `Deriv`   | derivations made of rule applications; conversion to Cyclist proofs |
 | `Symex`   | the symbolic execution prover (basic dependent assertions) |
 | `Plan`    | reads loop invariants and exit assertions from the assertions |
-| `Logic`   | the cyclic prover; the loop, termination and recursion lemmas |
+| `Logic`   | the cyclic prover; the invariant lemmas and the search for recursions (contracts of loops and recursive procedures) |
 | `Prove`   | the command |
 
 Soundness rests on `Kernel` (whose rule applications are a private type),

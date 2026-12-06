@@ -30,8 +30,7 @@ let print_stats () =
             (String.concat "  " (List.filter_map (fun (d, k, ts) -> if k > 0 then Some (Printf.sprintf "%d: %d, %.1f" d k ts) else None) rs)))
       (List.rev !st_searches))
 
-let run file trace print free =
-  Logic.free_companions := free;
+let run file trace print =
   if Sys.getenv_opt "QDA_STATS" = Some "1" then
     Sys.set_signal Sys.sigterm (Sys.Signal_handle (fun _ -> print_stats (); flush stdout; exit 124));
   Symex.trace := trace;
@@ -76,15 +75,7 @@ let cmd =
   let file = Arg.(required & pos 0 (some file) None & info [] ~docv:"FILE") in
   let trace = Arg.(value & flag & info [ "trace" ]) in
   let print = Arg.(value & flag & info [ "p" ]) in
-  let free =
-    Arg.(
-      value & flag
-      & info [ "free-companions" ]
-          ~doc:
-            "Find the cycles of the induction over iterations and of termination by proof search from the sequents where \
-             they are needed, instead of proving loop and termination lemmas of fixed shape (src/qda/doc/future.md).")
-  in
-  Cmd.v (Cmd.info "prove" ~doc:"Prove the assertions of a QDA input file.") Term.(const run $ file $ trace $ print $ free)
+  Cmd.v (Cmd.info "prove" ~doc:"Prove the assertions of a QDA input file.") Term.(const run $ file $ trace $ print)
 
 let rules () =
   List.iter (fun sc -> print_endline (Kernel.string_of_schema sc)) (Derived.check_fixed ())

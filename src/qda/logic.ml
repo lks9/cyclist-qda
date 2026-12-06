@@ -572,7 +572,7 @@ type loop = { r : Plan.record; inv_lemma : string option }
 
 let loops : loop list ref = ref []
 
-let xv = "_x" and mv = "_m" and sv_ = "_s"
+let xv = "_x" and mv = "_m"
 let stv x path = { base = SV x; path }
 let z = stv Plan.zv []
 
@@ -591,13 +591,6 @@ let chi_x (r : Plan.record) zst x = at x (And (Cmp (Eq, Tar, Num r.g.id), At (x 
 (* ------------------------------------------------------------------------- *)
 
 let max_depth = ref 60
-
-(** Free companions (doc/future.md, option --free-companions): the cycle
-    of Theorem 8.1 of [1] (Fig. 6) is found by Cyclist's search from the
-    loop contract at a frame s, Q(s), X(s) => @s<#>R, with the invariant and the facts of
-    the variant as cuts; no termination lemma of the fixed shape D(s) is
-    prepared. *)
-let free_companions = ref false
 
 (* the sequents (up to the names of the state variables the search
    introduces, with the hypotheses known) on which [search] failed, with
@@ -843,14 +836,12 @@ let c_lemma name eta : CRule.t =
   CRule.sequence (List.map hyp hyps @ [ main ])
 
 (** The rules. [cuts s]: planned formulas to cut in at [s] (the first one
-    missing is cut, both premises are searched); [alt_cuts s]: groups of
-    alternatives (for the first group with none of its formulas, a choice
-    between them); [basic_cuts s]: planned
+    missing is cut, both premises are searched); [basic_cuts s]: planned
     formulas whose first premise is a basic dependent assertion;
     [lemmas s]: lemma instances to apply; [splits s]: rigid disjunctions
     to split by cases when they are in the antecedent; [basic]: a leaf may be closed by a
     basic dependent assertion. *)
-let c_rules ?(cuts_first = false) ?(cuts = fun _ -> []) ?(alt_cuts = fun _ -> []) ?(basic_cuts = fun _ -> []) ?(lemmas = fun _ -> []) ?(splits = fun _ -> []) ?(basic = true) () =
+let c_rules ?(cuts_first = false) ?(cuts = fun _ -> []) ?(basic_cuts = fun _ -> []) ?(lemmas = fun _ -> []) ?(splits = fun _ -> []) ?(basic = true) () =
   (* id and mem_ax only: arith on a goal that stays in the succedent would
      be tried at every node and every depth *)
   let ax =
@@ -899,14 +890,6 @@ let c_rules ?(cuts_first = false) ?(cuts = fun _ -> []) ?(alt_cuts = fun _ -> []
         Option.to_list (List.find_map (fun f -> if is_rigid_sf f then None else cut_app s f) (missing s (cuts s))))
   in
   let cut = CRule.first [ CRule.compose rigid_cut (CRule.repeat rigid_cut); other_cut ] in
-  (* alternatives: for the first group none of whose formulas is there, a
-     choice between cutting each of them *)
-  let alt_cut =
-    CRule.mk_infrule (fun s ->
-        match List.find_opt (fun g -> List.length (missing s g) = List.length g) (alt_cuts s) with
-        | Some g -> List.filter_map (cut_app s) g
-        | None -> [])
-  in
   let bcut =
     CRule.mk_infrule (fun s ->
         missing s (basic_cuts s)
@@ -921,7 +904,7 @@ let c_rules ?(cuts_first = false) ?(cuts = fun _ -> []) ?(alt_cuts = fun _ -> []
   let split = one_app (fun s -> List.find_map (fun f -> if FS.mem f s.ante then try_ (fun () -> K.prop_l s f) else None) (splits s)) in
   (* [cuts_first]: the planned cuts before any other choice (they only
      add formulas, so their order is irrelevant) *)
-  let choices = if cuts_first then CRule.first [ cut; CRule.choice [ alt_cut; bcut; lem; star ] ] else CRule.choice [ cut; alt_cut; bcut; lem; star ] in
+  let choices = if cuts_first then CRule.first [ cut; CRule.choice [ bcut; lem; star ] ] else CRule.choice [ cut; bcut; lem; star ] in
   let rules = [ c_backlink; one_app invertible; one_app prefix_step; split; choices ] in
   let rules = if basic then rules @ [ CRule.mk_axiom (fun s -> Option.map c_ax (by_basic s)) ] else rules in
   (ax, CRule.first rules)
@@ -960,9 +943,9 @@ let c_to_deriv (prf : CProof.t) : D.t =
   in
   go 0
 
-let cyc_search ?bound ?cuts_first ?cuts ?alt_cuts ?basic_cuts ?lemmas ?splits ?basic (s : Seq.t) : D.t option =
+let cyc_search ?bound ?cuts_first ?cuts ?basic_cuts ?lemmas ?splits ?basic (s : Seq.t) : D.t option =
   let bound = match bound with Some b -> b | None -> !cyc_bound in
-  let ax, r = c_rules ?cuts_first ?cuts ?alt_cuts ?basic_cuts ?lemmas ?splits ?basic () in
+  let ax, r = c_rules ?cuts_first ?cuts ?basic_cuts ?lemmas ?splits ?basic () in
   let t0 = Unix.gettimeofday () and n0 = !cctr in
   CProver.last_search_depth := 0;
   ignore n0;
@@ -1039,160 +1022,6 @@ let basic_named seq label =
       | None -> None)
   | None -> None
 
-(** The iteration theorem (Theorem 8.1 of [1]) for a record: the basic
-    dependent assertions iter (the third conjunct of IT: a frame s returns
-    with R or its next iteration s.$ has the invariant and a smaller
-    non-negative variant) and exit (the return condition: @s<$.#>R gives
-    @s<#>R), the cycle of Fig. 6 (term) and the contract at the frame z. *)
-let prove_contract (r : Plan.record) : string option =
-  match r.ret with
-  | None -> None
-  | Some ret ->
-      let s0 = stv sv_ [] in
-      let chi = chi_at r z in
-      prefix_name := "basic." ^ r.rname;
-      let goal s = lab s (Dia (RHash, ret)) in
-      let tar_s s = K.tar_eq s r.g.id in
-      let try_variant t =
-        tr "loop contract %s with variant %s" r.rname (string_of_term t);
-        st_search_what := "contract " ^ r.rname ^ " / " ^ string_of_term t;
-        let t_at s = dist_t s t in
-        let tv s = norm_sf (Lab (eps, le (Num 0) (t_at (s +/ L 0)))) in
-        (* the variant decreases from the frame s to its next iteration s.$ *)
-        let dec s = norm_sf (Lab (eps, lt (t_at (s +/ Dollar +/ L 0)) (t_at (s +/ L 0)))) in
-        (* if there is a next iteration: the invariant there, and t was
-           non-negative at this entry and decreases *)
-        let yv = "_y" in
-        let y = stv yv [] in
-        let iter_succ s =
-          lab s
-            (ExB
-               ( RDollar,
-                 yv,
-                 And (At (y, Cmp (Eq, Tar, Num r.g.id)), At (y +/ L 0, And (chi, And (le (Num 0) (AtT (s +/ L 0, t)), lt t (AtT (s +/ L 0, t)))))) ))
-        in
-        let iter_seq s = Seq.mk [ mkQ s; chi_x r z s ] [ goal s; iter_succ s ] in
-        (* the return condition: the frame s returns with R if its next
-           iteration s.$ does, in its return state s.$.# *)
-        let exit_seq s = Seq.mk [ mkQ (s +/ Dollar +/ Hash); at (s +/ Dollar +/ Hash) ret; tar_s s ] [ goal s ] in
-        (* the basic dependent assertions, for the iteration s *)
-        match (basic_named (iter_seq s0) ".iter", basic_named (exit_seq s0) ".exit") with
-        | Some iter_n, Some exit_n ->
-            (* the frame s continues: X(s.$), 0 <= @s.0 t, @s.$.0 t < @s.0 t
-               and @s tar = G (exists-alpha-L gives y in s.$, then y is s.$
-               by in-$-L and in-eps-L) *)
-            let after s (k : Seq.t -> D.t option) (p : Seq.t) =
-              step_by p (fun p -> K.binder_l ~fresh:(fresh p "y") p (iter_succ s)) @@ fun p1 ->
-              match FS.elements (FS.filter (function Mem (_, t', RDollar) -> t' = s | _ -> false) (FS.diff p1.ante p.ante)) with
-              | [ m ] -> (
-                  step_by p1 (fun p -> K.mem_o_l p m) @@ fun p2 ->
-                  match FS.elements (FS.filter (function Mem (_, t', REps) -> t' = s +/ Dollar | _ -> false) (FS.diff p2.ante p1.ante)) with
-                  | [ e ] ->
-                      step_by p2 (fun p -> K.rep p e) @@ fun p3 ->
-                      cut_arith p3 (chi_x r z (s +/ Dollar)) @@ fun p4 ->
-                      cut_arith p4 (tv s) @@ fun p5 -> cut_arith p5 (dec s) @@ fun p6 -> cut_arith p6 (tar_s s) k
-                  | _ -> None)
-              | _ -> None
-            in
-            (* the cycle of Fig. 6 of [1]:
-                 D(s) = Q(s.$), X(s.$), 0 <= @s.0 t, @s.$.0 t < @s.0 t,
-                        @s tar = G  =>  @s<#>R
-               by iter at s.$: either s.$ returns with R, then s does
-               (exit), or it continues too, D(s.$); the thread @s.0 t
-               progresses to @s.$.0 t. The bound is only needed where the
-               frame continues. *)
-            let comp = Seq.mk [ mkQ (s0 +/ Dollar); chi_x r z (s0 +/ Dollar); tv s0; dec s0; tar_s s0 ] [ goal s0 ] in
-            (* the frames t with a next iteration t.$ *)
-            let steps (s : Seq.t) =
-              FS.fold (fun f acc -> match Option.bind (destQ f) K.split_last with Some (t, Dollar) -> t :: acc | _ -> acc) s.ante []
-            in
-            (* @t.$<#>R is decomposed into the return state t.$.# once it is
-               in the antecedent: then it is not cut again *)
-            let has_return (s : Seq.t) x = Seq.hasQ s (x +/ Hash) in
-            let cuts s =
-              List.concat_map
-                (fun t -> [ chi_x r z (t +/ Dollar); tv t; dec t ] @ (if has_return s (t +/ Dollar) then [] else [ goal (t +/ Dollar) ]) @ [ tar_s t ])
-                (steps s)
-            in
-            (* iter at a frame x only once: not if x already has a next
-               iteration or a return in the antecedent *)
-            let fresh_frame (s : Seq.t) x = not (has_return s x || Seq.hasQ s (x +/ Dollar)) in
-            let iter_at s x = if fresh_frame s x then [ (iter_n, [ (sv_, x) ]) ] else [] in
-            let lemmas (s : Seq.t) =
-              List.concat_map (fun t -> iter_at s (t +/ Dollar) @ if has_return s (t +/ Dollar) then [ (exit_n, [ (sv_, t) ]) ] else []) (steps s)
-            in
-            let cseq = Seq.mk [] [ lab z (Imp (And (Cmp (Eq, Tar, Num r.g.id), Dia (RLet (L 0), chi)), Dia (RHash, ret))) ] in
-            (* how Q(z), X(z) => @z<#>R closes, after the contract is
-               decomposed *)
-            let close_z : (Seq.t -> D.t option) option =
-              if !free_companions then (
-                (* free companions: one search from Q(s), X(s) => @s<#>R
-                   for a frame s of G (the invariant and R may refer to the
-                   frame z where the loop starts, which stays fixed), with
-                   iter and exit as lemmas and the cuts of Fig. 6; the
-                   companion of the cycle (D at an iteration, Fig. 6 of
-                   [1]) is a node of the search, found by a back-link *)
-                st_search_what := "free contract " ^ r.rname ^ " / " ^ string_of_term t;
-                let fseq = Seq.mk [ mkQ s0; chi_x r z s0 ] [ goal s0 ] in
-                let d = cyc_search fseq ~basic:false ~cuts_first:true ~cuts ~lemmas:(fun s -> iter_at s s0 @ lemmas s) in
-                let n = "free." ^ r.rname in
-                match d with
-                | Some d when D.check d && not (D.uses_program d) ->
-                    register n fseq (Cyclic d) [];
-                    Some (fun p -> use_lemma p n [ (sv_, z) ] (fun ps -> if ps = [] then Some [] else None))
-                | Some _ -> tr "termination %s: not a proof" r.rname; None
-                | None -> tr "termination %s: no derivation" r.rname; None)
-              else
-                let d = cyc_search comp ~basic:false ~cuts ~lemmas in
-                let term_name = "term." ^ r.rname in
-                match d with
-                | Some d ->
-                    let d = if d.D.label = None then D.with_label "D" d else d in
-                    if D.check d && not (D.uses_program d) then (
-                      register term_name comp (Cyclic d) [];
-                      Some
-                        (fun p1 ->
-                          use_lemma p1 iter_n [ (sv_, z) ] (function
-                            | [ p2 ] ->
-                                after z (fun p3 -> use_lemma p3 term_name [ (sv_, z) ] (fun ps -> if ps = [] then Some [] else None)) p2
-                                |> Option.map (fun d -> [ d ])
-                            | _ -> None)))
-                    else (tr "termination %s: not a proof" r.rname; None)
-                | None -> tr "termination %s: no derivation" r.rname; None
-            in
-            (match close_z with
-            | None -> None
-            | Some close_z -> (
-              (* the contract at the frame z *)
-              let d =
-                match try_ (fun () -> K.imp_r cseq (List.hd (Seq.succ cseq))) with
-                | Some a ->
-                    one cseq a (fun p ->
-                        (* /\L, <0>L, X(z) by cut and arith, Q-var *)
-                        let find (p : Seq.t) pred = List.find_opt pred (Seq.ante p) in
-                        let step (p : Seq.t) pred rule k = match find p pred with Some f -> ( match try_ (fun () -> rule p f) with Some b -> one p b k | None -> None) | None -> k p in
-                        step p (function Lab (_, And _) as f -> not (is_rigid_sf f) | _ -> false) K.prop_l @@ fun p ->
-                        step p (function Lab (_, Dia (RLet (L 0), _)) -> true | _ -> false) (fun p f -> K.binder_l p f) @@ fun p ->
-                        cut_arith p (chi_x r z z) @@ fun p ->
-                        match try_ (fun () -> K.q_var p Plan.zv) with
-                        | Some b -> one p b close_z
-                        | None -> None)
-                | None -> None
-              in
-              match d with
-              | Some d when D.check d && not (D.uses_program d) ->
-                  let n = "contract." ^ r.rname in
-                  register n cseq (Cyclic d) [];
-                  Some n
-              | Some _ -> tr "contract %s: not a proof" r.rname; None
-              | None -> tr "contract %s: no derivation" r.rname; None))
-        | iter, exit ->
-            if iter = None then tr "loop contract %s: iteration not proved" r.rname;
-            if exit = None then tr "loop contract %s: exit not proved" r.rname;
-            None
-      in
-      List.find_map try_variant r.variants
-
 (* ------------------------------------------------------------------------- *)
 (* Driver                                                                    *)
 (* ------------------------------------------------------------------------- *)
@@ -1218,14 +1047,6 @@ let level_of () =
         l
   in
   lvl 16
-
-let prepare_record (r : Plan.record) =
-  let c = prove_contract r in
-  (match c with
-  | Some n -> contracts := { cname = n; cproc = r.g.id; cframe = Plan.zv; cparams = r.params; cshapes = r.shapes; cself = `Ending } :: !contracts
-  | None -> ());
-  let i = prove_invariant r in
-  loops := { r; inv_lemma = i } :: !loops
 
 (** Prove an assertion phi: first for any frame w (Q(w) => @w phi), which
     makes it a contract for the calls of its procedure, then for the root
@@ -1350,12 +1171,14 @@ let prove_recursive_terms ?(others = []) name (p : Program.proc) (a : form) (pre
     let ts = keep in
     tr "recursion %s: thread terms %s" name (String.concat ", " (List.map string_of_term ts));
     let member id = List.find_opt (fun ((q : Program.proc), _, _) -> q.id = id) members in
-    let rec proc_of (x : st) =
-      if x = u then Some (List.hd members)
+    (* the procedure of the frame x, for u a frame of [root] (default: the
+       first procedure of the group) *)
+    let rec proc_of ?(root = List.hd members) (x : st) =
+      if x = u then Some root
       else
         match K.split_last x with
         | Some (y, L i) -> (
-            match proc_of y with Some (q, _, _) -> ( match Plan.callee_id q i with Some h -> member h | None -> None) | None -> None)
+            match proc_of ~root y with Some (q, _, _) -> ( match Plan.callee_id q i with Some h -> member h | None -> None) | None -> None)
         | _ -> None
     in
     let calls_of (q : Program.proc) =
@@ -1373,9 +1196,17 @@ let prove_recursive_terms ?(others = []) name (p : Program.proc) (a : form) (pre
       | Some r -> r
       | None ->
           let callee = u +/ L i +/ L 0 in
+          (* the conjuncts of the precondition about the variables of t:
+             the comparison rarely needs more, and it is then the same for
+             the contracts of a procedure with different preconditions *)
+          let pre_t =
+            let vt = Plan.cur_vars_t [] t in
+            let rec conjs = function And (a, b) -> conjs a @ conjs b | Tru -> [] | g -> [ g ] in
+            conj (List.filter (fun c -> List.exists (fun x -> List.mem x vt) (Plan.cur_vars_f [] c)) (conjs pre_q))
+          in
           let holds c lbl =
             let goal = norm_sf (Lab (eps, c (dist_t callee t) (dist_t (u +/ L 0) t))) in
-            by_basic ~label:lbl (Seq.mk ((mkQ u :: pre_fs q u pre_q) @ [ mkQ callee ]) [ goal ]) <> None
+            by_basic ~label:lbl (Seq.mk ((mkQ u :: pre_fs q u pre_t) @ [ mkQ callee ]) [ goal ]) <> None
           in
           let r =
             if holds lt (Printf.sprintf ".call.%s.%d.lt" q.name i) then Some `Lt
@@ -1387,19 +1218,35 @@ let prove_recursive_terms ?(others = []) name (p : Program.proc) (a : form) (pre
           Hashtbl.replace rel_cache key r;
           r
     in
-    let conds_at x i =
-      match proc_of x with
+    (* a term that decreases at no call site cannot progress on a cycle *)
+    let useful t =
+      List.exists
+        (fun ((q : Program.proc), pre_q, _) -> List.exists (fun i -> call_rel q pre_q i t = Some `Lt) (calls_of q))
+        members
+    in
+    let ts, bases =
+      let k_of t = let rec go i = function [] -> -1 | x :: r -> if x = t then i else go (i + 1) r in go 0 ts in
+      let dropped = List.filter (fun t -> not (useful t)) ts in
+      if dropped = [] then (ts, bases)
+      else (
+        tr "recursion %s: dropped %s (no decrease at a call)" name (String.concat ", " (List.map string_of_term dropped));
+        let ks = List.map k_of dropped in
+        (List.filter useful ts, List.filter (fun ((_, k), _) -> not (List.mem k ks)) bases))
+    in
+    if ts = [] then None else
+    let conds_at ?root x i =
+      match proc_of ?root x with
       | Some (q, pre_q, _) ->
           [ conj (List.filter_map (fun t -> match call_rel q pre_q i t with Some `Lt -> Some (lt_rel x t) | Some `Le -> Some (le_rel x t) | None -> None) ts) ]
       | None -> [ Tru ]
     in
-    let hyps_at x i =
-      match proc_of (x +/ L i) with
+    let hyps_at ?root x i =
+      match proc_of ?root (x +/ L i) with
       | Some (g, pre_g, psi_g) ->
           let entry c = match (pre_g, c) with Tru, Tru -> [] | _, Tru -> [ Dia (RLet (L 0), pre_g) ] | Tru, _ -> [ Dia (RLet (L 0), c) ] | _ -> [ Dia (RLet (L 0), And (pre_g, c)) ] in
           List.map
             (fun c -> lab (x +/ L i) (Imp (conj (Cmp (Eq, Tar, Num g.id) :: entry c), psi_g)))
-            (conds_at x i)
+            (conds_at ?root x i)
       | None -> []
     in
     (* the comparisons at a call x = y.i, as thread pairs *)
@@ -1435,24 +1282,81 @@ let prove_recursive_terms ?(others = []) name (p : Program.proc) (a : form) (pre
           | None -> [])
         (states s)
     in
-    let d =
-      cyc_search comp ~basic:true
-        ~bound:(recursion_bound (List.fold_left (fun a ((q : Program.proc), _, _) -> a + List.length (calls_of q)) 0 members))
-        ~cuts:(fun s ->
-          (* at a call x = y.i entered from a frame: the callee's pre, the
-             comparisons that hold, the sign splits *)
-          List.concat_map
-            (fun x ->
+    (* the body of every procedure of the group, as a basic dependent
+       assertion (one symbolic execution): if the calls into the group keep
+       their contracts (the hypotheses at the calls), the frame u keeps its
+       own *)
+    let bodies =
+      List.map
+        (fun (((q : Program.proc), pre_q, psi_q) as m) ->
+          let hs = List.concat_map (hyps_at ~root:m u) (calls_of q) in
+          let seq = Seq.mk ((mkQ u :: pre_fs q u pre_q) @ hs) [ lab u psi_q ] in
+          let n = Printf.sprintf "%s.body.%s" !prefix_name q.name in
+          ( q.id,
+            match K.find_lemma n with
+            | Some l when Seq.equal l.lseq seq -> Some n
+            | _ -> (
+                match by_basic ~label:".body" seq with
+                | Some d when D.check d ->
+                    register n seq (Basic d) [];
+                    Some n
+                | _ -> None) ))
+        members
+    in
+    (* the cycle without symbolic execution: at a companion frame x the
+       hypotheses at its calls are cut in and the body closes; a hypothesis
+       @x.i(&tar == G /\ <0>(pre /\ c) -> psi) is decomposed, Q(x.i) follows
+       from @x.i tar = G (a basic dependent assertion), and the signs of the
+       terms at x.i.0 are split: a negative one closes by a base case, else
+       the companion of G at x.i closes by a back-link *)
+    let logical () =
+      if List.exists (fun (_, b) -> b = None) bodies then None
+      else (
+        st_search_what := "recursion (logical) " ^ name;
+        let called (s : Seq.t) =
+          List.filter_map
+            (fun (x : st) ->
               match (K.split_last x, proc_of x) with
-              | Some (y, L i), Some (g, pre_g, _) when Seq.hasQ s x && labelled s x && List.for_all (fun f -> FS.mem f s.ante) (tvs y) -> (
-                  match proc_of y with
-                  | Some (qy, _, _) when List.mem i (calls_of qy) -> (pre_fs g x pre_g @ cmps y x) @ List.map (fun t -> split_k t x) (undecided s x)
+              | Some (_, L _), Some (g, _, _) when FS.mem (K.tar_eq x g.id) s.ante && labelled s x -> Some x
+              | _ -> None)
+            (List.sort_uniq compare
+               (FS.fold (fun f acc -> match f with Lab (x, _) -> x :: acc | _ -> acc) (FS.union s.ante s.succ) []))
+        in
+        cyc_search comp ~basic:false ~cuts_first:true
+          ~bound:(recursion_bound (List.fold_left (fun a ((q : Program.proc), _, _) -> a + List.length (calls_of q)) 0 members))
+          ~cuts:(fun s ->
+            (* the hypotheses at the calls of a frame (the companion, or a
+               frame of another procedure of the group), before any of them
+               is decomposed *)
+            List.concat_map
+              (fun ((x : st), (q : Program.proc)) ->
+                let cs = called s in
+                if List.exists (fun i -> List.mem (x +/ L i) cs) (calls_of q) then [] else List.concat_map (hyps_at x) (calls_of q))
+              (frames s)
+            @ List.concat_map
+                (fun (x : st) ->
+                  match (K.split_last x, proc_of x) with
+                  | Some (y, _), Some (g, pre_g, _) when Seq.hasQ s x ->
+                      (* the precondition and the comparisons as the
+                         companion has them, then the signs *)
+                      pre_fs g x pre_g @ cmps y x @ List.map (fun t -> split_k t x) (undecided s x)
                   | _ -> [])
-              | _ -> [])
-            (states s))
-        ~alt_cuts:(fun s -> match frames s with (x, q) :: _ -> List.map (hyps_at x) (calls_of q) | [] -> [])
-        ~splits:(fun s -> List.concat_map (fun x -> List.map (fun t -> split_k t x) ts) (states s))
-        ~lemmas
+                (called s))
+          ~basic_cuts:(fun s -> List.filter_map (fun x -> if Seq.hasQ s x then None else Some (mkQ x)) (called s))
+          ~splits:(fun s -> List.concat_map (fun x -> List.map (fun t -> split_k t x) ts) (states s))
+          ~lemmas:(fun s ->
+            List.concat_map
+              (fun x ->
+                match proc_of x with
+                | Some (q, _, _) -> List.filter_map (fun (id, b) -> if id = q.id then Option.map (fun n -> (n, [ (uv, x) ])) b else None) bodies
+                | None -> [])
+              (states s)
+            @ lemmas s))
+    in
+    let d =
+      match logical () with
+      | Some d -> Some d
+      | _ -> None
     in
     match d with
     | Some d when D.check d && not (D.uses_program d) -> (
@@ -1489,23 +1393,79 @@ let prove_recursive ?(others = []) name (p : Program.proc) (a : form) (pre : for
   in
   if cands = [] then None else prove_recursive_terms ~others name p a pre psi cands
 
+(** The contract of a loop record by the search for recursions: a repeat
+    is a call of the procedure itself (Def. 2.2 of [1]). The
+    companion is that of [prove_recursive] with chi (the invariant at the
+    entry, about the fixed frame _z where the loop starts) as the
+    precondition and <#>R as the postcondition; the contract
+    => @_z(&tar == G /\ <0>chi -> <#>R) is its instance at _z. *)
+let contract_by_recursion (r : Plan.record) : string option =
+  match r.ret with
+  | None -> None
+  | Some ret -> (
+      let z = sv Plan.zv in
+      let a = And (Cmp (Eq, Tar, Num r.g.id), Dia (RLet (L 0), r.chi)) and psi = Dia (RHash, ret) in
+      let f = Imp (a, psi) in
+      prefix_name := "basic." ^ r.rname;
+      (* the contracts of other records of G would summarise the frames of
+         G, which the search executes instead *)
+      let saved = !contracts in
+      contracts := List.filter (fun c -> c.cproc <> r.g.id) saved;
+      let d = Fun.protect ~finally:(fun () -> contracts := saved) (fun () -> prove_recursive ("loop " ^ r.rname) r.g a r.chi psi) in
+      match d with
+      | Some d when D.check d && not (D.uses_program d) -> (
+          let gn = "recursion.general." ^ r.rname in
+          register gn (Seq.mk [ mkQ (sv wv) ] [ lab (sv wv) f ]) (Cyclic d) [];
+          match instance_at gn f z with
+          | Some d when D.check d && not (D.uses_program d) ->
+              let n = "contract." ^ r.rname in
+              register n (Seq.mk [] [ Lab (z, f) ]) (Cyclic d) [];
+              Some n
+          | _ -> tr "contract %s: no instance at the start frame" r.rname; None)
+      | _ -> tr "contract %s: no recursion found" r.rname; None)
+
+let prepare_record ~by_recursion (r : Plan.record) =
+  let add c =
+    match c with
+    | Some n -> contracts := { cname = n; cproc = r.g.id; cframe = Plan.zv; cparams = r.params; cshapes = r.shapes; cself = `Ending } :: !contracts
+    | None -> ()
+  in
+  (* the contract is the assertion that gave R: if the search for
+     recursions takes that assertion, it is proved there *)
+  if not (by_recursion (Option.value r.ret_name ~default:r.rname)) then add (contract_by_recursion r);
+  loops := { r; inv_lemma = prove_invariant r } :: !loops
+
 (** The assertions of the input (for the groups of mutual recursion). *)
 let all_goals : Parse.goal list ref = ref []
 
-(** The procedures called by [p] (declared ones; a repeat is a loop, not
-    a call for the call graph). *)
-let callees (p : Program.proc) =
+(** The procedures called by [p] (declared ones; a repeat is a call of p
+    itself, unless [repeat] is false). *)
+let callees ?(repeat = true) (p : Program.proc) =
   List.filter_map
-    (fun i -> match Program.stmt_at p i with Some (Program.Call (h, _)) when Program.declared !K.prog h -> Some h | _ -> None)
+    (fun i ->
+      match Program.stmt_at p i with
+      | Some (Program.Call (h, _)) when Program.declared !K.prog h -> Some h
+      | Some Program.Repeat when repeat -> Some p.id
+      | _ -> None)
     (List.init (Program.n_of p) Fun.id)
 
 (** The procedures reachable from [fid] by calls. *)
-let reachable fid =
+let reachable ?repeat fid =
   let rec go seen = function
     | [] -> seen
-    | h :: rest -> if List.mem h seen then go seen rest else go (h :: seen) (callees (Program.find_proc !K.prog h) @ rest)
+    | h :: rest -> if List.mem h seen then go seen rest else go (h :: seen) (callees ?repeat (Program.find_proc !K.prog h) @ rest)
   in
-  go [] (callees (Program.find_proc !K.prog fid))
+  go [] (callees ?repeat (Program.find_proc !K.prog fid))
+
+(** Does [f] speak about iterations or repeated calls (a relation with a
+    star, as in [$*.0] chi)? *)
+let rec about_iterations (f : form) =
+  let rec star = function RStar _ -> true | RSeq (a, b) | RAlt (a, b) -> star a || star b | _ -> false in
+  match f with
+  | Dia (r, g) | Box (r, g) | ExB (r, _, g) | AllB (r, _, g) -> star r || about_iterations g
+  | Not g | At (_, g) | ExI (_, g) | AllI (_, g) -> about_iterations g
+  | And (a, b) | Or (a, b) | Imp (a, b) | Iff (a, b) -> about_iterations a || about_iterations b
+  | _ -> false
 
 (** An assertion A -> psi about a procedure F on a cycle of the call graph,
     A = &tar == F /\ <0>pre (or &tar == F, pre = true): F, A, pre, psi, and
@@ -1525,7 +1485,11 @@ let recursive_split (f : form) =
     | _ -> None
   in
   match shape f with
-  | Some (fid, a, pre, psi) when List.mem fid (reachable fid) ->
+  | Some (fid, a, pre, psi)
+    when List.mem fid (reachable fid)
+         (* an invariant of a loop (about its iterations) is proved by
+            Lemma 7.3, not as a recursion *)
+         && not (about_iterations psi && not (List.mem fid (reachable ~repeat:false fid))) ->
       let p = Program.find_proc !K.prog fid in
       let group = List.filter (fun h -> h <> fid && List.mem fid (reachable h)) (reachable fid) in
       let others =
@@ -1615,7 +1579,10 @@ let run (recs : Plan.record list) (goals : Parse.goal list) ~(report : Parse.goa
   List.iter
     (fun (_, it) ->
       match it with
-      | `Rec r -> prepare_record r
+      | `Rec r ->
+          (* the record's assertion, if the search for recursions takes it *)
+          let by_recursion n = List.exists (fun (g : Parse.goal) -> g.gname = n && recursive_split g.gform <> None) goals in
+          prepare_record ~by_recursion r
       | `Goal (g : Parse.goal) -> report g (snd (prove_assertion ~variant:(is_variant g) g.gname g.gform)))
     (List.stable_sort (fun (a, _) (b, _) -> compare a b) items)
 
