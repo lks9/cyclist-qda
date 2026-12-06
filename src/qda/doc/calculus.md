@@ -66,7 +66,7 @@ numbers `a != b` or `{a, b} = {#, $}`, and for `tau.a in eps.eps`) and `Kernel.c
 The program enters the rules through `&tar` and the program itself: the
 side conditions `F[i] = ...` and `param G_k = x` of Fig. 4 of [1] are
 read from the program, for the procedure `F` with `@tau &tar == F` in the
-antecedent (deviation (1) of App. L of [1]: no descriptions, so the
+antecedent (deviation (1) of App. K of [1]: no descriptions, so the
 description rules of Fig. 5 are not needed). `&tar` occurs in formulas
 only as `&tar == F` or `&tar != F` for a procedure `F` (the parser
 accepts nothing else); `tar(tau)` is the term `@tau &tar`, and internally
@@ -75,7 +75,7 @@ every procedure is a number. A body of `n` lines `F[0], ..., F[n-1]` has
 
 `Theta_F(tau.i)` is `Q(tau.i)` and `@tau &tar == F`.
 
-**The letters `#` and `$` (extension, App. L).** The alphabet stays
+**The letters `#` and `$` (extension, App. K).** The alphabet stays
 `Σ = ℕ`. In a state term, the letters `#` and `$` after `tau` are
 abbreviations: `tau.#` stands for `tau.n_F` and `tau.$` for
 `tau.(n_F - 1)`, with `F = tar(tau)` (Def. 6.2 of [1] defines the
@@ -152,7 +152,7 @@ The rules of Fig. 4 of [1], with their row in the figure:
 Notes on the rows:
 
 * `if c return` takes a quantifier-free condition `c` (deviation (2) of
-  App. L of [1]): `C := @tau.i c`. The first premise of `if` is
+  App. K of [1]): `C := @tau.i c`. The first premise of `if` is
   `Gamma, Lambda, C, Q(tau.#) => Q(tau.(i+1)), Delta`, the second `Gamma, Lambda, !C, Q(tau.(i+1)) => Delta`.
   `pred-line` gives `Q(tau.i)` only; the negated condition follows by
   `if`, whose first premise closes by `id`.
@@ -165,7 +165,7 @@ Notes on the rows:
   (`Q(tau'), tau' in rho.any` with `rho = tau.#`, resp. `rho = tau.i`
   with a line that is not a call), the syntactic forms `Q(rho.a)` and
   `Q(tau.i.a)`: `rho.a in rho.any` follows by `in-any-R`, `in-a-R` and
-  `tau in tau` (deviation (4) of App. L of [1]). `no-line` closes
+  `tau in tau` (deviation (4) of App. K of [1]). `no-line` closes
   `Theta_F(tau.i), Q(tau.(i+1))` for `i >= n_F` (there is no line after
   `end`).
 * The rewrite rules do not refer to the condition `c`: `re-ret` replaces
@@ -202,7 +202,7 @@ tests check `tar`, `re-param` and `re-arg` at a repeat, `in-#-L`,
 `tau.#` and `tau.k` without `tar(tau)`.
 
 An extern procedure `extern G(p1, ..., pm)` (unknown code) has the
-descriptions `param G_k = p_k` but none of its body (App. L of [1]: a
+descriptions `param G_k = p_k` but none of its body (App. K of [1]: a
 procedure without description). So `re-param`, `re-arg` and `re-return`
 apply at its calls as at the calls of any procedure, while no program rule
 applies in its frames and `in-o-L` does not apply to them (no `End_G(n)`
@@ -264,7 +264,7 @@ The derived rules:
 * `/\L`, `/\R`, `\/L`, `\/R`, `!L`, `!R`, `<->L`, `<->R`: `def` with
   `->L`, `->R` and `id`.
 * `<alpha>L`, `<alpha>R`, `[alpha]L`, `[alpha]R`, `forall-alpha-L/R`,
-  `forall-k-L/R` (Fig. 6 of [1]): `def` with the binder rules of Fig. 3 of [1].
+  `forall-k-L/R` (Fig. 7 of [1]): `def` with the binder rules of Fig. 3 of [1].
   For a word `w` (`<a>L`, `[a]R`, `exists-alpha-L (word)`,
   `forall-alpha-R (word)`), the state is `tau.w` itself: also `in-.-L`,
   `in-a-L` and `in-eps-L`.

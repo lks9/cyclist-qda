@@ -500,7 +500,7 @@ let tar_of (s : Seq.t) tau =
 
 (** The procedure F of the frame tau, if @tau tar = F is in the antecedent
     and F is declared: then End_F(n) holds for n = n_F (the program is read
-    directly, Appendix L of [1]). *)
+    directly, Appendix K of [1]). *)
 let cur_proc (s : Seq.t) tau =
   match tar_of s tau with Some id when declared !prog id -> Some (find_proc !prog id) | _ -> None
 

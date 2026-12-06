@@ -1,5 +1,5 @@
 (* The derived rules of the calculus: the rules for /\, \/, ! and <->
-   (Sect. 3 of [1]), the modal and binder rules of Fig. 6 of [1] and their
+   (Sect. 3 of [1]), the modal and binder rules of Fig. 7 of [1] and their
    specialisations to words, exists-alpha-R and prefix with a derivable
    membership, the membership axioms and the lemma rule (see
    doc/calculus.md).
@@ -352,7 +352,7 @@ let prop_r (s : Seq.t) f =
   | _ -> fail "propositional R"
 
 (* ------------------------------------------------------------------------- *)
-(* Modal and binder rules (Fig. 6 of [1]) and their specialisations to words*)
+(* Modal and binder rules (Fig. 7 of [1]) and their specialisations to words*)
 (* ------------------------------------------------------------------------- *)
 
 (* Q(x), x in t.r in the antecedent for a word r: replace x by t.w (in-.-L,

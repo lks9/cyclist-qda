@@ -8,7 +8,7 @@
      A -> ... [w.#] R           (R at the return of the frame)
 
    (the iterations of a frame of G are the frames s.$* of a procedure G
-   whose last line repeats or calls G, Sect. 8.1 of [1])
+   whose last line repeats or calls G, Sect. 3 of [1])
 
    where A fixes the procedure F of the frame (&tar == F) and w
    leads through call lines (and iterations) into a frame of a procedure G
@@ -69,7 +69,7 @@ let callee prog p i =
 let loops (p : proc) = n_of p >= 1 && p.body.(n_of p - 1) = Repeat
 
 (** The frames of p iterate if its last line repeats or calls p itself:
-    the iterations of a frame s are s.$* (Sect. 8.1 of [1]). *)
+    the iterations of a frame s are s.$* (Sect. 3 of [1]). *)
 let iterates (p : proc) = n_of p >= 1 && callee_id p (n_of p - 1) = Some p.id
 
 (** [r] names the next iteration of a frame of p: $. *)
@@ -319,7 +319,7 @@ let records (prog : program) (goals : Parse.goal list) : record list =
           (* for a recursion: R at the return of the caller, if g is called
              in the caller's last line and R is about the variables
              passed by reference to the parameters of the same name (R' :=
-             post SORT for SORT_LOOP in Sect. 8.2 of [1]) *)
+             post SORT for SORT_LOOP in Sect. 8.3 of [1]) *)
           let caller_ret () =
             match List.rev x.fpath with
             | I (RLet (L i)) :: rpath when not (loops x.fproc) ->

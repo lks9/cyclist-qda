@@ -44,7 +44,7 @@ let stmt_at p i = if 0 <= i && i < n_of p then Some p.body.(i) else None
 (** A call or repeat at line i: the line has a callee frame. *)
 let is_call_like = function Call _ | Repeat -> true | _ -> false
 
-(** A procedure declared by extern F(p1..pm) is unknown code (App. L of
+(** A procedure declared by extern F(p1..pm) is unknown code (App. K of
     [1]: a procedure without description of its body): its parameters are
     known, so the rewrite rules for parameters and arguments apply at its
     calls, but no program rule applies in its frames; the call need not

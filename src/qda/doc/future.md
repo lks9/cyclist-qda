@@ -4,10 +4,10 @@ References [n] are those of [../README.md](../README.md#references).
 
 ## Invariants by the search for recursions
 
-Lemma 7.3 of [1] stays for assertions about every iteration
+Lemma 8.1 of [1] stays for assertions about every iteration
 (`[$*.0] chi`). The search for recursions could prove them too, with the
 goal `[$*.0] chi` and the membership `u in z.$*` as the thread (a variant
-would require termination). The cycle would be the one of Lemma 7.3, so
+would require termination). The cycle would be the one of Lemma 8.1, so
 this would move it rather than remove it.
 
 ## Variant assertions

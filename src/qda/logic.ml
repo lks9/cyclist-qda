@@ -13,19 +13,19 @@
    the loop lemmas of the records of [Plan] for memberships in iteration
    regions (tau' in tau.$* ), and closes the remaining leaves by basic
    dependent assertions. For every record there are two loop lemmas, each
-   with a cyclic proof (Sect. 7 of [1]):
+   with a cyclic proof:
 
-   - the invariant (induction over the iterations)
+   - the invariant (induction over the iterations, Lemma 8.1 of [1])
        Q(x), x in m.$*, X(m)  =>  X(x)
      from the basic dependent assertion (one iteration)
        Q(m.$), X(m)  =>  X(m.$);
 
-   - the loop contract (with a variant t)
+   - the loop contract
        =>  @z(&tar == G /\ <0>chi -> <#>R)
-     from the basic dependent assertions
-       Q(s), X(s)  =>  @s<#>R, @s exists<$>y. @y tar = G /\ @y.0(chi /\ 0 <= t /\ t < @s.0 t)
-       Q(s.$.#), @s.$.# R  =>  @s<#>R
-     and a cycle with the thread value t,
+     by the recursion scheme (Thm. 8.2 of [1], [prove_recursive_terms]),
+     from the basic dependent assertions base case (B), comparison (C) and
+     body (D) of one frame and a cycle whose threads are the candidate
+     variants (Fig. 6 of [1] for INSERT),
 
    where X(x) := @x(tar = G /\ @x.0 chi), G the procedure with the loop
    (the iterations x are frames of G, doc/calculus.md, "repeat").
@@ -986,7 +986,7 @@ let prove_invariant (r : Plan.record) : string option =
   let comp = Seq.mk [ mkQ x; Mem (x, m, RStar r.step); chi_x r z m ] [ chi_x r z x ] in
   prefix_name := "basic." ^ r.rname;
   st_search_what := "invariant " ^ r.rname;
-  (* induction over the iterations (Lemma 7.3 of [1]): the search finds
+  (* induction over the iterations (Lemma 8.1 of [1]): the search finds
      *L, the step from m to the next iteration mu in m.$ (a basic
      dependent assertion) and the back-link to the companion *)
   let d =
@@ -1122,9 +1122,11 @@ let root_instance name (f : form) : D.t option =
 
 let uv = "_u"
 
-(** A recursion found by Cyclist's search, for a group of procedures that
-    call each other (p first, the others with their assertions) and a set
-    of terms ts, the candidate threads. The companion is
+(** A recursion found by Cyclist's search (the recursion scheme, Thm. 8.2
+    and Fig. 6 of [1]), for a group of procedures that call each other (p
+    first, the others with their assertions) and a set of terms ts, the
+    candidate threads. The basic dependent assertions [bases], [call_rel]
+    and [bodies] are (B), (C) and (D) of Sect. 8.2 of [1]. The companion is
 
       R(u) = Q(u), @u tar = F, @u.0 pre, 0 <= @u.0 t1, ..., 0 <= @u.0 tk  =>  @u psi
 
@@ -1603,7 +1605,7 @@ let recursive_split (f : form) =
   | Some (fid, a, pre, psi)
     when List.mem fid (reachable fid)
          (* an invariant of a loop (about its iterations) is proved by
-            Lemma 7.3, not as a recursion *)
+            Lemma 8.1 of [1], not as a recursion *)
          && not (about_iterations psi && not (List.mem fid (reachable ~repeat:false fid))) ->
       let p = Program.find_proc !K.prog fid in
       let group = List.filter (fun h -> h <> fid && List.mem fid (reachable h)) (reachable fid) in

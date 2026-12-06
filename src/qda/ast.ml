@@ -69,7 +69,7 @@ type term =
 
 (** Formulas (Def. 3.1 of [1]). [Tru], [Fls], [Not], [And], [Or], [Iff], [AllI],
     [AllB], [Dia], [Box] are the abbreviations of Sect. 3 of [1]; they are kept as
-    constructors and handled by the derived rules (App. H, Fig. 6 of [1]).
+    constructors and handled by the derived rules (App. H, Fig. 7 of [1]).
     [Perm] is the binder-free permutation formula of Def. C.1 of [1]. *)
 and form =
   | Cmp of cmp * term * term

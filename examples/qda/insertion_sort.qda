@@ -4,9 +4,9 @@
 // Every assertion is a QDA formula; "define" introduces abbreviations
 // (sortPre is the precondition). There are no helper contracts: the
 // invariants of the recursive procedures are anchored in SORT. From them the
-// prover builds the lemmas of Sect. 8.2 of [1] (induction over the recursive
-// calls, termination with a generated variant, contract) and the basic
-// dependent assertions they rest on.
+// prover builds the lemmas of Sect. 8.3 of [1] (induction over the recursive
+// calls, Lemma 8.1; contracts by the recursion scheme with generated
+// variants, Thm. 8.2) and the basic dependent assertions they rest on.
 //
 // References [n] are those of src/qda/README.md.
 

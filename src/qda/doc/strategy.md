@@ -102,7 +102,7 @@ the procedures of the call lines. It records
   and `w`. Without one, `R` is, for a tail recursion, the exit assertion
   of the caller if `G` is called in the caller's last line and `R` is
   only about the variables passed by reference to the parameters of the
-  same name (`post SORT` for `SORT_LOOP`, Sect. 8.2 of [1]); for a loop,
+  same name (`post SORT` for `SORT_LOOP`, Sect. 8.3 of [1]); for a loop,
   `I` and the exit condition when the loop exits only in line 0.
 
 In the record, the entry `e` of the frame is `_z.0` for a free frame `_z`.
@@ -139,7 +139,7 @@ depth grows with them); `QDA_CYCBOUND` sets both.
 
 For a record with procedure `G`, the cyclic prover proves (with `a := $`):
 
-**Invariant** (induction over the iterations, Lemma 7.3 of [1]):
+**Invariant** (induction over the iterations, Lemma 8.1 of [1]):
 
     Q(x), x in m.a*, X(m)  =>  X(x)
 
@@ -187,6 +187,10 @@ inside it but its return): there it summarises the frame. This handles
 loops in the procedure of the assertion itself.
 
 ## Recursion
+
+This is the recursion scheme of Sect. 8.2 of [1] (Thm. 8.2; Fig. 6 shows
+its cycle for `INSERT`): *base*, the comparisons and *body* below are its
+basic dependent assertions (B), (C) and (D).
 
 For an assertion `A -> psi` of a recursive procedure `F` with
 `A = &tar == F && <0>pre`, possibly in a group of procedures that call each other

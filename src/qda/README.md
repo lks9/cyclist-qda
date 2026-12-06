@@ -101,7 +101,7 @@ returns them when the iteration returns. The last line may not be an
 `extern`; a call has one argument per parameter.
 
 Unknown code is a procedure declared by `extern F(p1, ..., pm)`: its
-parameters are known, its body is not (App. L of [1]: a procedure without
+parameters are known, its body is not (App. K of [1]: a procedure without
 description). Its call need not return, and at the return its parameters
 are arbitrary, so the argument passed by reference to `pk` gets `@tau.#
 pk` of the callee. Only a contract or an assumption says more. An input
@@ -227,15 +227,16 @@ See [AI-DECLARATION.md](AI-DECLARATION.md).
 
 ## References
 
-[1] L. Grätz. *Cyclic Proofs for Quantified Dependent Assertion Logic.*
-    Unpublished manuscript.
+[1] L. Grätz. *Quantified Dependent Assertion Logic for Software
+    Verification with Cyclic Proofs.* Unpublished manuscript.
 
 [2] L. Grätz. *Dependent Assertion Logic for Modular Software Verification.*
     In: Theoretical Aspects of Software Engineering (TASE 2025), LNCS 15841,
     pp. 30–48. Springer, 2025.
 
 [3] L. Grätz. *Dependent Assertions for Specification and Control Flow
-    Verification.* Doctoral thesis, Technische Universität Darmstadt, 2025.
+    Verification.* Doctoral thesis, Technische Universität Darmstadt, 2026.
+    doi:10.26083/tuda-8042.
 
 [4] L. Grätz. *Towards Quantified Dependent Assertion Logic.* In: Automated
     Reasoning in Quantified Non-Classical Logics (ARQNL 2026), Lisbon, 2026.
