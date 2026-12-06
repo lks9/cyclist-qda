@@ -250,9 +250,10 @@ let strip_tar f =
   conj (List.filter keep (conjs f))
 
 (** A variant assertion: A -> B where A fixes the procedure G (&tar == G)
-    and a conjunct of B is exists<0> s. [r](0 <= @s t && t < @s t), where r is $.0 (the next
-    iteration of a loop of G) or i.0 (a recursive call of G at line i). It is an ordinary assertion and is proved as such; the term t
-    is the first variant candidate for G. *)
+    and a conjunct of B is exists<0> s. [r](t < @s t), where r is $.0 (the next iteration of a
+    loop of G) or i.0 (a recursive call of G at line i). It is an ordinary
+    assertion and is proved as such; the term t is the first variant
+    candidate for G (the termination proof shows 0 <= t where it needs it). *)
 let variant_of (prog : program) (f : form) : (int * term) option =
   match f with
   | Imp (a, b) -> (
@@ -262,16 +263,15 @@ let variant_of (prog : program) (f : form) : (int * term) option =
           let rec conjs = function And (x, y) -> conjs x @ conjs y | g -> [ g ] in
           List.find_map
             (function
-              | ExB (RLet (L 0), x, Box (r, And (Cmp (Le, Num 0, b), Cmp (Lt, t, t')))) ->
+              | ExB (RLet (L 0), x, Box (r, Cmp (Lt, t, t'))) ->
                   let sx = { base = SV x; path = [] } in
-                  let bound_ok = simp_t (dist_t sx b) = simp_t (dist_t sx t') in
                   let rel_ok =
                     match items r with
                     | Some [ I a; I (RLet (L 0)) ] when is_step p a -> true
                     | Some [ I (RLet (L i)); I (RLet (L 0)) ] -> callee_id p i = Some gid
                     | _ -> false
                   in
-                  if bound_ok && rel_ok && t <> t' && simp_t (dist_t sx t) = simp_t (dist_t sx t') then Some (gid, simp_t t) else None
+                  if rel_ok && t <> t' && simp_t (dist_t sx t) = simp_t (dist_t sx t') then Some (gid, simp_t t) else None
               | _ -> None)
             (conjs b)
       | _ -> None)

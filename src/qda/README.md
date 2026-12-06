@@ -46,14 +46,14 @@ A variant for the termination of a loop or a recursion of a procedure `G`
 is given by an ordinary assertion, the *variant assertion*:
 
 ```
-assert V: &tar == G && <0>I -> exists<0> s. [$.0](0 <= @s t && t < @s t);
-assert V: &tar == G && <0>I -> exists<0> s. [i.0](0 <= @s t && t < @s t);
+assert V: &tar == G && <0>I -> exists<0> s. [$.0](t < @s t);
+assert V: &tar == G && <0>I -> exists<0> s. [i.0](t < @s t);
 ```
 
-The first form is for a loop: if there is a next iteration, `t` was
-non-negative at this entry and decreases to the next one (the last
-iteration, which exits, need not satisfy the bound). The second is for a
-recursive call of `G` at line `i`. `V` is about one
+The first form is for a loop: if there is a next iteration, `t` decreases
+from this entry to the next one. The second is for a recursive call of `G`
+at line `i`. The bound `0 <= t` need not be stated: the termination proof
+shows it where it needs it (not at the last iteration, which exits). `V` is about one
 iteration or call and is proved like every other assertion; once proved, it
 is a hypothesis at every frame of `G`, and `t` is tried first as the
 variant of `G`. A wrong variant assertion is not proved and not used. See
