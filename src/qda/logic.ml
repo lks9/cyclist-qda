@@ -1408,7 +1408,7 @@ let prove_recursive_terms ?(others = []) ?(through = []) name (p : Program.proc)
     (* the cycle without symbolic execution: at a companion frame x the
        hypotheses at its calls are cut in and the body closes; a hypothesis
        @x.i(&tar == G /\ <0>(pre /\ c) -> psi) is decomposed, Q(x.i) follows
-       from @x.i tar = G (a basic dependent assertion), and the signs of the
+       from Q(x.i.0) by prefix (not by tar-Q, a program rule), and the signs of the
        terms at x.i.0 are split: a negative one closes by a base case, else
        the companion of G at x.i closes by a back-link *)
     let logical () =
@@ -1447,7 +1447,6 @@ let prove_recursive_terms ?(others = []) ?(through = []) name (p : Program.proc)
                       @ List.map (fun t -> split_k t x) (undecided s x)
                   | _ -> [])
                 (called s))
-          ~basic_cuts:(fun s -> List.filter_map (fun x -> if Seq.hasQ s x then None else Some (mkQ x)) (called s))
           ~splits:(fun s ->
             (* the decrease per path before the signs: a back-link before
                it would have no progress *)

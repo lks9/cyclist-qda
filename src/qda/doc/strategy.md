@@ -241,12 +241,15 @@ dependent assertion
 (if the calls keep their contracts, the frame keeps its own). The search
 for the cycle then needs no symbolic execution: at the companion it cuts
 in the hypotheses at the calls and closes by *body*; a hypothesis is
-decomposed, the precondition and the comparisons of the callee are cut in
-(the comparisons are the thread pairs, Def. 6.8 of [1]), the disjunction
-is split (each case has a decreasing term), and the sign of every term at
-the callee is split: a negative one closes by *base*, else
-the branch is a back-link to the companion, or, for another procedure of
-the group, the same steps follow through its *body*. The global thread condition, checked by
+decomposed (`Q(x.i)` follows from `Q(x.i.0)` by `prefix`, not by the
+program rule `tar-Q`), the precondition and the comparisons of the callee
+are cut in (the comparisons are the thread pairs, Def. 6.8 of [1]), the
+disjunction is split (each case has a decreasing term), and the sign of
+every term at the callee is split: a negative one closes by *base*, else
+the branch reaches the companion of the callee: a back-link if it lies
+below on the branch, otherwise that companion is derived in the same way
+through the callee's *body* (one companion per procedure of the group,
+Thm. 8.2 of [1]). The global thread condition, checked by
 Cyclist, decides whether every cycle makes progress: a single decreasing
 variant, but also a lexicographic order such as Ackermann's `(m, n)`, which
 needs no order of the terms, because on every infinite path either `m`
