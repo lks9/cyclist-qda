@@ -102,8 +102,26 @@ known, so that a return state needs no fresh variable:
 * Since `n_F` may be any number while `F` is unknown, no rule may tell
   `tau.#` or `tau.$` from `tau.k` syntactically: `free` only applies to
   two numeric last letters, or to `#` against `$` (`n_F != n_F - 1`).
+* `tau.#` is defined only if `tau` is a frame, `tau.$` only if it is the
+  frame of a procedure with a line. QDA formulas have no such terms (the
+  parser reads `#` and `$` only as relations); the calculus brings them
+  in. A sequent holds where its terms are defined: its terms `tau.o` are
+  an implicit guard of its antecedent, so `free` and `arith` never meet
+  an undefined term, and a Q or membership atom with an undefined term
+  is false. A rule must then not let a premise depend on a term that the
+  conclusion does not make defined (`Kernel.checked`, for every rule but
+  `subst`, whose premise has the conclusion as instance): every term
+  `tau.o` of a premise occurs in the conclusion (`tau.$` for `tau.#`), or
+  the antecedent of the conclusion or of the premise makes it defined,
+  by `Q` of, or a membership with, a term `tau.o.v` or `tau.k.v` (a
+  frame with a child has a line), by a membership in `tau.o`, or by
+  `@tau &tar == F` (`n_F >= 1` for `$`). `wk` and every rule whose
+  premises have only terms of the conclusion meet this; `cut` with a
+  formula `@w.# phi` needs a guard of `w`, which the guard of the
+  conclusion does not give if `w` is new.
 * The semantics (`Exec`) evaluates `tau.#` and `tau.$` by `n_F` of the
-  frame of `tau`.
+  frame of `tau`; for any other `tau` it uses a placeholder letter, which
+  only the tests see.
 
 For an extern procedure `n_F` is not known; its return state is
 `tau.#` all the same.

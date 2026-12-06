@@ -174,9 +174,7 @@ and p_ratom p =
 let p_letter p =
   match peek p with
   | INT n -> advance p; L n
-  | SYM "$" -> advance p; Dollar
-  | SYM "#" -> advance p; Hash
-  | _ -> fail p "expected a letter of a dynamic index (number, $ or #)"
+  | _ -> fail p "expected a letter of a dynamic index (a number)"
 
 (* state term after '@':  ID ('.' letter)* *)
 let p_stx p =
@@ -184,7 +182,9 @@ let p_stx p =
   let path = ref [] in
   while
     peek p = SYM "."
-    && (match peek2 p with INT _ | SYM "$" | SYM "#" -> true | _ -> false)
+    (* # and $ are relations: a state term of a formula has none (they
+       need a guard of their frame, doc/calculus.md) *)
+    && (match peek2 p with INT _ -> true | _ -> false)
   do
     advance p;
     path := p_letter p :: !path

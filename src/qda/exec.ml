@@ -178,6 +178,8 @@ let state_of ex env tau =
   let b = match tau.base with Eps -> [] | SV v -> ( try List.assoc v env.e_sv with Not_found -> failwith ("unbound state variable " ^ v)) in
   List.fold_left
     (fun w a ->
+      (* not a frame: tau.# and tau.$ are undefined (doc/calculus.md); -2 is a
+         placeholder of the test semantics *)
       let n () = match n_frame ex.prog ex.tar w with Some n -> n | None -> -2 in
       w @ [ (match a with L i -> L i | Hash -> L (n ()) | Dollar -> L (n () - 1)) ])
     b tau.path

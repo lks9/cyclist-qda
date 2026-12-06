@@ -159,6 +159,12 @@ let () =
       | _ -> K.fail "not in normal form");
   rejects "tar-norm: h.# and h.3 are not related without tar(h)" (fun () -> K.tar_norm (Seq.mk [ mkQ (h +/ L 3); mkQ (h +/ Hash) ] []));
   rejects "free: h.# and h.3 are not distinct without tar(h)" (fun () -> K.free (Seq.mk [ Mem (h +/ Hash, h +/ L 3, REps) ] []));
+  (* tau.# is defined only for a frame tau: a premise may not depend on
+     a term that the conclusion does not make defined *)
+  let pxr = Lab (x +/ Hash, Cmp (Le, Var ("i", Num 0), Num 0)) in
+  rejects "cut: @x.# i <= 0 without a guard of x" (fun () -> K.cut (Seq.mk [] [ a ]) pxr);
+  accepts "cut: @x.# i <= 0 with Q(x.#)" (fun () -> K.cut (Seq.mk [ mkQ (x +/ Hash) ] [ a ]) pxr);
+  accepts "wk: the guard Q(x.#) of @x.# i <= 0" (fun () -> K.wk (Seq.mk [ mkQ (x +/ Hash); pxr ] [ a ]) (Seq.mk [ pxr ] [ a ]));
   accepts "in-$-L closes for a procedure without lines" (fun () ->
       K.prog := Parse.parse_program_string "fn E()\nfn F()\n  0 call E()\n";
       let f = Mem (rho, h, RDollar) in

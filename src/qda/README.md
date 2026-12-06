@@ -75,9 +75,7 @@ ASCII syntax of formulas (precedence from weak to strong):
 | `Perm(A, B, l, h)`        | `Perm(a, @s a, l, h)`              |
 | `TRUE`, `FALSE`           | `TRUE`, `FALSE`                    |
 
-In a state term (`@s.$.0 i`), `#` and `$` abbreviate the return and the
-last line of the frame (`n_F` and `n_F - 1`). Relations: letters `0`,
-`1`, ... (lines), `$` (iteration), `#` (return),
+Relations: letters `0`, `1`, ... (lines), `$` (iteration), `#` (return),
 `any` (any letter), `empty`, `eps`, and `alpha.beta`, `alpha | beta`,
 `alpha*`, with parentheses. The state `eps` is the root.
 
