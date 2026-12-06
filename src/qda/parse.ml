@@ -124,7 +124,8 @@ let accept p sym = if peek p = SYM sym then (advance p; true) else false
 (* Pre-expressions                                                           *)
 (* ------------------------------------------------------------------------- *)
 
-type stx = string * letter list
+(* the state variable after '@' *)
+type stx = string
 
 type ex =
   | EInt of int
@@ -171,25 +172,14 @@ and p_ratom p =
   | SYM "(" -> advance p; let r = p_rel p in expect p ")"; r
   | _ -> fail p "expected a relation (letter, $, #, any, eps, empty or '(')"
 
-let p_letter p =
-  match peek p with
-  | INT n -> advance p; L n
-  | _ -> fail p "expected a letter of a dynamic index (a number)"
-
-(* state term after '@':  ID ('.' letter)* *)
+(* after '@': a state variable (Def. 3.1 of [1]); state terms with a
+   base eps or a path occur only in sequents *)
 let p_stx p =
   let b = expect_id p in
-  let path = ref [] in
-  while
-    peek p = SYM "."
-    (* # and $ are relations: a state term of a formula has none (they
-       need a guard of their frame, doc/calculus.md) *)
-    && (match peek2 p with INT _ -> true | _ -> false)
-  do
-    advance p;
-    path := p_letter p :: !path
-  done;
-  (b, List.rev !path)
+  if b = "eps" then fail p "expected a state variable after @";
+  if peek p = SYM "." && (match peek2 p with INT _ | SYM "$" | SYM "#" -> true | _ -> false) then
+    fail p "expected a state variable after @";
+  b
 
 let rec p_expr p = p_iff p
 
@@ -325,7 +315,7 @@ type env = {
 }
 
 let cerr env msg = raise (Parse_error (env.file ^ ": " ^ msg))
-let st_of_stx (b, path) = { base = (if b = "eps" then Eps else SV b); path }
+let st_of_stx b = sv b
 let fresh_ctr = ref 0
 
 (* Substitute macro parameters; rename bound logic/state variables of the
@@ -343,14 +333,14 @@ let rec subst_ex (m : (string * ex) list) e =
       | Some _ -> raise (Parse_error ("macro argument for array parameter " ^ x
                                        ^ " must be a designator x or @s x")))
   | EApp (f, args) -> EApp (f, List.map s args)
-  | EAt ((b, path), e) ->
+  | EAt (b, e) ->
       let b' =
         match List.assoc_opt b m with
         | Some (EId y) -> y
         | Some _ -> raise (Parse_error "state parameter must be a state variable")
         | None -> b
       in
-      EAt ((b', path), s e)
+      EAt (b', s e)
   | EBin (op, a, b) -> EBin (op, s a, s b)
   | ENeg a -> ENeg (s a)
   | ENot a -> ENot (s a)

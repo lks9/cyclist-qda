@@ -159,9 +159,6 @@ Notes on the rows:
 * `pred-return` has its second premise only if `F[i]` is an if or `end`
   (as in Fig. 4 of [1]: the premise contains `F[i] = ifret \/ F[i] = end`,
   which is false for any other line, read from the program).
-* `in-any-L` removes the atom `tau' in tau.any` in its premises (the rule
-  of Fig. 4 of [1] keeps it; the atom is not needed again, so this is the
-  rule followed by `wk`).
 * `in-o-L` is applied to a state variable `tau'`; `in-eps-L` then
   replaces it by `tau.o`, and `tar-norm` by `tau.(n_F - 1)` for `$`.
 * `no-child` and `no-call` have, besides the forms of Fig. 4 of [1]
