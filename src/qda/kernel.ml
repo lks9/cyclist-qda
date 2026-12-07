@@ -110,66 +110,13 @@ let tp_rule (conc : Seq.t) (prem : Seq.t) =
 (* Well-formed sequents (doc/calculus.md)                                    *)
 (* ------------------------------------------------------------------------- *)
 
-(** tau.# and tau.$ are defined only if tau is a frame (of a procedure with
-    a line, for $). A sequent holds where its terms are defined: its own
-    terms tau.o are an implicit guard of its antecedent. A rule must not
-    let a premise depend on a term that the conclusion does not make
-    defined: every term tau.o of a premise occurs in the conclusion
-    (tau.$ for tau.#), or a formula of the antecedent of the conclusion
-    or of the premise makes it defined: a Q or membership atom with a
-    term tau.o.v or tau.k.v (a frame with a child has a line), a
-    membership in tau.o, or @tau tar = F (n_F >= 1 for $). Weakening and
-    every rule whose premises have only terms of the conclusion keep
-    this; cut, the program rules and the eigenvariable rules are
-    checked. (A Q or membership atom with an undefined term is false.) *)
-
-(** The terms tau.o of [s] (o = # or $), prefixes of its state terms. *)
-let frame_terms (s : Seq.t) : st list =
-  let rec go (tau : st) = function
-    | [] -> []
-    | a :: rest ->
-        let ta = tau +/ a in
-        (match a with Hash | Dollar -> [ ta ] | L _ -> []) @ go ta rest
-  in
-  FS.fold (fun f acc -> List.concat_map (fun (u : st) -> go { u with path = [] } u.path) (st_occ_sf f) @ acc) (FS.union s.ante s.succ) []
-  |> List.sort_uniq compare
-
-(** Does the antecedent of [s] make the term tau.o defined? *)
-let defines (s : Seq.t) (tau : st) o =
-  let child (g : st) =
-    match st_suffix ~prefix:tau g with Some (l :: _) -> l = o || (match l with L _ -> true | _ -> false) | _ -> false
-  in
-  FS.exists
-    (fun f ->
-      match f with
-      | Mem (_, b, (RHash | RDollar)) when b = tau -> true
-      | Mem (a, b, _) -> child a || child b
-      | Lab ({ base = Eps; path = [] }, (Cmp (Eq, Num n, LocTar x) | Cmp (Eq, LocTar x, Num n))) when x = tau ->
-          declared !prog n && (o = Hash || n_of (find_proc !prog n) >= 1)
-      | _ -> ( match destQ f with Some g -> child g | None -> false))
-    s.ante
-
-(** The terms tau.o of the premise [p] that neither the conclusion [c]
-    nor [p] makes defined. *)
-let undefined_in (c : Seq.t) (p : Seq.t) : st list =
-  let tc = frame_terms c in
-  List.filter
-    (fun (t : st) ->
-      match List.rev t.path with
-      | o :: r -> let tau = { t with path = List.rev r } in
-          not (List.mem t tc || (o = Hash && List.mem (tau +/ Dollar) tc) || defines c tau o || defines p tau o)
-      | [] -> false)
-    (frame_terms p)
-
-(** An application whose premises have only defined terms. *)
-let checked (a : app) =
-  List.iter
-    (fun (p, _, _) -> match undefined_in a.conc p with [] -> () | t :: _ -> fail "%s: %s may be undefined" a.name (string_of_st t))
-    a.prems;
-  a
+(** tau.# and tau.$ denote words for every tau (doc/calculus.md): tau.n_F
+    and tau.(n_F - 1) if tau is a frame of F (n_F >= 1 for $), otherwise
+    words tau.k, tau.k' chosen by the structure. So no rule needs a condition on the terms it brings in, and
+    no rule may rely on the choice. *)
 
 let mk_app ?(kind = Logical) conc name prems =
-  checked { conc; name; kind; prems = List.map (fun p -> let a, pr = tp_rule conc p in (p, a, pr)) prems; nest = true; eig = [] }
+  { conc; name; kind; prems = List.map (fun p -> let a, pr = tp_rule conc p in (p, a, pr)) prems; nest = true; eig = [] }
 
 (** Thread pairs for an edge whose premise is the conclusion with every
     thread value v renamed to [f v] (subst, in-eps-L). *)
@@ -193,7 +140,7 @@ let fresh_lv_in (s : Seq.t) k = not (List.mem k (Seq.logic_vars s))
 (* Axioms (rules without premises)                                           *)
 (* ------------------------------------------------------------------------- *)
 
-let axiom ?(kind = Logical) conc name = checked { conc; name; kind; prems = []; nest = true; eig = [] }
+let axiom ?(kind = Logical) conc name = { conc; name; kind; prems = []; nest = true; eig = [] }
 
 (** id, and the trivial instances of arith (FALSE left, TRUE right). *)
 let id (s : Seq.t) =
@@ -389,7 +336,7 @@ let star_l ?fresh (s : Seq.t) f =
       let p2 = Seq.add_ante [ Mem (mu, t, a); Mem (t', mu, r) ] s' |> Seq.add_succ [ Mem (mu, t, REps) ] in
       let a1, pr1 = tp_rule s p1 and a2, _ = tp_rule s p2 in
       let pp = (tag (Seq.TMem (t', t, r)), tag (Seq.TMem (t', mu, r))) in
-      checked { conc = s; name = "in-*-L"; kind = Logical; prems = [ (p1, a1, pr1); (p2, Tagpairs.add pp a2, Tagpairs.singleton pp) ]; nest = true; eig = [ (match mu.base with SV v -> v | Eps -> "") ] }
+      { conc = s; name = "in-*-L"; kind = Logical; prems = [ (p1, a1, pr1); (p2, Tagpairs.add pp a2, Tagpairs.singleton pp) ]; nest = true; eig = [ (match mu.base with SV v -> v | Eps -> "") ] }
   | _ -> fail "in-*-L"
 
 (** prefix: Q(tau'), tau' in tau.alpha give Q(tau). *)
@@ -414,10 +361,9 @@ let free (s : Seq.t) =
       (function
         | Mem (t1, t2, REps) -> (
             match (List.rev t1.path, List.rev t2.path) with
-            (* tau.# and tau.$ abbreviate n_F and n_F - 1 of the frame:
-               distinct from each other, but not from a number *)
+            (* two numeric last letters; tau.# and tau.$ stand for numbers
+               that depend on the frame (doc/calculus.md) *)
             | L i :: _, L j :: _ -> i <> j
-            | Hash :: _, Dollar :: _ | Dollar :: _, Hash :: _ -> true
             | _ :: _, _ :: _ -> false
             | _ :: _, [] -> t2.base = Eps
             | _ -> false)
@@ -527,12 +473,13 @@ let line_st (s : Seq.t) tau i = match cur_proc s tau with Some p when i = n_of p
 let theta (s : Seq.t) tau i = match cur_proc s tau with Some p when Seq.hasQ s (line_st s tau i) -> Some p | _ -> None
 
 (** The line of the letter [a] after the frame tau: i for i, n_F for #
-    and n_F - 1 for $ (if the procedure F of tau is known). *)
+    and n_F - 1 for $ (if the procedure F of tau is known, with n_F >= 1
+    for $). *)
 let line_of (s : Seq.t) tau a =
   match a with
   | L i -> Some i
   | Hash -> Option.map n_of (cur_proc s tau)
-  | Dollar -> Option.map (fun p -> n_of p - 1) (cur_proc s tau)
+  | Dollar -> ( match cur_proc s tau with Some p when n_of p >= 1 -> Some (n_of p - 1) | _ -> None)
 
 (** The return state tau# in Req (Fig. 4 of [1]): the state term tau.#
     (tau.n_F, doc/calculus.md) if Q(tau.#) is in the antecedent. *)
@@ -680,7 +627,7 @@ let tar_norm (s : Seq.t) =
         | _ -> None)
     | Seq.TMem (a, b, r) -> Some (Seq.TMem (g a, g b, r))
   in
-  checked { conc = s; name = "tar-norm"; kind = Program; prems = [ (p, tp_map ~f:map_tv s p, Tagpairs.empty) ]; nest = true; eig = [] }
+  { conc = s; name = "tar-norm"; kind = Program; prems = [ (p, tp_map ~f:map_tv s p, Tagpairs.empty) ]; nest = true; eig = [] }
 
 (** The branching rule in-any-L (Fig. 4 of [1]): with Q(t'), Q(t) and
     tar(t) = F in the antecedent, t' in t.any splits into t' in t.a for the
@@ -906,7 +853,7 @@ let rep (s : Seq.t) f =
   let p = Seq.mk (List.map sub (Seq.ante s)) (List.map sub (Seq.succ s)) in
   if Seq.equal p s then fail "rep: nothing replaced";
   let tps = tp_map ~f:(Seq.subst_tv ~st:[ (x, t) ]) s p in
-  checked { conc = s; name = "in-eps-L*"; kind = Logical; prems = [ (p, tps, Tagpairs.empty) ]; nest = true; eig = [] }
+  { conc = s; name = "in-eps-L*"; kind = Logical; prems = [ (p, tps, Tagpairs.empty) ]; nest = true; eig = [] }
 
 (** re*: the normal form of a rigid formula under the rewrite rules whose
     requirements are present. Every replacement goes to an earlier state

@@ -172,16 +172,23 @@ let tar_of ex w = try Hashtbl.find ex.tar w with Not_found -> -1
 let proc_of ex w = match split_last w with None -> -1 | Some (s, _) -> tar_of ex s
 
 (* the word of a state term: # and $ after a frame w stand for n_F and
-   n_F - 1 (F = tar(w)); after a word that is not a frame, for a letter
-   that no state has *)
+   n_F - 1 (F = tar(w), n_F >= 1 for $); otherwise for 0 and 1, one
+   choice of the structure (doc/calculus.md), so that w.# and w.$ are no
+   states *)
 let state_of ex env tau =
   let b = match tau.base with Eps -> [] | SV v -> ( try List.assoc v env.e_sv with Not_found -> failwith ("unbound state variable " ^ v)) in
   List.fold_left
     (fun w a ->
-      (* not a frame: tau.# and tau.$ are undefined (doc/calculus.md); -2 is a
-         placeholder of the test semantics *)
-      let n () = match n_frame ex.prog ex.tar w with Some n -> n | None -> -2 in
-      w @ [ (match a with L i -> L i | Hash -> L (n ()) | Dollar -> L (n () - 1)) ])
+      let n = n_frame ex.prog ex.tar w in
+      w
+      @ [
+          (match (a, n) with
+          | L i, _ -> L i
+          | Hash, Some n -> L n
+          | Hash, None -> L 0
+          | Dollar, Some n when n >= 1 -> L (n - 1)
+          | Dollar, _ -> L 1);
+        ])
     b tau.path
 
 let mem_at ex w = try Hashtbl.find ex.vals w with Not_found -> { arrays = SM.empty; default = (fun _ _ -> 0) }

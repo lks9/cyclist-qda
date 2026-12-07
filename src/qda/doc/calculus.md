@@ -59,7 +59,7 @@ The rules `parent`, `free`, `free-eps` and `cancel` of Fig. 3 of [1]
 (states are words, and every state other than `eps` has a parent) are
 `Kernel.parent` (premises `tau in eps.eps`, and `Q(mu), tau in mu.any`
 for a fresh `mu`), `Kernel.free` (an axiom for `tau.a in tau'.b.eps` with
-numbers `a != b` or `{a, b} = {#, $}`, and for `tau.a in eps.eps`) and `Kernel.cancel`.
+numbers `a != b`, and for `tau.a in eps.eps`) and `Kernel.cancel`.
 
 ## Program rules
 
@@ -101,27 +101,22 @@ known, so that a return state needs no fresh variable:
   is known and `n_o < 0`. `in-eps-L` then replaces `tau'` by `tau.o`.
 * Since `n_F` may be any number while `F` is unknown, no rule may tell
   `tau.#` or `tau.$` from `tau.k` syntactically: `free` only applies to
-  two numeric last letters, or to `#` against `$` (`n_F != n_F - 1`).
-* `tau.#` is defined only if `tau` is a frame, `tau.$` only if it is the
-  frame of a procedure with a line. QDA formulas have no such terms (the
-  parser reads `#` and `$` only as relations); the calculus brings them
-  in. A sequent holds where its terms are defined: its terms `tau.o` are
-  an implicit guard of its antecedent, so `free` and `arith` never meet
-  an undefined term, and a Q or membership atom with an undefined term
-  is false. A rule must then not let a premise depend on a term that the
-  conclusion does not make defined (`Kernel.checked`, for every rule but
-  `subst`, whose premise has the conclusion as instance): every term
-  `tau.o` of a premise occurs in the conclusion (`tau.$` for `tau.#`), or
-  the antecedent of the conclusion or of the premise makes it defined,
-  by `Q` of, or a membership with, a term `tau.o.v` or `tau.k.v` (a
-  frame with a child has a line), by a membership in `tau.o`, or by
-  `@tau &tar == F` (`n_F >= 1` for `$`). `wk` and every rule whose
-  premises have only terms of the conclusion meet this; `cut` with a
-  formula `@w.# phi` needs a guard of `w`, which the guard of the
-  conclusion does not give if `w` is new.
-* The semantics (`Exec`) evaluates `tau.#` and `tau.$` by `n_F` of the
-  frame of `tau`; for any other `tau` it uses a placeholder letter, which
-  only the tests see.
+  two numeric last letters.
+* If `tau` is not a frame (or, for `$`, the frame of a procedure
+  without a line), `tau.#` and `tau.$` stand for some `tau.k` and
+  `tau.k'`, fixed by the structure for each `tau`. A sequent is valid
+  if it is true for every such choice. Where `tau` is not a frame, these
+  words are no states (a word that is not a frame has no child in `Q`),
+  so `Q(tau.o)` is false there; labels at them have arbitrary values,
+  like labels at any other word that is no state. At a frame without a
+  line, `tau.$` may be the return state `tau.0`; no rule reads it as a
+  line there (`Kernel.line_of`). Every state term thus denotes a word, and no
+  rule needs a condition on the terms it brings in (`cut` included). No
+  rule may rely on the choice: rules that use `n_F` require `@tau &tar
+  == F` (`in-o-R`, `tar-norm`) or `Q` of the return state
+  (`Kernel.return_of`). QDA formulas have no such terms (the parser reads `#`
+  and `$` only as relations); the calculus brings them in. The test
+  semantics (`Exec`) takes the choice `k = 0`, `k' = 1`.
 
 For an extern procedure `n_F` is not known; its return state is
 `tau.#` all the same.
