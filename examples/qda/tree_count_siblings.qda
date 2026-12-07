@@ -4,13 +4,11 @@
 // and again with smaller and smaller negative heights, and childrenBody
 // would still hold (negative/tree_count_siblings_nobound.qda).
 
+//
+// The body specifications are read from tree_count_siblings_impl.qda, which proves them for an
+// implementation (assume_file).
 program "tree_count.repeat";
 
-assume childrenBody: &tar == CHILDREN
-    && (exists<0> entry. [any*](&tar == COUNT && <0>(height < @entry height)
-                                -> <#>(0 <= count && (0 < height -> 1 <= count))))
-    && (exists<0> entry. [any*](&tar == CHILDREN && <0>(0 <= height && height < @entry height)
-                                -> <#>(0 <= count)))
-  -> <#>(0 <= count);
+assume_file "tree_count_siblings_impl.qda";
 
 assert countPost: &tar == COUNT -> <#>(0 <= count && (0 < height -> 1 <= count));

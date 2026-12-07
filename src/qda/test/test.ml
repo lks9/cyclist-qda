@@ -158,6 +158,12 @@ let () =
       | [ (p, _, _) ] when FS.mem (mkQ (h +/ Hash)) p.ante && FS.mem (mkQ (h2 +/ L 0)) p.ante -> ()
       | _ -> K.fail "not in normal form");
   rejects "tar-norm: h.# and h.3 are not related without tar(h)" (fun () -> K.tar_norm (Seq.mk [ mkQ (h +/ L 3); mkQ (h +/ Hash) ] []));
+  (* in-any* (extension): below a state below h is below h *)
+  let below = Mem (x, h, RStar (RLet (L 3))) and yx = Mem (h2, x, RStar RAny) in
+  accepts "in-any*: x in h.3*, y in x.(any*) give y in h.(any*)" (fun () -> K.mem_any_star (Seq.mk [ below; yx ] [ Mem (h2, h, RStar RAny) ]));
+  rejects "in-any*: not from y in x.3* (the relation of y must be any*)" (fun () ->
+      K.mem_any_star (Seq.mk [ below; Mem (h2, x, RStar (RLet (L 3))) ] [ Mem (h2, h, RStar RAny) ]));
+  rejects "in-any*: not without x below h" (fun () -> K.mem_any_star (Seq.mk [ yx ] [ Mem (h2, h, RStar RAny) ]));
   rejects "free: h.# and h.3 are not distinct without tar(h)" (fun () -> K.free (Seq.mk [ Mem (h +/ Hash, h +/ L 3, REps) ] []));
   (* tau.# denotes a word for every tau: a cut may bring it in *)
   let pxr = Lab (x +/ Hash, Cmp (Le, Var ("i", Num 0), Num 0)) in
@@ -167,6 +173,29 @@ let () =
       let f = Mem (rho, h, RDollar) in
       let a = K.mem_o_l (Seq.mk [ K.tar_eq h 1; f ] []) f in
       if a.prems <> [] then K.fail "a premise");
+
+  (* assume_file: each file once (no cycle, no two ways to a file) *)
+  let dir = Filename.concat (Filename.get_temp_dir_name ()) (Printf.sprintf "qda-test-%d" (Unix.getpid ())) in
+  (try Unix.mkdir dir 0o700 with Unix.Unix_error (Unix.EEXIST, _, _) -> ());
+  let write n s = let oc = open_out (Filename.concat dir n) in output_string oc s; close_out oc in
+  write "p.repeat" "fn F()\n";
+  write "a.qda" "program \"p.repeat\";\nassume_file \"b.qda\";\n";
+  write "b.qda" "program \"p.repeat\";\nassume_file \"a.qda\";\n";
+  write "c.qda" "program \"p.repeat\";\nassume_file \"d.qda\";\nassume_file \"e.qda\";\n";
+  write "d.qda" "program \"p.repeat\";\nassume_file \"e.qda\";\n";
+  write "e.qda" "program \"p.repeat\";\nassert t: &tar == F -> TRUE;\n";
+  let parse_fails what n =
+    match Parse.parse_input_file (Filename.concat dir n) with
+    | _ -> report false what "accepted"
+    | exception Parse.Parse_error m -> report true what ("rejected (" ^ m ^ ")")
+  in
+  parse_fails "assume_file: a cycle" "a.qda";
+  parse_fails "assume_file: two ways to a file" "c.qda";
+  report
+    (match Parse.parse_input_file (Filename.concat dir "d.qda") with i -> List.exists (fun (g : Parse.goal) -> g.gname = "t" && g.gassume) i.goals | exception _ -> false)
+    "assume_file: a chain" "";
+  List.iter (fun n -> Sys.remove (Filename.concat dir n)) [ "p.repeat"; "a.qda"; "b.qda"; "c.qda"; "d.qda"; "e.qda" ];
+  Unix.rmdir dir;
 
   if !failures > 0 then (
     Printf.printf "%d test(s) failed\n" !failures;

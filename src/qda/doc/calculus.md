@@ -61,6 +61,24 @@ The rules `parent`, `free`, `free-eps` and `cancel` of Fig. 3 of [1]
 for a fresh `mu`), `Kernel.free` (an axiom for `tau.a in tau'.b.eps` with
 numbers `a != b`, and for `tau.a in eps.eps`) and `Kernel.cancel`.
 
+**`in-any*` (extension).** `Kernel.mem_any_star` is an axiom not in
+[1]:
+
+    Gamma, tau' in tau.alpha, sigma in tau'.(any* ) => sigma in tau.(any* ), Delta
+
+for every relation `alpha`. It is sound: `tau' = tau.w` for a word `w`
+of `alpha` and `sigma = tau'.v`, so `sigma = tau.w.v`, and every word is
+in `any*`. It has no premises, so it adds no thread. It is admissible in
+the cyclic calculus: the left membership rules decompose `tau' in
+tau.alpha` (for a star, `in-*-L` with a back-link from `mu in tau.a`,
+`tau' in mu.a*` to the conclusion at `mu`), and the right rules give
+`sigma in tau.(any* )` from `sigma in mu.(any* )` and `mu in tau.a`
+(`in-*-R`, `in-any-R`). The rule only spares these cycles, which a finite
+schema of a derived rule cannot hold (`Kernel.make_schema` has no buds, and a
+back-link by `subst` is not sound under the context of an instance). The
+provers use it where a frame inside a frame inherits a hypothesis
+`[any*] phi` (doc/strategy.md, "Relies").
+
 ## Program rules
 
 The program enters the rules through `&tar` and the program itself: the

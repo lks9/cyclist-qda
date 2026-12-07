@@ -1,11 +1,14 @@
-// Insertion sort by an external comparison CMP, for any total order: Le is
-// an uninterpreted relation between integers, of which only transitivity
-// and totality are known (so also total preorders, e.g. a comparison by a
-// key, where different elements may be equivalent; reflexivity follows from
-// totality, antisymmetry is not needed), and CMP is only known by its
-// contract (an assumption about unknown code). The assertions hold for every
+// Insertion sort by a comparison CMP of the caller (unknown code), for any
+// total order: Le is an uninterpreted relation between integers, of which
+// only transitivity and totality are known (so also total preorders, e.g.
+// a comparison by a key, where different elements may be equivalent;
+// reflexivity follows from totality, antisymmetry is not needed). ASORT is
+// a library procedure: its body specification asortBody is proved from its
+// code, for every frame of CMP inside it that satisfies the contract of a
+// comparison (a rely; the loops of ASORT inherit it). It holds for every
 // interpretation of Le that satisfies the axioms and every implementation
-// of CMP that satisfies its contract.
+// of CMP that satisfies the rely; adt_sort_asc.qda and adt_sort_desc.qda
+// read it (assume_file) for an implementation of CMP each.
 
 program "adt_sort.repeat";
 
@@ -14,28 +17,32 @@ relation Le/2;
 axiom leTrans: forall x. forall y. forall z. (Le(x, y) && Le(y, z) -> Le(x, z));
 axiom leTotal: forall x. forall y. (Le(x, y) || Le(y, x));
 
-// the contract of the external comparison, extern CMP(a, i, j, c) (not
-// proved: assumed): c = 1 iff a[i] is not above a[j] in the order Le
-assume cmpSpec: &tar == CMP -> exists<0> old.
-  <#>(c == 1 <-> Le(@old (a[i]), @old (a[j])));
-
 define Sorted(A, l, h) := forall k. (l < k && k < h -> Le(A[k-1], A[k]));
 
-define asortPre := &tar == ASORT;
+// the contract of a comparison CMP(a, i, j, c): c = 1 iff a[i] is not
+// above a[j] in the order Le
+define CmpSpec := exists<0> old. <#>(c == 1 <-> Le(@old (a[i]), @old (a[j])));
 
-assert aOuterInv: asortPre -> exists<0> old.
+// the contract of a sort ASORT(a, len)
+define SortSpec := exists<0> old. <#>(Sorted(a, 0, @old len) && Perm(a, @old a, 0, @old len));
+
+// every frame of CMP inside the frame satisfies the contract (the rely)
+define Rcmp := exists<0> e. [any*](&tar == CMP -> CmpSpec);
+
+define asortPre := &tar == ASORT && Rcmp;
+
+assert_helper aOuterInv: asortPre -> exists<0> old.
   [1.$*.0](1 <= pos && len == @old len && Sorted(a, 0, pos) && Perm(a, @old a, 0, len));
 
-assert aInnerInv: asortPre -> exists<0> old. [1.$*.1] exists<0> e.
+assert_helper aInnerInv: asortPre -> exists<0> old. [1.$*.1] exists<0> e.
   [$*.0](1 <= pos && pos <= @e pos && @e pos < @old len
          && Sorted(a, 0, pos) && Sorted(a, pos, @e pos + 1)
          && (pos < @e pos -> Le(a[pos-1], a[pos+1]))
          && Perm(a, @old a, 0, @old len)
          && forall k. (@e pos < k -> a[k] == @e (a[k])));
 
-assert aInnerRet: asortPre -> exists<0> old. [1.$*.1] exists<0> e.
+assert_helper aInnerRet: asortPre -> exists<0> old. [1.$*.1] exists<0> e.
   [#](Sorted(a, 0, @e pos + 1) && Perm(a, @old a, 0, @old len)
       && forall k. (@e pos < k -> a[k] == @e (a[k])));
 
-assert aSortPost: asortPre -> exists<0> old.
-  <#>(Sorted(a, 0, @old len) && Perm(a, @old a, 0, @old len));
+assert asortBody: asortPre -> SortSpec;

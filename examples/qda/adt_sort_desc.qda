@@ -1,36 +1,16 @@
-// adt_sort.qda with an implementation of CMP (adt_sort_desc.repeat), so
-// that ASORT sorts in descending order: the order Le is defined, its axioms
-// and the contract of CMP (cmpSpec) are proved instead of assumed, and the
-// assertions about ASORT are those of adt_sort.qda, proved from cmpSpec.
+// The client of adt_sort.qda (descending order): ASORT is unknown code
+// here, known only by the body specification asortBody that adt_sort.qda
+// proves for every order Le with its axioms (assume_file). The order Le is
+// defined; then the axioms of adt_sort.qda about it (leTrans, leTotal)
+// are assertions here. The contract of CMP (cmpSpec) is proved from its
+// code, and from both the result of ASORT (aSortPost): every frame of CMP
+// inside ASORT satisfies the rely of asortBody.
 
 program "adt_sort_desc.repeat";
 
+assume_file "adt_sort.qda";
+
 define Le(x, y) := y <= x;
 
-assert leTrans: forall x. forall y. forall z. (Le(x, y) && Le(y, z) -> Le(x, z));
-assert leTotal: forall x. forall y. (Le(x, y) || Le(y, x));
-
-// the contract of the comparison: c = 1 iff a[i] is not above a[j] in Le
-assert cmpSpec: &tar == CMP -> exists<0> old.
-  <#>(c == 1 <-> Le(@old (a[i]), @old (a[j])));
-
-define Sorted(A, l, h) := forall k. (l < k && k < h -> Le(A[k-1], A[k]));
-
-define asortPre := &tar == ASORT;
-
-assert aOuterInv: asortPre -> exists<0> old.
-  [1.$*.0](1 <= pos && len == @old len && Sorted(a, 0, pos) && Perm(a, @old a, 0, len));
-
-assert aInnerInv: asortPre -> exists<0> old. [1.$*.1] exists<0> e.
-  [$*.0](1 <= pos && pos <= @e pos && @e pos < @old len
-         && Sorted(a, 0, pos) && Sorted(a, pos, @e pos + 1)
-         && (pos < @e pos -> Le(a[pos-1], a[pos+1]))
-         && Perm(a, @old a, 0, @old len)
-         && forall k. (@e pos < k -> a[k] == @e (a[k])));
-
-assert aInnerRet: asortPre -> exists<0> old. [1.$*.1] exists<0> e.
-  [#](Sorted(a, 0, @e pos + 1) && Perm(a, @old a, 0, @old len)
-      && forall k. (@e pos < k -> a[k] == @e (a[k])));
-
-assert aSortPost: asortPre -> exists<0> old.
-  <#>(Sorted(a, 0, @old len) && Perm(a, @old a, 0, @old len));
+assert_helper cmpSpec: &tar == CMP -> CmpSpec;
+assert aSortPost: &tar == ASORT -> SortSpec;

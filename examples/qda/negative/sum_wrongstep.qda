@@ -5,12 +5,8 @@
 
 program "sum_wrongstep.repeat";
 
-assume foldBody: &tar == FOLD
-    && (exists<0> e. [any*](&tar == STEP -> exists<0> old. <#>(@old acc <= res)))
-    && (exists<0> e. [any*](&tar == FOLD && <0>(0 <= n && n < @e n)
-                            -> exists<0> old. <#>(@old acc <= acc)))
-  -> exists<0> old. <#>(@old acc <= acc);
+assume_file "../fold.qda";
 
-assert stepMono: &tar == STEP -> exists<0> old. <#>(@old acc <= res);
-assert foldMono: &tar == FOLD -> exists<0> old. <#>(@old acc <= acc);
+assert_helper stepMono: &tar == STEP -> exists<0> old. <#>(@old acc <= res);
+assert_helper foldMono: &tar == FOLD -> exists<0> old. <#>(@old acc <= acc);
 assert sumPost: &tar == SUM -> <#>(0 <= acc);

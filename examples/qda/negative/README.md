@@ -18,5 +18,7 @@ expected results).
 | `qsort_loop.qda` / `qsort_loop.repeat` | QSORT calls itself with the same bounds (non-terminating recursion) |
 | `cmp_wrongcmp.qda` / `cmp_wrongcmp.repeat` | CMP compares the wrong way round (`a[i] <= a[i-1]`): its contract does not hold and the array is not sorted |
 | `adt_nototal.qda` (uses `../adt_sort.repeat`) | the order `Le` lacks the totality axiom: after `c != 1`, `Le(a[pos], a[pos-1])` does not follow, so the swap need not sort |
+| `adt_wrongcmp.qda` (uses `../adt_sort_desc.repeat`, `../adt_sort.qda`) | a client of adt_sort with `Le` ascending but CMP descending: the contract of CMP does not hold, so the rely of `asortBody` is not known; only the axioms of `Le` are proved |
+| `adt_wrongrely.qda` (uses `../adt_sort.repeat`) | the rely of `asortBody` the wrong way round (`c == 1` iff `Le(a[j], a[i])`): ASORT does not sort in `Le` |
 | `merge_wrongcmp.qda` / `merge_wrongcmp.repeat` | TRYL takes the larger head (`a[i] < a[j]` instead of `a[j] < a[i]`): the merge is not sorted |
 | `gcd_noterm.qda` / `gcd_noterm.repeat` | SUB does not subtract: GCD does not terminate if `a != b`; the variant assertion `gcdVar` and `gcdRet` are false |

@@ -3,18 +3,12 @@
 // with a smaller height. Both are known only by their body
 // specifications; countPost is proved from them.
 
+//
+// The body specifications are read from tree_count_visitors_impl.qda, which proves them for an
+// implementation (assume_file).
 program "tree_count_visitors.repeat";
 
-assume childrenBody: &tar == CHILDREN
-    && (exists<0> entry. [any*](&tar == COUNT && <0>(height < @entry height)
-                                -> <#>(0 <= count && (0 < height -> 1 <= count))))
-    && (exists<0> entry. [any*](&tar == SIBLING && <0>(0 <= height && height < @entry height)
-                                -> <#>(0 <= count)))
-  -> <#>(0 <= count);
+assume_file "tree_count_visitors_impl.qda";
 
-assume siblingBody: &tar == SIBLING
-    && (exists<0> entry. [any*](&tar == COUNT && <0>(height < @entry height)
-                                -> <#>(0 <= count && (0 < height -> 1 <= count))))
-  -> <#>(0 <= count);
 
 assert countPost: &tar == COUNT -> <#>(0 <= count && (0 < height -> 1 <= count));

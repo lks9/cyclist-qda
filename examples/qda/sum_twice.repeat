@@ -1,0 +1,12 @@
+// A program that uses SUM of sum.repeat, which uses the library procedure
+// FOLD of fold.repeat: TWICE adds the sum of the positive elements of
+// a[0..n-1] to itself. SUM, FOLD and STEP are unknown code here.
+
+extern FOLD(a, n, acc)
+extern STEP(acc, x, res)
+extern SUM(a, n, acc)
+
+fn TWICE(a, n, acc)
+  0 call SUM(a, n, ref s)
+  1 call SUM(a, n, ref t)
+  2 acc = s + t

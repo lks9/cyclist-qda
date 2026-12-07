@@ -1,28 +1,10 @@
-// adt_sort.repeat with an implementation of CMP: c = 1 iff a[i] >= a[j],
-// so ASORT sorts in descending order.
+// A program that uses the library procedure ASORT of adt_sort.repeat,
+// with its own comparison CMP: c = 1 iff a[i] >= a[j], so ASORT sorts in
+// descending order.
+
+extern ASORT(a, len)
 
 fn CMP(a, i, j, c)
   0 c = 1
   1 if a[j] <= a[i] return
   2 c = 0
-
-fn ASORT(a, len)
-  0 pos = 1
-  1 call ASORT_LOOP(ref a, len, pos)
-
-fn ASORT_LOOP(a, len, pos)
-  0 if len <= pos return
-  1 call AINSERT(ref a, pos)
-  2 pos = pos + 1
-  3 repeat
-
-fn AINSERT(a, pos)
-  0 j = pos - 1
-  1 call CMP(a, j, pos, ref c)
-  2 if c == 1 return
-  3 t = a[pos]
-  4 a[pos] = a[pos-1]
-  5 a[pos-1] = t
-  6 pos = pos - 1
-  7 if pos <= 0 return
-  8 repeat

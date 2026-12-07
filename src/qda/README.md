@@ -127,7 +127,32 @@ proved assertion it is a hypothesis, and if it is of the form `&tar == F
 are trusted: an assertion that is proved holds for every interpretation of
 the relations that satisfies the axioms and every program (every
 implementation of the extern procedures) that satisfies the assumptions.
-The output lists them (`AXIOM`, `ASSUMED`). See `examples/qda/adt_sort.qda`.
+The output lists them (`AXIOM`, `ASSUMED`). See `examples/qda/dice.qda`.
+
+An assumption that another input file proves is read from that file:
+
+```
+assume_file "adt_sort.qda";
+define Le(x, y) := y <= x;
+```
+
+The assertions of `adt_sort.qda` (path relative to the input file) and
+its assumptions are assumptions here, with its abbreviations; an
+assertion declared by `assert_helper` instead of `assert` is proved the
+same way but not read (e.g. the loop invariants of a library procedure).
+A relation of that file is replaced by an abbreviation of the same name
+and arity defined here (before or after the `assume_file`): then the axioms of that
+file about it are assertions here (proof obligations), otherwise its
+relations and axioms are read as such. Its assertions are about its own
+program: a procedure in both programs must have the same parameters, and
+if it has a body in both, the same body; a procedure that is `extern`
+there may be anything here (`examples/qda/adt_sort_asc.qda` reads the
+library `adt_sort.qda`, `examples/qda/sum.qda` reads `fold.qda`). A file read by `assume_file` may read others itself; what it reads is
+read with it, and a relation of such a file that it defines is replaced
+there (the axioms about it are its assertions). Each file is read once
+for an input file: a file reached twice, by a cycle or by two ways, is an
+error (`examples/qda/sum_twice.qda` reads `sum.qda`, which reads
+`fold.qda`).
 
 Unknown code may call procedures of the program back. A *body
 specification*
@@ -151,7 +176,10 @@ conditions. As an assertion about a procedure with a body, a body
 specification is proved from its code, and then the recursion uses it
 instead of the code. See `examples/qda/tree_count*.qda`, and
 `examples/qda/sum.qda` and `examples/qda/fold.qda` for a library procedure
-that calls back a procedure of the program.
+that calls back a procedure of the program, and
+`examples/qda/adt_sort_asc.qda` and `examples/qda/adt_sort.qda` for one
+with loops, which inherit the conjuncts about the frames inside
+(doc/strategy.md, "Relies").
 
 ## Usage
 

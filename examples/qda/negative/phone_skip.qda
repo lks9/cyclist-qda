@@ -11,13 +11,13 @@ assume writeRet: &tar == WRITE -> <#>TRUE;
 
 // one iteration: found reports a hit, and on a hit CONNECT is called
 // with n in line 2
-assert ifFound: &tar == DIAL_IF -> exists<0> e. <#>(found == 1 <-> @e (n == nums[i]));
-assert ifConnect: &tar == DIAL_IF -> exists<0> e.
+assert_helper ifFound: &tar == DIAL_IF -> exists<0> e. <#>(found == 1 <-> @e (n == nums[i]));
+assert_helper ifConnect: &tar == DIAL_IF -> exists<0> e.
   (@e (n == nums[i]) -> <2>(&tar == CONNECT && <0>(x == @e n)));
 
 // the loop: if n is among nums[i..len-1], some iteration ($*) calls
 // CONNECT with n (in line 1.2 of the iteration)
-assert loopConnect: &tar == DIAL_LOOP && <0>(exists k. (i <= k && k < len && nums[k] == n))
+assert_helper loopConnect: &tar == DIAL_LOOP && <0>(exists k. (i <= k && k < len && nums[k] == n))
   -> exists<0> e. <$*.1.2>(&tar == CONNECT && <0>(x == @e n));
 
 // the property of the dissertation: if the number read (state s, line 2)

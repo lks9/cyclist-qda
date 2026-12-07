@@ -18,14 +18,14 @@ define mergePre := &tar == MERGE && <0>(lo < mid && mid < hi
 define msPre    := &tar == MSORT && <0>(0 <= lo && lo <= hi);
 
 // HLOOP (line 2 of HALF), at the start of every iteration
-assert hlInv: halfPre -> exists<0> old. [2] exists<0> e.
+assert_helper hlInv: halfPre -> exists<0> old. [2] exists<0> e.
   [$*.0](@old lo <= m && m <= k && k <= @old hi && m - @old lo == @old hi - k);
 
 // the contract of HALF
-assert halfPost: halfPre -> exists<0> old. <#>(@old lo < m && m < @old hi);
+assert_helper halfPost: halfPre -> exists<0> old. <#>(@old lo < m && m < @old hi);
 
 // MLOOP (line 3 of MERGE): b[lo..k) is sorted and not larger than the heads
-assert mlInv: mergePre -> exists<0> old. [3] exists<0> e.
+assert_helper mlInv: mergePre -> exists<0> old. [3] exists<0> e.
   [$*.0](@old lo <= i && i <= mid && mid <= j && j <= hi && k == i + j - mid
          && mid == @old mid && hi == @old hi
          && Sorted(a, @old lo, mid) && Sorted(a, mid, hi)
@@ -35,14 +35,14 @@ assert mlInv: mergePre -> exists<0> old. [3] exists<0> e.
          && forall k. (a[k] == @old (a[k])));
 
 // CLOOP (line 5 of MERGE): a[lo..i) is a copy of b[lo..i)
-assert clInv: mergePre -> exists<0> old. [5] exists<0> e.
+assert_helper clInv: mergePre -> exists<0> old. [5] exists<0> e.
   [$*.0](@old lo <= i && i <= hi && hi == @old hi
          && Sorted(b, @old lo, @old hi)
          && (forall k. (@old lo <= k && k < i -> a[k] == b[k]))
          && Down(@old lo) && Up(@old hi));
 
 // the contract of MERGE
-assert mergePost: mergePre -> exists<0> old.
+assert_helper mergePost: mergePre -> exists<0> old.
   <#>(Sorted(a, @old lo, @old hi) && Down(@old lo) && Up(@old hi));
 
 // MSORT sorts a[lo..hi) and keeps a outside (recursive). The frame alone

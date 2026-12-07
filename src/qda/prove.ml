@@ -41,7 +41,12 @@ let run file trace print =
    with Kernel.Inapplicable msg ->
      Printf.eprintf "a derived rule is not justified: %s\n" msg;
      exit 2);
-  let inp = Parse.parse_input_file file in
+  let inp =
+    try Parse.parse_input_file file
+    with Parse.Parse_error msg ->
+      Printf.eprintf "cyclist: %s\n" msg;
+      exit 124
+  in
   Kernel.prog := inp.program;
   Smt.relations := inp.relations;
   Smt.axioms := List.map snd inp.axioms;

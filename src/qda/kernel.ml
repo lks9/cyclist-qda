@@ -152,6 +152,14 @@ let id (s : Seq.t) =
 let mem_empty_l (s : Seq.t) =
   if FS.exists (function Mem (_, _, REmpty) -> true | _ -> false) s.ante then axiom s "in-empty-L" else fail "in-empty-L"
 
+(** in-any* (extension, doc/calculus.md): tau' in tau.alpha and sigma in
+    tau'.(any* ) give sigma in tau.(any* ), for every relation alpha: a
+    state below a state below tau is below tau (tau' = tau.w, sigma =
+    tau'.v, and w.v is a word of any* ). *)
+let mem_any_star (s : Seq.t) =
+  let below y t = FS.exists (function Mem (y', x, RStar RAny) when y' = y -> FS.exists (function Mem (x', t', _) -> x' = x && t' = t | _ -> false) s.ante | _ -> false) s.ante in
+  if FS.exists (function Mem (y, t, RStar RAny) -> below y t | _ -> false) s.succ then axiom s "in-any*" else fail "in-any*"
+
 (** arith: the rigid formulas of the sequent are arithmetically valid. [hyps]
     and [goals] may restrict the formulas sent (weakening). *)
 let arith ?hyps ?goals (s : Seq.t) =

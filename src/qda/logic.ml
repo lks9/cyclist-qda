@@ -682,6 +682,12 @@ let at tau f = norm_sf (Lab (tau, f))
     z: a rigid formula. *)
 let chi_x (r : Plan.record) zst x = at x (And (Cmp (Eq, Tar, Num r.g.id), At (x +/ L 0, chi_at r zst)))
 
+(** The rely hypotheses of the assertion at the frame x: conditions on the
+    frame where the assertion holds, which every frame inside it inherits
+    (an iteration from the previous one, the first from the frame of the
+    assertion). *)
+let rely_at (r : Plan.record) x = List.map (fun b -> at x b) r.rely
+
 (* ------------------------------------------------------------------------- *)
 (* The search                                                                *)
 (* ------------------------------------------------------------------------- *)
@@ -741,11 +747,27 @@ and star depth used s =
         (fun (l, n, eta) ->
           let f = subst_sf ~st:eta (chi_x l.r zz zz) in
           tr "invariant %s at %s" l.r.rname (string_of_st zz);
-          cut_with s f
-            ~first:(fun p1 -> by_basic ~focus:[ f ] ~label:".init" p1)
+          (* X(zz) and the rely hypotheses at zz, each by a cut whose first
+             premise is a basic dependent assertion *)
+          let rec cuts fs (s : Seq.t) k =
+            match fs with
+            | [] -> k s
+            | f :: rest when FS.mem f s.ante -> cuts rest s k
+            | f :: rest -> cut_with s f ~first:(fun p1 -> by_basic ~focus:[ f ] ~label:".init" p1) (fun s2 -> cuts rest s2 k)
+          in
+          cuts
+            (f :: rely_at l.r zz)
+            s
             (fun s2 ->
               let eta = (xv, x) :: (mv, zz) :: (Plan.zv, zz) :: eta in
-              use_lemma s2 n eta (function [ p ] -> Option.map (fun d -> [ d ]) (search (depth - 1) used p) | _ -> None)))
+              (* the rely hypotheses at the iteration x in zz.a*, from those
+                 at zz (in-any* ) *)
+              let rec at_x fs (s3 : Seq.t) =
+                match fs with
+                | [] -> use_lemma s3 n eta (function [ p ] -> Option.map (fun d -> [ d ]) (search (depth - 1) used p) | _ -> None)
+                | g :: rest -> cut_with s3 g ~first:(fun p1 -> Symex.inherit_rely p1 g Symex.close_trivial) (at_x rest)
+              in
+              at_x (rely_at l.r x) s2))
         tries
       |? fun () -> search (depth - 1) used s
 
@@ -1094,7 +1116,7 @@ let cyc_search ?bound ?cuts ?basic_cuts ?lemmas ?splits ?gens ?star_l ?basic (s 
 
 let prove_invariant (r : Plan.record) : string option =
   let m = stv mv [] and x = stv xv [] in
-  let comp = Seq.mk [ mkQ x; Mem (x, m, RStar r.step); chi_x r z m ] [ chi_x r z x ] in
+  let comp = Seq.mk ([ mkQ x; Mem (x, m, RStar r.step); chi_x r z m ] @ rely_at r m) [ chi_x r z x ] in
   prefix_name := "basic." ^ r.rname;
   st_search_what := "invariant " ^ r.rname;
   (* induction over the iterations (Lemma 8.1 of [1]): the search finds
@@ -1102,7 +1124,7 @@ let prove_invariant (r : Plan.record) : string option =
      dependent assertion) and the back-link to the companion *)
   let d =
     cyc_search comp ~basic_cuts:(fun s ->
-        FS.fold (fun f acc -> match f with Mem (_, t, RStar a) when a = r.step -> chi_x r z t :: acc | _ -> acc) s.ante [])
+        FS.fold (fun f acc -> match f with Mem (_, t, RStar a) when a = r.step -> (chi_x r z t :: rely_at r t) @ acc | _ -> acc) s.ante [])
   in
   match d with
   | Some d when D.check d && not (D.uses_program d) ->
@@ -1311,6 +1333,11 @@ let by_contracts ~(own : st) =
   in
   go
 
+(** The rely hypotheses of the contracts of a recursion (those of a loop
+    record): conditions on every frame of the group, inherited from the
+    frame of the caller. *)
+let cur_rely : form list ref = ref []
+
 (** A recursion found by Cyclist's search (the recursion scheme, Thm. 8.2
     and Fig. 6 of [1]), for a group of procedures that call each other (p
     first, the others with their assertions) and a set of terms ts, the
@@ -1345,8 +1372,11 @@ let by_contracts ~(own : st) =
     Its base cases follow from the body and those of the G_j. *)
 let prove_recursive_terms ?(others = []) ?(through = []) name (p : Program.proc) (a : form) (pre : form) (psi : form) (ts : term list) : D.t option =
   let u = sv uv and w = sv wv in
-  (* the precondition &tar == F /\ <0>pre at the frame x, decomposed *)
-  let pre_fs (q : Program.proc) x pre_q = K.tar_eq x q.id :: (if pre_q = Tru then [] else [ at (x +/ L 0) pre_q ]) in
+  (* the precondition &tar == F /\ <0>pre (and the rely hypotheses) at the
+     frame x, decomposed *)
+  let pre_fs (q : Program.proc) x pre_q =
+    K.tar_eq x q.id :: ((if pre_q = Tru then [] else [ at (x +/ L 0) pre_q ]) @ List.map (fun r -> at x r) !cur_rely)
+  in
   tr "recursion %s with terms (%s)" name (String.concat ", " (List.map string_of_term ts));
   st_search_what := "recursion " ^ name ^ " / terms (" ^ String.concat ", " (List.map string_of_term ts) ^ ")";
   let tv_k t x = norm_sf (Lab (eps, le (Num 0) (dist_t (x +/ L 0) t))) in
@@ -1669,7 +1699,7 @@ let prove_recursive_terms ?(others = []) ?(through = []) name (p : Program.proc)
       | Some (g, pre_g, psi_g) ->
           let entry c = match (pre_g, c) with Tru, Tru -> [] | _, Tru -> [ Dia (RLet (L 0), pre_g) ] | Tru, _ -> [ Dia (RLet (L 0), c) ] | _ -> [ Dia (RLet (L 0), And (pre_g, c)) ] in
           List.map
-            (fun c -> lab (ext x i) (Imp (conj (Cmp (Eq, Tar, Num g.id) :: entry c), psi_g)))
+            (fun c -> lab (ext x i) (Imp (conj ((Cmp (Eq, Tar, Num g.id) :: !cur_rely) @ entry c), psi_g)))
             (conds_at ?root ?s x i)
       | None -> []
     in
@@ -1886,14 +1916,19 @@ let contract_by_recursion (r : Plan.record) : string option =
   | None -> None
   | Some ret -> (
       let z = sv Plan.zv in
-      let a = And (Cmp (Eq, Tar, Num r.g.id), Dia (RLet (L 0), r.chi)) and psi = Dia (RHash, ret) in
+      let a = conj ((Cmp (Eq, Tar, Num r.g.id) :: r.rely) @ [ Dia (RLet (L 0), r.chi) ]) and psi = Dia (RHash, ret) in
       let f = Imp (a, psi) in
       prefix_name := "basic." ^ r.rname;
       (* the contracts of other records of G would summarise the frames of
          G, which the search executes instead *)
       let saved = !contracts in
       contracts := List.filter (fun c -> c.cproc <> r.g.id) saved;
-      let d = Fun.protect ~finally:(fun () -> contracts := saved) (fun () -> prove_recursive ("loop " ^ r.rname) r.g a r.chi psi) in
+      cur_rely := r.rely;
+      let d =
+        Fun.protect
+          ~finally:(fun () -> contracts := saved; cur_rely := [])
+          (fun () -> prove_recursive ("loop " ^ r.rname) r.g a r.chi psi)
+      in
       match d with
       | Some d when D.check d && not (D.uses_program d) -> (
           let gn = "recursion.general." ^ r.rname in

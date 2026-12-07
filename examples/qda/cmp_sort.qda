@@ -9,20 +9,20 @@ define Sorted(A, l, h) := forall k. (l < k && k < h -> A[k-1] <= A[k]);
 define csortPre := &tar == CSORT;
 
 // the contract of the comparison
-assert cmpSpec: (&tar == CMP && <0>(1 <= i)) -> exists<0> old.
+assert_helper cmpSpec: (&tar == CMP && <0>(1 <= i)) -> exists<0> old.
   <#>(c == 1 <-> @old (a[i-1]) <= @old (a[i]));
 
-assert cOuterInv: csortPre -> exists<0> old.
+assert_helper cOuterInv: csortPre -> exists<0> old.
   [1.$*.0](1 <= pos && len == @old len && Sorted(a, 0, pos) && Perm(a, @old a, 0, len));
 
-assert cInnerInv: csortPre -> exists<0> old. [1.$*.1] exists<0> e.
+assert_helper cInnerInv: csortPre -> exists<0> old. [1.$*.1] exists<0> e.
   [$*.0](1 <= pos && pos <= @e pos && @e pos < @old len
          && Sorted(a, 0, pos) && Sorted(a, pos, @e pos + 1)
          && (pos < @e pos -> a[pos-1] <= a[pos+1])
          && Perm(a, @old a, 0, @old len)
          && forall k. (@e pos < k -> a[k] == @e (a[k])));
 
-assert cInnerRet: csortPre -> exists<0> old. [1.$*.1] exists<0> e.
+assert_helper cInnerRet: csortPre -> exists<0> old. [1.$*.1] exists<0> e.
   [#](Sorted(a, 0, @e pos + 1) && Perm(a, @old a, 0, @old len)
       && forall k. (@e pos < k -> a[k] == @e (a[k])));
 

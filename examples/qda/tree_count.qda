@@ -9,12 +9,12 @@
 // proved, the contract of CHILDREN (childrenPost) follows from its body
 // specification and countPost, without a recursion.
 
+//
+// The body specifications are read from tree_count_impl.qda, which proves them for an
+// implementation (assume_file).
 program "tree_count.repeat";
 
-assume childrenBody: &tar == CHILDREN
-    && (exists<0> entry. [any*](&tar == COUNT && <0>(height < @entry height)
-                                -> <#>(0 <= count && (0 < height -> 1 <= count))))
-  -> <#>(0 <= count);
+assume_file "tree_count_impl.qda";
 
 assert countPost: &tar == COUNT -> <#>(0 <= count && (0 < height -> 1 <= count));
 assert childrenPost: &tar == CHILDREN -> <#>(0 <= count);

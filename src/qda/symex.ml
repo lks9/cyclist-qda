@@ -225,6 +225,7 @@ let rec close_goals ?(depth = 6) (s : Seq.t) : D.t option =
                        match try_ (fun () -> K.imp_r s f) with
                        | Some a -> all_prems s a (close_goals ~depth:(depth - 1))
                        | None -> None)
+                   | Lab (_, Box (RStar RAny, _)) -> inherit_rely s f (close_goals ~depth:(depth - 1))
                    | Lab (tau, (Dia (r, _) | ExB (r, _, _))) when not (isQ f) -> (
                        match cword s tau r with
                        | Some w -> (
@@ -259,6 +260,43 @@ and all_prems (s : Seq.t) (a : K.app) (k : Seq.t -> D.t option) =
 
 (** Decompose the antecedent (/\L, exists-L, <w>L, !L, \/L) and the
     succedent (->R, [w]R, forall-R, \/R, !R): one application. *)
+
+(** A rely hypothesis inherited (doc/strategy.md, "Relies"): the goal
+    [f] = @y [any*] phi from @w [any*] phi in the antecedent, by [alpha]R
+    with a fresh r in y.(any* ) and [alpha]L at r. r in w.(any* ) is
+    derivable by the membership plans if y is a word below w; from an atom
+    y in w.alpha it is cut in by in-any*. [k] closes the premise with
+    @r phi. *)
+and inherit_rely (s : Seq.t) f (k : Seq.t -> D.t option) =
+  match f with
+  | Lab (y, Box (RStar RAny, phi)) -> (
+      let around =
+        FS.elements s.ante |> List.filter_map (function Lab (w, Box (RStar RAny, phi')) as h when phi' = phi && w <> y -> Some h | _ -> None)
+      in
+      if around = [] then None
+      else
+        match try_ (fun () -> K.binder_r ~fresh:(fresh s "r") s f) with
+        | Some ({ prems = [ (p, _, _) ]; _ } as a) -> (
+            match FS.fold (fun g acc -> match g with Mem (r, y', RStar RAny) when y' = y && not (Seq.hasQ s r) -> Some r | _ -> acc) p.ante None with
+            | None -> None
+            | Some r ->
+                let at_r p h = match try_ (fun () -> K.witness_l p h r) with Some a2 -> all_prems p a2 k | None -> None in
+                let via_atom h =
+                  match h with
+                  | Lab (w, _) when FS.exists (function Mem (y', w', _) -> y' = y && w' = w | _ -> false) p.ante -> (
+                      match try_ (fun () -> K.cut p (Mem (r, w, RStar RAny))) with
+                      | Some ({ prems = [ (p1, _, _); (p2, _, _) ]; _ } as c) -> (
+                          match try_ (fun () -> K.mem_any_star p1) with
+                          | Some ax -> Option.map (fun d2 -> D.rule p c [ D.axiom p1 ax; d2 ]) (at_r p2 h)
+                          | None -> None)
+                      | _ -> None)
+                  | _ -> None
+                in
+                let d = List.find_map (fun h -> match at_r p h with Some d -> Some d | None -> via_atom h) around in
+                if d = None then tr "rely at %s: from none of %s" (string_of_st y) (String.concat ", " (List.map string_of_sf around));
+                Option.map (fun d -> D.rule s a [ d ]) d)
+        | _ -> None)
+  | _ -> None
 let invertible (s : Seq.t) : K.app option =
   let ante =
     FS.elements s.ante
@@ -335,13 +373,29 @@ let box_instances (s : Seq.t) =
                    let rec go (x : st) = match K.split_last x with Some (y, _) when y <> tau -> K.tar_of s y <> g && go y | _ -> true in
                    go t'
                  in
-                 qs s
-                 |> List.find_map (fun t' ->
-                        if t' <> tau && is_prefix tau t' && K.tar_of s t' <> None && first t' then
-                          match try_ (fun () -> K.witness_l s f t') with
-                          | Some a when not (List.exists (fun (p, _, _) -> adds_nothing p) a.prems) -> Some a
-                          | _ -> None
-                        else None)
+                 let inst t' =
+                   match try_ (fun () -> K.witness_l s f t') with
+                   | Some a when not (List.exists (fun (p, _, _) -> adds_nothing p) a.prems) -> Some a
+                   | _ -> None
+                 in
+                 (* also at a state variable sigma of a membership atom
+                    with a goal at sigma, where sigma in tau.r is derivable
+                    (the rely hypotheses, which the frames inside inherit:
+                    [any*] phi at tau gives it at sigma, as sigma.any* is
+                    a subset of tau.(any* )) *)
+                 let goal_vars =
+                   FS.fold
+                     (fun g acc ->
+                       match g with
+                       | Mem (({ base = SV _; path = [] } as t'), _, _)
+                         when t' <> tau && FS.exists (function Lab (y, _) -> y = t' | _ -> false) s.succ && not (List.mem t' acc) ->
+                           t' :: acc
+                       | _ -> acc)
+                     s.ante []
+                 in
+                 (match qs s |> List.find_map (fun t' -> if t' <> tau && is_prefix tau t' && K.tar_of s t' <> None && first t' then inst t' else None) with
+                 | Some a -> Some a
+                 | None -> List.find_map inst goal_vars)
              | None -> None)
          | _ -> None)
 

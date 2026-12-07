@@ -3,7 +3,10 @@
 Dependent assertions (QDA formulas) about sorting and selection programs,
 and the examples of Chapter 10 of the thesis [3] (references as in
 `src/qda/README.md`; for the use of generative AI, see
-`src/qda/AI-DECLARATION.md`):
+`src/qda/AI-DECLARATION.md`). Loop invariants and the contracts of
+helper procedures are `assert_helper`: they are proved, but a file that
+reads the example by `assume_file` gets only its other assertions.
+
 
 * `insertion_sort.qda` (`insertion_sort.repeat`, the program of Fig. 1 of
   [1]): `contr SORT` and the assertions of Table 2 of [1]; SORT_LOOP and
@@ -22,15 +25,21 @@ and the examples of Chapter 10 of the thesis [3] (references as in
 * `cmp_sort.qda` (`cmp_sort.repeat`): insertion sort by a comparison
   procedure CMP; the sort uses the contract of CMP (`cmpSpec`) at its
   calls, not its body
-* `adt_sort.qda` (`adt_sort.repeat`): insertion sort by a comparison
-  `extern CMP(a, i, j, c)` of `a[i]` and `a[j]` (unknown code), for an
-  uninterpreted order `Le` between integers (axioms: transitivity and
-  totality); CMP is only known by an assumed contract (`cmpSpec`) about
-  its parameters, so the elements may be of any type
+* `adt_sort.qda` (`adt_sort.repeat`): a library procedure ASORT,
+  insertion sort by a comparison `extern CMP(a, i, j, c)` of the caller
+  (unknown code), for an uninterpreted order `Le` between integers
+  (axioms: transitivity and totality), so the elements may be of any type.
+  The body specification `asortBody` is proved from the code of ASORT for
+  every CMP that satisfies a rely (every frame of CMP inside ASORT compares
+  in `Le`); the loops of ASORT inherit it. The loop invariants are
+  `assert_helper`. The contracts of a comparison and a sort are
+  abbreviations (`CmpSpec`, `SortSpec`)
 * `adt_sort_asc.qda`, `adt_sort_desc.qda` (`adt_sort_asc.repeat`,
-  `adt_sort_desc.repeat`): the same with implementations of CMP, for
-  sorting in ascending and in descending order: the order Le is defined,
-  and the contract of CMP is proved instead of assumed
+  `adt_sort_desc.repeat`): clients of adt_sort with ASORT unknown and an
+  implementation of CMP each, for sorting in ascending and in descending
+  order: they read `asortBody` by `assume_file "adt_sort.qda"`, define
+  `Le` (then the axioms are proof obligations), and prove the contract of
+  CMP and from both the result of ASORT
 * `mutual.qda` (`mutual.repeat`): mutual recursion; F and G call each
   other, and each assertion is proved with the other one at its call
 * `ackermann.qda` (`ackermann.repeat`): Ackermann's function through two
@@ -47,6 +56,9 @@ and the examples of Chapter 10 of the thesis [3] (references as in
   and the contract of COUNT
 * `tree_count_impl.qda` (`tree_count_impl.repeat`): the body specification
   proved for an implementation of CHILDREN, and the recursion from it
+  (`assert_helper`); `tree_count.qda` reads the body specification by
+  `assume_file`, as `tree_count_siblings.qda` and `tree_count_visitors.qda`
+  read theirs
 * `tree_count_siblings.qda`, `tree_count_siblings_impl.qda`
   (`tree_count_siblings_impl.repeat`): the same where CHILDREN also calls
   itself back (for the remaining siblings)
@@ -57,7 +69,11 @@ and the examples of Chapter 10 of the thesis [3] (references as in
 * `sum.qda` (`sum.repeat`): a program that uses a library procedure FOLD
   (unknown code), which calls its step function STEP back; FOLD is known
   by its body specification, which `fold.qda` (`fold.repeat`) proves for
-  an implementation of FOLD with a loop
+  an implementation of FOLD with a loop (read by `assume_file`)
+* `sum_twice.qda` (`sum_twice.repeat`): a program that uses SUM as
+  unknown code; it reads the contract of SUM from `sum.qda`, which reads
+  the body specification of FOLD from `fold.qda` (`assume_file` in a file
+  read by `assume_file`)
 * `twice.qda` (`twice.repeat`): sorting twice; the second call does not
   change the array (the binder `mid` names the state between the calls)
 * `min.qda` (`min.repeat`): Example 9 of [3], and an assertion about every

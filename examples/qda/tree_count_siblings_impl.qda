@@ -11,5 +11,5 @@ assert childrenBody: &tar == CHILDREN
                                 -> <#>(0 <= count)))
   -> <#>(0 <= count);
 
-assert countPost: &tar == COUNT -> <#>(0 <= count && (0 < height -> 1 <= count));
-assert childrenPost: &tar == CHILDREN -> <#>(0 <= count);
+assert_helper countPost: &tar == COUNT -> <#>(0 <= count && (0 < height -> 1 <= count));
+assert_helper childrenPost: &tar == CHILDREN -> <#>(0 <= count);

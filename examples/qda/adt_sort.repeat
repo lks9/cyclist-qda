@@ -2,8 +2,8 @@
 // compares the elements a[i] and a[j] in some total order. CMP is extern:
 // unknown code with known parameters (the elements may be values of any
 // type, e.g. of an algebraic data type, represented by integers). What it
-// does is only known from its contract in adt_sort.qda, which names its
-// parameters.
+// does is only known from what adt_sort.qda assumes of it, which names
+// its parameters: a library procedure ASORT and the comparison of its caller.
 
 extern CMP(a, i, j, c)
 

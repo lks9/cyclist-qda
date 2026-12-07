@@ -328,6 +328,29 @@ the way down (the frames below such a frame are its own, and executing
 them would not end). The candidate terms do not come from the code of such
 a procedure.
 
+*Relies.* A conjunct `[any*] phi` of the antecedent of an assertion, or
+`exists<0> e. [any*] phi` with `e` not free in `phi` (such as the `R_j`),
+is a condition on the frame `w` of the assertion that every frame inside
+`w` inherits: `@w [any*] phi` and `x in w.(any*)` give `@x [any*] phi`
+(`[alpha]R` with a fresh `r in x.(any*)`, `[alpha]L` at `r`, as
+`x.(any*)` is a subset of `w.(any*)`: `in-any*`). The record of a loop or recursion
+(`Plan`) keeps these *relies*:
+
+* the invariant lemma has them at the frame `m` in its antecedent, and
+  where it is used, they are cut in at the frame `zz` of the loop (a basic
+  dependent assertion, from the rely at the frame of the assertion);
+* at an iteration `x in zz.a*`, they are cut in from those at `zz`: the
+  fresh `r in x.(any* )` of `[alpha]R` is in `zz.(any* )` by `in-any*`
+  (doc/calculus.md), and `[alpha]L` at `r` gives `phi` there
+  (`Symex.inherit_rely`; for a frame `y` that is a word below `w`, the
+  membership plans give `r in w.(any* )` without it);
+* in the contract of a recursion, the relies are in the antecedent of the
+  contract and of the hypotheses at the call sites.
+
+So the code of a library procedure, with loops, is proved against a rely
+on the unknown code it calls (`examples/qda/adt_sort.qda`, of which
+`examples/qda/adt_sort_asc.qda` and `adt_sort_desc.qda` are clients).
+
 If `F` is on no cycle through procedures without a proved contract (e.g.
 unknown code that calls back procedures with proved contracts, or all
 others on its cycles proved already), its contract needs no recursion: by

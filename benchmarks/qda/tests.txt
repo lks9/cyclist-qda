@@ -21,10 +21,11 @@ tree_count_visitors.qda: countPost
 tree_count_visitors_impl.qda: childrenBody siblingBody countPost childrenPost siblingPost
 sum.qda: stepMono foldMono sumPost
 fold.qda: foldBody
+sum_twice.qda: twicePost
 cmp_sort.qda: cmpSpec cOuterInv cInnerInv cInnerRet cSortPost
-adt_sort.qda: aOuterInv aInnerInv aInnerRet aSortPost
-adt_sort_asc.qda: leTrans leTotal cmpSpec aOuterInv aInnerInv aInnerRet aSortPost
-adt_sort_desc.qda: leTrans leTotal cmpSpec aOuterInv aInnerInv aInnerRet aSortPost
+adt_sort.qda: aOuterInv aInnerInv aInnerRet asortBody
+adt_sort_asc.qda: leTrans leTotal cmpSpec aSortPost
+adt_sort_desc.qda: leTrans leTotal cmpSpec aSortPost
 mutual.qda: fDouble gDouble
 ackermann.qda: ackGt acknGt
 bubble_sort.qda: passInv passPerm bubInv bubPerm bsSorted bsPerm
@@ -59,5 +60,6 @@ negative/foo_nobreak.qda:
 negative/cmp_wrongcmp.qda:
 negative/adt_nototal.qda:
 negative/adt_wrongcmp.qda: leTrans leTotal
+negative/adt_wrongrely.qda:
 negative/merge_wrongcmp.qda: hlInv halfPost
 

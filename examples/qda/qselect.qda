@@ -23,17 +23,17 @@ define SufGe(h) := forall x. forall y. (0 <= y && y < h && h <= x && x < len -> 
 define partPre := &tar == PART && <0>(0 <= lo && lo < hi);
 
 // the partitioning loop of PART (line 4), at the start of every iteration
-assert plInv: partPre -> exists<0> old. [4] exists<0> e.
+assert_helper plInv: partPre -> exists<0> old. [4] exists<0> e.
   [$*.0](lo == @e lo && h == @e h && piv == @e piv
          && 0 <= lo && lo <= i && i <= j && j <= h && Below(lo, i, piv) && Above(i, j, piv)
          && Perm(a, @e a, 0, h) && DownE(lo) && UpE(h) && Perm(a, @e a, lo, h));
 
 // the contract of PART, in four parts: p is in [lo, hi), a is unchanged
 // outside a[lo..hi), a permutation inside, and partitioned around a[p]
-assert partBounds: partPre -> exists<0> old. <#>(@old lo <= p && p < @old hi);
-assert partFrame:  partPre -> exists<0> old. <#>(Down(@old lo) && Up(@old hi));
-assert partPerm:   partPre -> exists<0> old. <#>(Perm(a, @old a, @old lo, @old hi));
-assert partSplit:  partPre -> exists<0> old.
+assert_helper partBounds: partPre -> exists<0> old. <#>(@old lo <= p && p < @old hi);
+assert_helper partFrame:  partPre -> exists<0> old. <#>(Down(@old lo) && Up(@old hi));
+assert_helper partPerm:   partPre -> exists<0> old. <#>(Perm(a, @old a, @old lo, @old hi));
+assert_helper partSplit:  partPre -> exists<0> old.
   <#>((forall k. (@old lo <= k && k < p -> a[k] <= a[p]))
       && (forall k. (p < k && k < @old hi -> a[p] <= a[k])));
 
@@ -41,9 +41,9 @@ assert partSplit:  partPre -> exists<0> old.
 // of a[lo..hi) stays so.
 define InLe(x, h) := forall y. (@old lo <= y && y < h -> a[x] <= a[y]);
 define InGe(x, h) := forall y. (@old lo <= y && y < h -> a[y] <= a[x]);
-assert partLow: partPre -> exists<0> old.
+assert_helper partLow: partPre -> exists<0> old.
   <#>(forall x. (x < @old lo && @old (InLe(x, hi)) -> InLe(x, @old hi)));
-assert partHigh: partPre -> exists<0> old.
+assert_helper partHigh: partPre -> exists<0> old.
   <#>(forall x. (@old hi <= x && @old (InGe(x, hi)) -> InGe(x, @old hi)));
 
 define qselPre := &tar == QSELECT && <0>(0 <= k && k < len);
@@ -54,9 +54,9 @@ define qselPre := &tar == QSELECT && <0>(0 <= k && k < len);
 // adds len == @old len and k == @old k itself.
 define Bounds := 0 <= lo && lo <= k && k < hi && hi <= len;
 
-assert qlBounds: qselPre -> exists<0> old. [2.$*.0](Bounds);
-assert qlPerm:   qselPre -> exists<0> old. [2.$*.0](Bounds && Perm(a, @old a, 0, len));
-assert qlPart:   qselPre -> exists<0> old. [2.$*.0](Bounds && PreLe(lo) && SufGe(hi));
+assert_helper qlBounds: qselPre -> exists<0> old. [2.$*.0](Bounds);
+assert_helper qlPerm:   qselPre -> exists<0> old. [2.$*.0](Bounds && Perm(a, @old a, 0, len));
+assert_helper qlPart:   qselPre -> exists<0> old. [2.$*.0](Bounds && PreLe(lo) && SufGe(hi));
 
 // the k-th smallest element is at position k
 assert qselPost: qselPre -> exists<0> old.
