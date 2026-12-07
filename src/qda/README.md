@@ -160,7 +160,16 @@ cyclist qda prove FILE        # prove every assertion
 cyclist qda prove FILE -p     # and print the derivations
 cyclist qda prove FILE --trace
 cyclist qda rules             # the derived rules and their derivations
+cyclist qda run PROG PROC [INPUT...] [--steps N] [--trace]
 ```
+
+`cyclist qda run` runs the procedure `PROC` of the program `PROG` (a
+`.repeat` file) on a concrete input with the semantics of `Exec` (Table 1
+of [1]) and prints the memory of its frame at the return. An input is
+`x=5`, `a[3]=7` or `a=[3,1,2]` (from index 0); every other value is 0,
+also the parameters of extern procedures at their return. With `--trace`,
+every state of the execution is printed with its line. For example,
+`cyclist qda run examples/qda/quick.repeat QSORT 'a=[3,1,2]' lo=0 hi=3`.
 
 For every assertion the result is `NAME: PROVED` or `NAME: NOT PROVED`.
 With `-p`, a proved assertion is followed by its derivation and by every
@@ -185,7 +194,7 @@ The modules, in order of dependence:
 | Module    | Contents |
 |-----------|----------|
 | `Ast`, `Program`, `Parse` | formulas, programs, the parsers |
-| `Exec`    | executions (Table 1 of [1]), for testing |
+| `Exec`    | executions (Table 1 of [1]) |
 | `Smt`     | the arithmetic oracle (Z3), with the theory of `Perm` |
 | `Seq`     | sequents; their thread values (Def. 6.8 of [1]) are the Cyclist tags |
 | `Kernel`  | the primitive rules (Figs. 2–4 of [1]); each rule computes the premises of a conclusion and checks its side conditions; the checking and instantiation of schemas of derived rules |
@@ -194,7 +203,8 @@ The modules, in order of dependence:
 | `Symex`   | the symbolic execution prover (basic dependent assertions) |
 | `Plan`    | reads loop invariants and exit assertions from the assertions |
 | `Logic`   | the cyclic prover; the invariant lemmas and the search for recursions (contracts of loops and recursive procedures) |
-| `Prove`   | the command |
+| `Prove`   | the commands `prove` and `rules` |
+| `Run`     | the command `run`, with `Exec` |
 
 Soundness rests on `Kernel` (whose rule applications are a private type),
 `Deriv`, the normal form of formulas, `Smt` and the soundness check of

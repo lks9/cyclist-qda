@@ -26,7 +26,7 @@ let cmds =
     group "proc" ~doc:"A while language with procedures."
       [ Procedure.Prove.cmd ];
     group "qda" ~doc:"Quantified dependent assertion logic for Repeat_arr."
-      [ Qda.Prove.cmd; Qda.Prove.rules_cmd ];
+      [ Qda.Prove.cmd; Qda.Run.cmd; Qda.Prove.rules_cmd ];
     Generic.Checkproof.cmd;
   ]
 
