@@ -1,0 +1,13 @@
+// NEGATIVE TEST: tree_count.qda with a body specification that admits calls
+// of COUNT back with the same height (height <= @entry height): CHILDREN
+// may call COUNT again and again for the same node, so countPost
+// (termination) is not proved.
+
+program "../tree_count.repeat";
+
+assume childrenBody: &tar == CHILDREN
+    && (exists<0> entry. [any*](&tar == COUNT && <0>(height <= @entry height)
+                                -> <#>(0 <= count && (0 < height -> 1 <= count))))
+  -> <#>(0 <= count);
+
+assert countPost: &tar == COUNT -> <#>(0 <= count && (0 < height -> 1 <= count));

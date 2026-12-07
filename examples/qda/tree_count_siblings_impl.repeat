@@ -1,0 +1,17 @@
+// An implementation of CHILDREN for tree_count_siblings.qda: CHILDREN counts
+// the first child (of height - 1) and then, by calling itself, the
+// remaining siblings (as a subtree of height - 2).
+
+fn COUNT(height, count)
+  0 count = 0
+  1 if height <= 0 return
+  2 call CHILDREN(height, ref count)
+  3 count = count + 1
+
+fn CHILDREN(height, count)
+  0 child = height - 1
+  1 call COUNT(child, ref count)
+  2 rest = height - 2
+  3 if rest <= 0 return
+  4 call CHILDREN(rest, ref more)
+  5 count = count + more

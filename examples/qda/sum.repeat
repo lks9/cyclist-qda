@@ -1,0 +1,15 @@
+// SUM adds up the positive elements of a[0..n-1] by the library procedure
+// FOLD (unknown code here; an implementation is fold.repeat), which calls
+// the step function STEP back for each element x with the sum so far
+// (acc) and goes on with its result (res).
+
+extern FOLD(a, n, acc)
+
+fn STEP(acc, x, res)
+  0 res = acc
+  1 if x <= 0 return
+  2 res = acc + x
+
+fn SUM(a, n, acc)
+  0 acc = 0
+  1 call FOLD(a, n, ref acc)

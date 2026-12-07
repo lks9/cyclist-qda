@@ -1,0 +1,13 @@
+// COUNT counts the nodes of a tree of the given height: the node itself
+// and those below it. The children of the node are visited by unknown code
+// CHILDREN, which calls COUNT back for them. Nothing is known of CHILDREN
+// but its parameters and its body specification (tree_count.qda,
+// tree_count_siblings.qda).
+
+extern CHILDREN(height, count)
+
+fn COUNT(height, count)
+  0 count = 0
+  1 if height <= 0 return
+  2 call CHILDREN(height, ref count)
+  3 count = count + 1

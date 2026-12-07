@@ -1,0 +1,20 @@
+// tree_count.qda with two procedures of unknown code in the recursion:
+// CHILDREN calls COUNT and SIBLING back, SIBLING calls COUNT back, each
+// with a smaller height. Both are known only by their body
+// specifications; countPost is proved from them.
+
+program "tree_count_visitors.repeat";
+
+assume childrenBody: &tar == CHILDREN
+    && (exists<0> entry. [any*](&tar == COUNT && <0>(height < @entry height)
+                                -> <#>(0 <= count && (0 < height -> 1 <= count))))
+    && (exists<0> entry. [any*](&tar == SIBLING && <0>(0 <= height && height < @entry height)
+                                -> <#>(0 <= count)))
+  -> <#>(0 <= count);
+
+assume siblingBody: &tar == SIBLING
+    && (exists<0> entry. [any*](&tar == COUNT && <0>(height < @entry height)
+                                -> <#>(0 <= count && (0 < height -> 1 <= count))))
+  -> <#>(0 <= count);
+
+assert countPost: &tar == COUNT -> <#>(0 <= count && (0 < height -> 1 <= count));

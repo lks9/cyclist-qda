@@ -1,0 +1,21 @@
+// An implementation of CHILDREN and SIBLING for tree_count_visitors.qda:
+// CHILDREN counts the first child (of height - 1) and, by SIBLING, its
+// sibling, a subtree of height - 2 if that is positive.
+
+fn COUNT(height, count)
+  0 count = 0
+  1 if height <= 0 return
+  2 call CHILDREN(height, ref count)
+  3 count = count + 1
+
+fn CHILDREN(height, count)
+  0 child = height - 1
+  1 call COUNT(child, ref count)
+  2 call SIBLING(child, ref more)
+  3 count = count + more
+
+fn SIBLING(height, count)
+  0 count = 0
+  1 if height <= 1 return
+  2 sib = height - 1
+  3 call COUNT(sib, ref count)

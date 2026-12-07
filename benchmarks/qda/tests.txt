@@ -10,8 +10,18 @@ qsort.qda: plInv partBounds partFrame partPerm partSplit qsKept qsSort
 qselect.qda: plInv partBounds partFrame partPerm partSplit partLow partHigh qlBounds qlPerm qlPart qselPost
 gcd.qda: gcdRet
 gcd_helper.qda: gcdRet
+tree_count.qda: countPost childrenPost
+tree_count_impl.qda: childrenBody countPost childrenPost
+tree_count_siblings.qda: countPost
+tree_count_siblings_impl.qda: childrenBody countPost childrenPost
+tree_count_visitors.qda: countPost
+tree_count_visitors_impl.qda: childrenBody siblingBody countPost childrenPost siblingPost
+sum.qda: stepMono foldMono sumPost
+fold.qda: foldBody
 cmp_sort.qda: cmpSpec cOuterInv cInnerInv cInnerRet cSortPost
 adt_sort.qda: aOuterInv aInnerInv aInnerRet aSortPost
+adt_sort_asc.qda: leTrans leTotal cmpSpec aOuterInv aInnerInv aInnerRet aSortPost
+adt_sort_desc.qda: leTrans leTotal cmpSpec aOuterInv aInnerInv aInnerRet aSortPost
 mutual.qda: fDouble gDouble
 ackermann.qda: ackGt acknGt
 bubble_sort.qda: passInv passPerm bubInv bubPerm bsSorted bsPerm
@@ -31,7 +41,14 @@ negative/sel_weak_invariant.qda: selPerm minInv ssPerm
 negative/twice_wrong.qda: outerInv idOuterInv innerInv idInnerInv innerRet sortPost idInnerRet idPost
 negative/qsort_loop.qda: plInv partBounds partFrame partPerm partSplit
 negative/gcd_noterm.qda: gcdInv
+negative/tree_count_nodec.qda:
+negative/tree_count_impl_nodec.qda:
+negative/tree_count_siblings_nobound.qda:
+negative/tree_count_visitors_nodec.qda:
+negative/sum_wrongstep.qda:
+negative/fold_nodec.qda:
 negative/cmp_wrongcmp.qda:
 negative/adt_nototal.qda:
+negative/adt_wrongcmp.qda: leTrans leTotal
 negative/merge_wrongcmp.qda: hlInv halfPost
 

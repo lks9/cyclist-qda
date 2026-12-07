@@ -1,0 +1,12 @@
+// An implementation of CHILDREN for tree_count.repeat: a node of height h
+// has one child, of height h - 1.
+
+fn COUNT(height, count)
+  0 count = 0
+  1 if height <= 0 return
+  2 call CHILDREN(height, ref count)
+  3 count = count + 1
+
+fn CHILDREN(height, count)
+  0 child = height - 1
+  1 call COUNT(child, ref count)

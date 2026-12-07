@@ -129,6 +129,30 @@ the relations that satisfies the axioms and every program (every
 implementation of the extern procedures) that satisfies the assumptions.
 The output lists them (`AXIOM`, `ASSUMED`). See `examples/qda/adt_sort.qda`.
 
+Unknown code may call procedures of the program back. A *body
+specification*
+
+```
+assume childrenBody: &tar == CHILDREN
+    && (exists<0> entry. [any*](&tar == COUNT && <0>(height < @entry height)
+                                -> <#>(0 <= count && (0 < height -> 1 <= count))))
+  -> <#>(0 <= count);
+```
+
+says: if every frame of `COUNT` inside `CHILDREN` that the condition
+admits (here: with a smaller `height` than `CHILDREN` got, `entry` its
+entry) returns with a count as stated, then `CHILDREN` returns with
+`0 <= count`. It may have one such conjunct for each procedure that
+`CHILDREN` may call back, also `CHILDREN` itself. It is the body of
+`CHILDREN` in the recursion of the procedures that call each other through
+it (doc/strategy.md, "Recursion"); the contract of `CHILDREN` is the same
+formula without these conjuncts, and termination follows from the
+conditions. As an assertion about a procedure with a body, a body
+specification is proved from its code, and then the recursion uses it
+instead of the code. See `examples/qda/tree_count*.qda`, and
+`examples/qda/sum.qda` and `examples/qda/fold.qda` for a library procedure
+that calls back a procedure of the program.
+
 ## Usage
 
 ```

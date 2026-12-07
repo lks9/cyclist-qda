@@ -287,6 +287,7 @@ let branching_ante (s : Seq.t) =
 
 (** [w]L and forall-w-L for known states: adds the instance. *)
 let box_instances (s : Seq.t) =
+  let rec star = function RStar _ -> true | RSeq (a, b) | RAlt (a, b) -> star a || star b | _ -> false in
   (* an instance is known if its formulas are in the antecedent, also when
      a conjunction among them has been split by /\L *)
   let rec known f =
@@ -306,6 +307,24 @@ let box_instances (s : Seq.t) =
                    | Some a when not (List.exists (fun (p, _, _) -> adds_nothing p) a.prems) -> Some a
                    | _ -> None
                  else None
+             | None when star r ->
+                 (* a relation with a star (as [any*] in the antecedent of a
+                    specification of callbacks): the known frames below
+                    tau with a known procedure, the first of their
+                    procedure on the way from tau (the frames below them
+                    are theirs: executing them would not end) *)
+                 let first (t' : st) =
+                   let g = K.tar_of s t' in
+                   let rec go (x : st) = match K.split_last x with Some (y, _) when y <> tau -> K.tar_of s y <> g && go y | _ -> true in
+                   go t'
+                 in
+                 qs s
+                 |> List.find_map (fun t' ->
+                        if t' <> tau && is_prefix tau t' && K.tar_of s t' <> None && first t' then
+                          match try_ (fun () -> K.witness_l s f t') with
+                          | Some a when not (List.exists (fun (p, _, _) -> adds_nothing p) a.prems) -> Some a
+                          | _ -> None
+                        else None)
              | None -> None)
          | _ -> None)
 

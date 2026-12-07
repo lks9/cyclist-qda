@@ -1,0 +1,12 @@
+// The library side of sum.qda: the body specification foldBody, assumed
+// there, proved from the code of FOLD (fold.repeat). The step function is
+// unknown code; the loop of FOLD is its call of itself in its last line
+// (repeat), a frame of FOLD inside FOLD with a smaller n.
+
+program "fold.repeat";
+
+assert foldBody: &tar == FOLD
+    && (exists<0> e. [any*](&tar == STEP -> exists<0> old. <#>(@old acc <= res)))
+    && (exists<0> e. [any*](&tar == FOLD && <0>(0 <= n && n < @e n)
+                            -> exists<0> old. <#>(@old acc <= acc)))
+  -> exists<0> old. <#>(@old acc <= acc);

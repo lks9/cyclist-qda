@@ -27,6 +27,10 @@ and the examples of Chapter 10 of the thesis [3] (references as in
   uninterpreted order `Le` between integers (axioms: transitivity and
   totality); CMP is only known by an assumed contract (`cmpSpec`) about
   its parameters, so the elements may be of any type
+* `adt_sort_asc.qda`, `adt_sort_desc.qda` (`adt_sort_asc.repeat`,
+  `adt_sort_desc.repeat`): the same with implementations of CMP, for
+  sorting in ascending and in descending order: the order Le is defined,
+  and the contract of CMP is proved instead of assumed
 * `mutual.qda` (`mutual.repeat`): mutual recursion; F and G call each
   other, and each assertion is proved with the other one at its call
 * `ackermann.qda` (`ackermann.repeat`): Ackermann's function through two
@@ -36,6 +40,24 @@ and the examples of Chapter 10 of the thesis [3] (references as in
   is given: per path through the loop body `a` or `b` decreases
 * `gcd_helper.qda` (`gcd_helper.repeat`): the same as a recursion through
   a helper procedure without an assertion, which the search passes through
+* `tree_count.qda` (`tree_count.repeat`): counting the nodes of a tree, a
+  recursion through unknown code: the extern procedure CHILDREN may call
+  COUNT back for the children of a node, as its body specification says
+  (with a smaller height); the contract of CHILDREN then follows from it
+  and the contract of COUNT
+* `tree_count_impl.qda` (`tree_count_impl.repeat`): the body specification
+  proved for an implementation of CHILDREN, and the recursion from it
+* `tree_count_siblings.qda`, `tree_count_siblings_impl.qda`
+  (`tree_count_siblings_impl.repeat`): the same where CHILDREN also calls
+  itself back (for the remaining siblings)
+* `tree_count_visitors.qda`, `tree_count_visitors_impl.qda`
+  (`tree_count_visitors.repeat`, `tree_count_visitors_impl.repeat`): two
+  procedures with body specifications in the recursion, CHILDREN and
+  SIBLING
+* `sum.qda` (`sum.repeat`): a program that uses a library procedure FOLD
+  (unknown code), which calls its step function STEP back; FOLD is known
+  by its body specification, which `fold.qda` (`fold.repeat`) proves for
+  an implementation of FOLD with a loop
 * `twice.qda` (`twice.repeat`): sorting twice; the second call does not
   change the array (the binder `mid` names the state between the calls)
 * `min.qda` (`min.repeat`): Example 9 of [3], and an assertion about every

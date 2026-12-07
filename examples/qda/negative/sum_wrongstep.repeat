@@ -1,0 +1,11 @@
+// sum.repeat with a step function that adds every element, also the
+// negative ones.
+
+extern FOLD(a, n, acc)
+
+fn STEP(acc, x, res)
+  0 res = acc + x
+
+fn SUM(a, n, acc)
+  0 acc = 0
+  1 call FOLD(a, n, ref acc)

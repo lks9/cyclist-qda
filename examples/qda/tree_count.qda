@@ -1,0 +1,20 @@
+// A recursion through unknown code: COUNT calls the extern procedure
+// CHILDREN, which may call COUNT back. All that is known of CHILDREN is
+// its body specification childrenBody: if every count of a subtree inside
+// it ([any*]), of a smaller height than the node's (entry is the entry of
+// CHILDREN), is not negative and at least 1 for a positive height, the
+// count of CHILDREN is not negative. It is the body of CHILDREN in the
+// recursion of COUNT and CHILDREN; the contract of CHILDREN is the same
+// formula without that condition. No variant is given. Once countPost is
+// proved, the contract of CHILDREN (childrenPost) follows from its body
+// specification and countPost, without a recursion.
+
+program "tree_count.repeat";
+
+assume childrenBody: &tar == CHILDREN
+    && (exists<0> entry. [any*](&tar == COUNT && <0>(height < @entry height)
+                                -> <#>(0 <= count && (0 < height -> 1 <= count))))
+  -> <#>(0 <= count);
+
+assert countPost: &tar == COUNT -> <#>(0 <= count && (0 < height -> 1 <= count));
+assert childrenPost: &tar == CHILDREN -> <#>(0 <= count);

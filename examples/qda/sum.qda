@@ -1,0 +1,20 @@
+// A program that uses a library procedure FOLD, of which it knows only
+// the body specification foldBody (an assumption here, proved for the
+// library in fold.qda): if every frame of STEP inside FOLD does not
+// decrease the sum, and every frame of FOLD inside it with a smaller n
+// does not either, then neither does FOLD. The contract of STEP
+// (stepMono) is proved from its code; from both, the contract of FOLD
+// (foldMono, a recursion through FOLD alone), and from that the result of
+// SUM (sumPost).
+
+program "sum.repeat";
+
+assume foldBody: &tar == FOLD
+    && (exists<0> e. [any*](&tar == STEP -> exists<0> old. <#>(@old acc <= res)))
+    && (exists<0> e. [any*](&tar == FOLD && <0>(0 <= n && n < @e n)
+                            -> exists<0> old. <#>(@old acc <= acc)))
+  -> exists<0> old. <#>(@old acc <= acc);
+
+assert stepMono: &tar == STEP -> exists<0> old. <#>(@old acc <= res);
+assert foldMono: &tar == FOLD -> exists<0> old. <#>(@old acc <= acc);
+assert sumPost: &tar == SUM -> <#>(0 <= acc);

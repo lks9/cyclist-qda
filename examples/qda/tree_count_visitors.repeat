@@ -1,0 +1,13 @@
+// tree_count.repeat with two procedures of unknown code: CHILDREN visits
+// the first child of a node and hands the rest to SIBLING, which visits
+// the next sibling. Both may call COUNT back; CHILDREN may also call
+// SIBLING (tree_count_visitors.qda).
+
+extern CHILDREN(height, count)
+extern SIBLING(height, count)
+
+fn COUNT(height, count)
+  0 count = 0
+  1 if height <= 0 return
+  2 call CHILDREN(height, ref count)
+  3 count = count + 1

@@ -1,0 +1,12 @@
+// The library procedure FOLD of sum.repeat: it folds the step function
+// STEP over a[n-1], ..., a[0]; STEP is unknown code (the caller's).
+
+extern STEP(acc, x, res)
+
+fn FOLD(a, n, acc)
+  0 if n <= 0 return
+  1 n = n - 1
+  2 x = a[n]
+  3 call STEP(acc, x, ref r)
+  4 acc = r
+  5 repeat

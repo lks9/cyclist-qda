@@ -1,0 +1,16 @@
+// tree_count.qda where the unknown code CHILDREN may also call itself back
+// (for the remaining siblings). The condition for CHILDREN bounds the
+// height below (0 <= height): without it, CHILDREN could call itself again
+// and again with smaller and smaller negative heights, and childrenBody
+// would still hold (negative/tree_count_siblings_nobound.qda).
+
+program "tree_count.repeat";
+
+assume childrenBody: &tar == CHILDREN
+    && (exists<0> entry. [any*](&tar == COUNT && <0>(height < @entry height)
+                                -> <#>(0 <= count && (0 < height -> 1 <= count))))
+    && (exists<0> entry. [any*](&tar == CHILDREN && <0>(0 <= height && height < @entry height)
+                                -> <#>(0 <= count)))
+  -> <#>(0 <= count);
+
+assert countPost: &tar == COUNT -> <#>(0 <= count && (0 < height -> 1 <= count));

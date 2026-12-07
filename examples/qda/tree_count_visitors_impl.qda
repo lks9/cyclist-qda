@@ -1,0 +1,21 @@
+// tree_count_visitors.qda with an implementation of CHILDREN and SIBLING
+// (tree_count_visitors_impl.repeat): both body specifications are proved
+// from their code, and countPost, childrenPost and siblingPost from them.
+
+program "tree_count_visitors_impl.repeat";
+
+assert childrenBody: &tar == CHILDREN
+    && (exists<0> entry. [any*](&tar == COUNT && <0>(height < @entry height)
+                                -> <#>(0 <= count && (0 < height -> 1 <= count))))
+    && (exists<0> entry. [any*](&tar == SIBLING && <0>(0 <= height && height < @entry height)
+                                -> <#>(0 <= count)))
+  -> <#>(0 <= count);
+
+assert siblingBody: &tar == SIBLING
+    && (exists<0> entry. [any*](&tar == COUNT && <0>(height < @entry height)
+                                -> <#>(0 <= count && (0 < height -> 1 <= count))))
+  -> <#>(0 <= count);
+
+assert countPost: &tar == COUNT -> <#>(0 <= count && (0 < height -> 1 <= count));
+assert childrenPost: &tar == CHILDREN -> <#>(0 <= count);
+assert siblingPost: &tar == SIBLING -> <#>(0 <= count);

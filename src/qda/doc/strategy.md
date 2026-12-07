@@ -135,7 +135,8 @@ The proofs below are the ones it finds. The cuts of rigid formulas that
 arithmetic proves are one step of the search, so its depth counts
 choices. The depth bound is 24 for the invariants (they need at most 8 in
 the examples) and `12 + 4 k` for a recursion through `k` call sites (the
-depth grows with them); `QDA_CYCBOUND` sets both.
+depth grows with them; the hypotheses `R_j` of a body specification count
+as call sites); `QDA_CYCBOUND` sets both.
 
 For a record with procedure `G`, the cyclic prover proves (with `a := $`):
 
@@ -257,11 +258,70 @@ decreases infinitely often, or from some call on `m` stays and `n`
 decreases. The general form of the assertion follows with the same sign
 splits at `w`, from *base* and the companion.
 
+### Body specifications (callbacks from unknown code)
+
+An assertion or assumption
+
+    &tar == F && <0>pre && R_1 && ... && R_k -> psi
+    R_j = exists<0> e. [any*](&tar == G_j && <0>c_j -> psi_j)
+
+(src/qda/README.md) is the *body* of `F` in the recursion scheme, with the
+hypotheses `R_j` at the frames inside a frame of `F` instead of at its
+call sites: `c_j` is about the entry `e` of the frame of `F`. Its
+procedure calls the `G_j` in the call graph (for unknown code, the only
+edges out of it). In a group, `F` has the contract `&tar == F && <0>pre ->
+psi`, a companion and base cases like any other procedure, but no
+symbolic execution of its code:
+
+* *body*: `Q(u), Q(u.0), @u &tar == F, @u.0 pre, R_1..R_k at u => @u psi`
+  follows from the specification by `->L` (the witness of `exists<0> e.`
+  is `u.0`);
+* *base*: with `t < 0` at `u.0`, a cut with each `R_j` gives a frame
+  `sigma in u.(any*)` of `G_j` (`[alpha]R`), and `c_j` gives `t < 0` at
+  `sigma.0` (the base case of `G_j`) or a contradiction;
+* in the cycle, the companion of `F` at a frame `y` cuts in the `R_j` at
+  `y`; the frame `sigma in y.(any*)` of `G_j` is then a call site: `c_j`
+  gives the comparisons (`arith`), the signs are split, and the branch
+  reaches the companion of `G_j` at `sigma`.
+
+The companion of `F` at a frame `y.i` (a call of `F`) is generalised by
+`wk` and `subst` to a fresh state variable, so that a frame of `F` inside
+it can link back to it (`F` calling itself back). `Q(u.0)` is in the
+companion: it is the witness of `e`.
+
+A body specification is not itself proved by the search for recursions:
+about a procedure with a body it is proved from the code, with the
+hypotheses `R_j`, and is then registered before the other assertions about
+the procedures on a cycle with it, which use it instead of the code; the
+assertions about procedures with body specifications come last. In its
+proof, symbolic execution instantiates the `[any*]` of the `R_j` at the
+known frames below with a known procedure, the first of their procedure
+on the way down (the frames below such a frame are its own, and executing
+them would not end). The candidate terms do not come from the code of such
+a procedure.
+
+If `F` is on no cycle through procedures without a proved contract (e.g.
+unknown code that calls back procedures with proved contracts, or all
+others on its cycles proved already), its contract needs no recursion: by
+`->R`, the specification and `->L`, each `R_j` at `w` follows by
+`exists-alpha-R` with the witness `w.0` (`Q(w.0)` by a basic dependent
+assertion, rule `frame`), `[alpha]R` with a fresh frame `sigma` in
+`w.(any*)`, and the contract of `G_j` at `sigma` (`childrenPost` in
+`examples/qda/tree_count.qda`). In the order of the assertions, a
+procedure with a body specification comes after those it may call back.
+In a recursion, the same steps give the hypotheses `R_j` about
+procedures outside the group (with proved contracts) in the body (D) of
+`F`; only those about the group are at the companions
+(`examples/qda/sum.qda`).
+
 ## Symbolic execution
 
 `Symex` proves a basic dependent assertion by a finite derivation:
 
 * it decomposes formulas with invertible logical rules;
+* it instantiates a box `[alpha]` in the antecedent at the known states
+  that `alpha` leads to (for a relation with a star: at the frames below,
+  see "Body specifications");
 * it applies the hypotheses about callee frames (by `->L`) when their
   antecedent follows from what is known; the body of such a frame is not
   executed; if no hypothesis applies to a frame of a loop-free procedure,

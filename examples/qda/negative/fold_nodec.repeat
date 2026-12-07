@@ -1,0 +1,12 @@
+// fold.repeat without the decrease of n: FOLD repeats with the same n
+// without end.
+
+extern STEP(acc, x, res)
+
+fn FOLD(a, n, acc)
+  0 if n <= 0 return
+  1 m = n - 1
+  2 x = a[m]
+  3 call STEP(acc, x, ref r)
+  4 acc = r
+  5 repeat
