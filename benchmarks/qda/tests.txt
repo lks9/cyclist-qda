@@ -3,6 +3,9 @@
 min.qda: aRes bRes implicit anyStep
 max_fixed.qda: max3res max0res implicit
 cinema.qda: dscdReg dscdJun dscdSen ppRegularNext ppJuniorNext implicit
+phone.qda: ifFound ifConnect loopConnect dialConnect
+dice.qda: checkBounds loopInv loopWin loopOnly gameWin
+foo.qda: fooPost fooFromPrint
 insertion_sort.qda: sortPost sortLoopInv insertInv insertPost
 selection_sort.qda: selSort selPerm minInv ssSorted ssPerm
 twice.qda: outerInv idOuterInv innerInv idInnerInv innerRet sortPost idInnerRet idPost twiceIdem
@@ -47,6 +50,12 @@ negative/tree_count_siblings_nobound.qda:
 negative/tree_count_visitors_nodec.qda:
 negative/sum_wrongstep.qda:
 negative/fold_nodec.qda:
+negative/phone_skip.qda: ifFound ifConnect
+negative/phone_wrongnum.qda: ifFound
+negative/dice_wrongidx.qda: checkBounds loopInv loopWin loopOnly
+negative/dice_offbyone.qda: checkBounds loopInv loopOnly
+negative/foo_noprint.qda: fooFromPrint
+negative/foo_nobreak.qda:
 negative/cmp_wrongcmp.qda:
 negative/adt_nototal.qda:
 negative/adt_wrongcmp.qda: leTrans leTotal

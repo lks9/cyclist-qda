@@ -1,0 +1,41 @@
+// The dice game of the TASE paper [2] (Example 6) and the dissertation [3]
+// (Sect. 6.2): the winning condition (8) speaks about the values rolled in
+// the iterations of a loop (<2.$*.3>(dice_num == 6)), which a contract of
+// GAME alone cannot mention without a ghost array of the rolls.
+//
+// [2] proves (8) with the contract (9) of the bounds check and the loop
+// invariant (10). Both are proved here (see loopInv), but (10) (seen[6]
+// stays set) gives at most the direction "a 6 was rolled => won"; the
+// other direction needs that seen[6] is set only by a roll of 6. The
+// proof uses instead the two contracts loopWin and loopOnly of the loop
+// (not in [2, 3]), proved by the recursion scheme with the variant
+// cnt - i; no loop invariant is needed.
+//
+// References [n] are those of src/qda/README.md.
+
+program "dice.repeat";
+
+// the contract of the unknown roll_dice ((6.11) of [3]; not in [2], but
+// (8) needs it: a roll out of bounds panics, then the game does not return)
+assume rollDice: &tar == ROLL_DICE -> <#>(1 <= result && result <= 6);
+
+// (9) of [2]: the bounds check returns for an index of seen
+assert checkBounds: &tar == CHECK_BOUNDS && <0>(0 <= i && i < 7) -> <#>TRUE;
+
+// (10) of [2], in the form (6.12) of [3]: a set seen[6] stays set until
+// the next iteration or the return. [2] has [$*] before the implication
+// (at every iteration); that form is not proved (the iterations being
+// frames of GAME_FOR needs an induction). Not used for gameWin.
+assert loopInv: &tar == GAME_FOR && <0>(seen[6] == 1) -> <# | $.0>(seen[6] == 1);
+
+// the contracts of the loop, both directions (not in [2, 3]): seen[6] is
+// set at the end iff it was set at the entry or some iteration rolled a 6
+// (in line 3 of the iteration, after the roll)
+assert loopWin: &tar == GAME_FOR && <0>(i <= cnt) -> exists<0> e.
+  ((@e (seen[6] == 1) || <$*.3>(dice_num == 6)) -> <#>(seen[6] == 1));
+assert loopOnly: &tar == GAME_FOR && <0>(i <= cnt) -> exists<0> e.
+  (<#>(seen[6] == 1) -> (@e (seen[6] == 1) || <$*.3>(dice_num == 6)));
+
+// (8) of [2], (6.8) of [3]: the game is won iff a 6 was rolled; cnt is a
+// usize (0 <= cnt), else the loop does not end at i == cnt
+assert gameWin: &tar == GAME && <0>(0 <= cnt) -> (<2.$*.3>(dice_num == 6) <-> <#>(result == 1));

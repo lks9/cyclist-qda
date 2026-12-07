@@ -159,7 +159,16 @@ let rec has_dia = function
   | _ -> false
 
 let hyp_frames (s : Seq.t) =
-  FS.fold (fun f acc -> match f with Lab (z, Imp (a, c)) when entry_antecedent a && has_dia c -> z :: acc | _ -> acc) s.ante []
+  (* the procedure the antecedent fixes (&tar == G); a hypothesis about
+     another procedure than the known one of its frame cannot apply there
+     (an instance of [any*] at a frame of another procedure) *)
+  let rec tar_in = function
+    | Cmp (Eq, Tar, Num n) | Cmp (Eq, Num n, Tar) -> Some n
+    | And (a, b) -> ( match tar_in a with Some n -> Some n | None -> tar_in b)
+    | _ -> None
+  in
+  let other z a = match (tar_in a, K.tar_of s z) with Some n, Some m -> n <> m | _ -> false in
+  FS.fold (fun f acc -> match f with Lab (z, Imp (a, c)) when entry_antecedent a && has_dia c && not (other z a) -> z :: acc | _ -> acc) s.ante []
 
 (* ------------------------------------------------------------------------- *)
 (* Closing                                                                   *)
@@ -184,9 +193,11 @@ let close_trivial (s : Seq.t) =
       | None -> Option.map (D.axiom s) (try_ (fun () -> K.closing s)))
 
 (** The antecedent is contradictory (quick check with the quantifier-free
-    hypotheses). *)
+    hypotheses, and those that are quantifier-free below leading
+    existentials: in a hypothesis, Z3 only skolemizes them). *)
 let contradictory ?(quick = true) (s : Seq.t) =
-  let hyps = List.filter qf_formula (Seq.rigid s.ante) in
+  let rec ex_qf = function ExI (_, a) -> ex_qf a | f -> qf_formula f in
+  let hyps = List.filter ex_qf (Seq.rigid s.ante) in
   if hyps = [] then None
   else Option.map (D.axiom s) (try_ (fun () -> K.keep_arith ~hyps ~goals:[] ~quick s))
 
@@ -220,6 +231,12 @@ let rec close_goals ?(depth = 6) (s : Seq.t) : D.t option =
                            let t' = st_append tau w in
                            match try_ (fun () -> K.witness_r s f t') with
                            | Some a -> all_prems s a (close_goals ~depth:(depth - 1))
+                           | None when w = [ L 0 ] && not (Seq.hasQ s t') -> (
+                               (* the entry of a frame with a known
+                                  procedure (also of unknown code): frame *)
+                               match try_ (fun () -> K.step_forward s tau) with
+                               | Some a when K.tar_of s tau <> None -> all_prems s a (close_goals ~depth:(depth - 1))
+                               | _ -> None)
                            | None -> None)
                        | None ->
                            (* a known state that matches *)
@@ -405,6 +422,16 @@ let recursive_entry (s : Seq.t) (x : st) =
       | None -> false)
   | _ -> false
 
+(** A goal state x = tau.i is still executed if the antecedent says
+    something about the return state tau.# of its frame (as <#>chi in the
+    antecedent): the way to it is needed. *)
+let return_known (s : Seq.t) (x : st) =
+  match K.split_last x with
+  | Some (tau, L _) ->
+      let ret = tau +/ Hash in
+      FS.exists (fun f -> (not (isQ f)) && is_rigid_sf f && List.mem ret (st_occ_sf f)) s.ante
+  | _ -> false
+
 (** The next non-branching program step: a forward step at the earliest
     state that has none yet (not beyond the goal states, not inside a
     summarised frame), or a predecessor step for an assumed state. *)
@@ -428,7 +455,7 @@ let next_step (s : Seq.t) (unroll : st list) : K.app option =
         (* at a goal state, only the rules about x itself: frame (for a
            frame x that is not a call line, whose states are after x) and
            tar *)
-        let at_goal = List.mem x goals in
+        let at_goal = List.mem x goals && not (return_known s x) in
         let entered_frame = match K.split_last x with Some (_, L _) -> false | _ -> true in
         (* a recursive call is not entered, but its target is known (tar) *)
         let recursive = recursive_entry s x in
@@ -460,10 +487,26 @@ let next_step (s : Seq.t) (unroll : st list) : K.app option =
                 | _ -> None)
             | None -> None)
       in
+      (* pred-return with one premise: the frame tau returned and line i
+         of tau.i is a call (neither an if nor the end), so line i+1 is
+         reached; only for a call whose return is not known (a frame
+         summarised by a hypothesis about its return) *)
+      let pred_ret (x : st) =
+        match K.split_last x with
+        | Some (tau, L i)
+          when K.return_of s tau <> None
+               && (not (Seq.hasQ s (K.line_st s tau (i + 1))))
+               (* a call whose return is not known (a summarised frame) *)
+               && K.return_of s x = None
+               && (match K.cur_proc s tau with Some p -> K.callee_at p i <> None | None -> false) -> (
+            match try_ (fun () -> K.pred_return s tau i) with Some a when List.length a.prems = 1 -> Some a | _ -> None)
+        | _ -> None
+      in
       List.find_map
         (fun x ->
           match pred x with
           | Some a -> Some a
+          | None when pred_ret x <> None -> pred_ret x
           | None -> (
               match K.split_last x with
               | Some (t, _) when not (Seq.hasQ s t) -> try_ (fun () -> K.prefix s x t)
@@ -489,10 +532,11 @@ let tar_candidates (s : Seq.t) =
 (** The earliest unresolved if. *)
 let next_if (s : Seq.t) (unroll : st list) =
   let goals = goal_states s in
+  let return_known = return_known s in
   List.sort st_cmp (qs s)
   |> List.find_map (fun x ->
          if
-          List.mem x goals || summarised s unroll x || recursive_entry s x
+          (List.mem x goals && not (return_known x)) || summarised s unroll x || recursive_entry s x
           || iterations s x > !max_iterations
           (* decided on this branch: it returned *)
           || (match K.split_last x with
@@ -567,6 +611,22 @@ let rec se fuel (unroll : st list) (s : Seq.t) : D.t option =
       (fun () -> Option.map (branch fuel unroll s) (next_if s unroll));
       (fun () -> Option.map continue1 (branching_ante s));
       (fun () -> soft (contradictory ~quick:false s));
+      (fun () ->
+        (* a state x in t.a* (from a diamond over the iterations) when the
+           frame t is shown to stop before a line j (Q(t.j) to prove) or
+           there is a hypothesis about a later iteration: in-*-L, x = t
+           or x below an iteration of t *)
+        FS.elements s.ante
+        |> List.find_map (function
+             | Mem (x, t, _) when Seq.hasQ s x && (not (Seq.hasQ s t)) && FS.exists isQ s.succ ->
+                 Option.map continue1 (try_ (fun () -> K.prefix s x t))
+             | Mem (x, t, RStar _) as f
+               when Seq.hasQ s x
+                    && (FS.exists (function Lab (y, _) as g when isQ g -> (match st_suffix ~prefix:t y with Some [ L _ ] -> true | _ -> false) | _ -> false) s.succ
+                       (* or a hypothesis at a later iteration t.w *)
+                       || FS.exists (function Lab (y, Imp _) -> (match st_suffix ~prefix:t y with Some (_ :: _) -> true | _ -> false) | _ -> false) s.ante) ->
+                 Option.map continue1 (try_ (fun () -> K.star_l ~fresh:(fresh s "mu") s f))
+             | _ -> None));
     ]
   in
   let rec first = function

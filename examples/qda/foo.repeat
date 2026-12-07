@@ -1,0 +1,43 @@
+// foo of the TASE paper [2] (Listing 3), the translation of
+//
+//   fn foo() -> i32 {
+//     let mut num = 3;
+//     'label: loop {
+//       if num == 3 { num = 4; } else if num == 4 { break 'label; }
+//       print("next");
+//     }
+//     return num;
+//   }
+//
+// with its names and line numbers. Deviations, where the language requires
+// them: a name may not start with a backslash, so \foo_loop, \result,
+// \ifcond, \break are _foo_loop, _result, _ifcond, _break; a boolean
+// variable is no condition, so if \ifcond return is if _ifcond == TRUE
+// return; there are no named constants, so \nobreak and 'label are 0 and
+// 1; arguments are variables, so print("next") has no argument.
+
+extern print()
+
+fn foo(_result)
+  0 num = 3
+  1 call _foo_loop(ref num)
+  2 _result = num
+
+fn _foo_loop(num)
+  0 _break = 0                                         // \nobreak
+  1 call _foo_loop_if(ref num, ref _ifcond, ref _break)
+  2 call _foo_loop_elif(num, ref _ifcond, ref _break)
+  3 if _break != 0 return                              // break propagation
+  4 call print()
+  5 repeat
+
+fn _foo_loop_elif(num, _ifcond, _break)
+  0 if _ifcond == TRUE return                          // else check
+  1 _ifcond = (num == 4)
+  2 if _ifcond == FALSE return                         // if check
+  3 _break = 1                                         // 'label
+
+fn _foo_loop_if(num, _ifcond, _break)
+  0 _ifcond = (num == 3)
+  1 if _ifcond == FALSE return                         // if check
+  2 num = 4

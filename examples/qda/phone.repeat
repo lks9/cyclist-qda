@@ -1,0 +1,29 @@
+// The phone example of the dissertation [3] (dial): a number n is read;
+// if it is one of nums[0..len-1], it is connected, and the search stops.
+// The for loop is DIAL_LOOP (repeat), its body with the conditional
+// DIAL_IF; found = 1 is the break. Input, connection and output are
+// calls of extern procedures (unknown code).
+
+extern INPUT(x)
+extern CONNECT(x)
+extern WRITE(x)
+
+fn DIAL(nums, len)
+  0 call INPUT(ref n)
+  1 i = 0
+  2 call DIAL_LOOP(nums, len, n, i)
+  3 msg = 0
+  4 call WRITE(msg)
+
+fn DIAL_LOOP(nums, len, n, i)
+  0 if len <= i return
+  1 call DIAL_IF(nums, n, i, ref found)
+  2 if found == 1 return
+  3 i = i + 1
+  4 repeat
+
+fn DIAL_IF(nums, n, i, found)
+  0 found = 0
+  1 if n != nums[i] return
+  2 call CONNECT(n)
+  3 found = 1

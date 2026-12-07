@@ -168,6 +168,17 @@ assertion directly instead. Contracts are the hypotheses of basic
 dependent assertions at the calls of `G` (for a tail recursion or a loop,
 also at its own call in the last line).
 
+Inside a frame `x` of a loop or recursion without a contract (it is
+executed, unrolled up to the bound below), the frames of the procedures it
+calls are not known in advance. A contract `=> @z psi` of such a procedure
+(without other parameters) is then the hypothesis `@x [any*] psi[r/z]`,
+derived by `[alpha]R` with a fresh `r in x.(any*)` and the contract at
+`r` (as `[•*]` before the contract of `print` in (3) of [2];
+`examples/qda/foo.qda`). Symbolic execution instantiates it at the frames
+of the procedure that it reaches; an instance at a frame of another
+procedure (its antecedent `&tar == G` is false there) does not summarise
+that frame.
+
 ## Variant assertions
 
 An assertion `&tar == G && ... -> ...` with a conjunct
@@ -258,16 +269,33 @@ decreases infinitely often, or from some call on `m` stays and `n`
 decreases. The general form of the assertion follows with the same sign
 splits at `w`, from *base* and the companion.
 
+### Diamonds over iterations
+
+A consequent with a box over iterations (`[$*.0] chi`) is an invariant
+(Lemma 8.1 of [1], above); a diamond over iterations (`<$*.1.2> chi`:
+some iteration reaches a state, `examples/qda/phone.qda`) is a contract,
+proved by the recursion scheme like any other. In *body*, the hypothesis
+at the call `u.$` gives `<$*.1.2> chi` at `u.$`, and the goal at `u` is
+closed by the membership `x in u.$.$*.1.2` (the membership plans compose
+an atom `x in u.$.$*` with the words before and after it). In the
+antecedent (`<$*.3> chi` as a precondition, `examples/qda/dice.qda`),
+`x in u.$*` is split by `in-*-L` (`x = u` or `x` in a later iteration)
+where the frame `u` is shown to stop before a line (*base*: `Q(u.j)` to
+prove; the later iteration gives it by `prefix` and `pred-line`) or where
+a hypothesis is about a later iteration (*body*).
+
 ### Body specifications (callbacks from unknown code)
 
 An assertion or assumption
 
     &tar == F && <0>pre && R_1 && ... && R_k -> psi
-    R_j = exists<0> e. [any*](&tar == G_j && <0>c_j -> psi_j)
+    R_j = exists<0> e. [any*](&tar == G_j && <0>(pre_j && c_j) -> psi_j)
 
 (src/qda/README.md) is the *body* of `F` in the recursion scheme, with the
 hypotheses `R_j` at the frames inside a frame of `F` instead of at its
-call sites: `c_j` is about the entry `e` of the frame of `F`. Its
+call sites: `pre_j` is the precondition of `G_j` (needed at its companion
+and for its contract), and `c_j` is about the entry `e` of the frame of
+`F`; both may be any conjuncts under `<0>`. Its
 procedure calls the `G_j` in the call graph (for unknown code, the only
 edges out of it). In a group, `F` has the contract `&tar == F && <0>pre ->
 psi`, a companion and base cases like any other procedure, but no
@@ -295,8 +323,8 @@ hypotheses `R_j`, and is then registered before the other assertions about
 the procedures on a cycle with it, which use it instead of the code; the
 assertions about procedures with body specifications come last. In its
 proof, symbolic execution instantiates the `[any*]` of the `R_j` at the
-known frames below with a known procedure, the first of their procedure
-on the way down (the frames below such a frame are its own, and executing
+frames of known procedures below, for each procedure at the first one on
+the way down (the frames below such a frame are its own, and executing
 them would not end). The candidate terms do not come from the code of such
 a procedure.
 
@@ -338,11 +366,17 @@ procedures outside the group (with proved contracts) in the body (D) of
   variable, so equal sequents arise on different branches and the caches
   below find them;
 * it explains assumed states backwards (`pred-line`, `pred-frame`,
-  `pred-call`) and adds the prefixes (`prefix`);
+  `pred-call`, and `pred-return` with one premise at a call whose frame a
+  hypothesis summarises: if the caller returned, the call returned) and
+  adds the prefixes (`prefix`);
+* a goal state of a frame whose return state the antecedent is about
+  (`<#> chi` in the antecedent) is executed, to reach the return;
 * at an `if`, it branches; a branch whose condition contradicts the
-  antecedent closes by `re*, arith`;
+  antecedent closes by `re*, arith` (with the hypotheses that are
+  quantifier-free below leading existentials, which Z3 skolemizes);
 * it closes the goals by `re*, arith`, `id` and the membership axioms,
-  and decomposes `<w>` and `exists<w>` goals with their witnesses.
+  and decomposes `<w>` and `exists<w>` goals with their witnesses (for
+  `<0>` at a frame of unknown code, after `frame`).
 
 All these steps except the closing ones only add formulas, so they are
 invertible: if a sequent is valid, so are the premises of such a step. The

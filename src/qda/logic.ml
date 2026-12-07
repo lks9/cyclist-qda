@@ -421,6 +421,55 @@ let boxed_hyp (s : Seq.t) ((n, eta) as h) =
       | _ -> h)
   | _ -> h
 
+(** Contracts inside a loop or recursion without a contract: such a frame
+    x is executed (unrolled), and the procedures called in it have no
+    frames known in advance. A contract => @z psi of such a procedure (no
+    other parameters) is offered as => @_y [any*] psi[r/z] with _y := x
+    (by [alpha]R with a fresh r in _y.any*, whose premise closes by the
+    contract with z := r); symbolic execution instantiates it at the frames
+    of the procedure that it reaches ([3, TASE], (3): [any*] before the
+    contract of print). *)
+let star_hyps (s : Seq.t) =
+  let prog = !K.prog in
+  let callees (p : Program.proc) = List.filter_map (fun i -> Plan.callee_id p i) (List.init (Program.n_of p) Fun.id) in
+  (* the procedures called inside p, transitively *)
+  let inside (p : Program.proc) =
+    let rec go seen = function
+      | [] -> seen
+      | h :: rest when List.mem h seen -> go seen rest
+      | h :: rest -> go (h :: seen) ((if Program.declared prog h then callees (Program.find_proc prog h) else []) @ rest)
+    in
+    go [] (callees p)
+  in
+  let looping (p : Program.proc) = List.mem p.id (inside p) in
+  frames s
+  |> List.filter (fun (_, (p : Program.proc)) -> looping p && not (has_contract p.id))
+  |> List.concat_map (fun (x, (p : Program.proc)) ->
+         List.filter (fun c -> c.cparams = [] && c.cproc <> p.id && List.mem c.cproc (inside p)) !contracts
+         |> List.filter_map (fun c ->
+                match K.find_lemma c.cname with
+                | Some l when FS.is_empty l.lseq.ante -> (
+                    match FS.elements l.lseq.succ with
+                    | [ Lab ({ base = SV z; path = [] }, psi) ] when z = c.cframe ->
+                        let name = c.cname ^ "@any*" in
+                        let ok =
+                          Hashtbl.mem proved name
+                          ||
+                          let goal = K.lab (sv "_y") (Box (RStar RAny, psi)) in
+                          let seq = Seq.mk [] [ goal ] in
+                          match try_ (fun () -> K.binder_r ~fresh:"_r" seq goal) with
+                          | Some ({ prems = [ (p, _, _) ]; _ } as a) -> (
+                              match try_ (fun () -> K.lemma_ax p c.cname ~st:[ (z, sv "_r") ] ~lv:[]) with
+                              | Some ax ->
+                                  let dd = D.rule seq a [ D.axiom p ax ] in
+                                  if D.check dd then (register name seq (Cyclic dd) []; true) else false
+                              | None -> false)
+                          | _ -> false
+                        in
+                        if ok then Some (name, [ ("_y", x) ]) else None
+                    | _ -> None)
+                | _ -> None))
+
 (** Close the sequent by a basic dependent assertion: weaken it to the
     relevant formulas (and to [focus] in the succedent), add the
     hypotheses, prove the result by symbolic execution and apply it. *)
@@ -431,7 +480,7 @@ let rec by_basic ?focus ?(label = "") ?(with_hyps = true) (s : Seq.t) : D.t opti
     if Seq.equal s1 s then k s
     else match try_ (fun () -> K.wk s s1) with Some a -> Option.map (fun d -> D.rule s a [ d ]) (k s1) | None -> None
   in
-  let hyps = if with_hyps then List.map (boxed_hyp s1) (hyp_instances s1) else [] in
+  let hyps = if with_hyps then List.map (boxed_hyp s1) (hyp_instances s1) @ star_hyps s1 else [] in
   (* a hypothesis Q(x) => @x phi needs Q(x): a frame x whose existence
      only symbolic execution shows (e.g. a call in an iteration of which the
      next one is known) gets Q(x) by a cut, proved as a basic dependent
@@ -1891,12 +1940,14 @@ let reachable ?repeat fid =
   in
   go [] (callees ?repeat (Program.find_proc !K.prog fid))
 
-(** Does [f] speak about iterations or repeated calls (a relation with a
-    star, as in [$*.0] chi)? *)
+(** Does [f] speak about all iterations or repeated calls (a box over a
+    relation with a star, as in [$*.0] chi)? A diamond over such a
+    relation (some iteration reaches a state) is a contract. *)
 let rec about_iterations (f : form) =
   let rec star = function RStar _ -> true | RSeq (a, b) | RAlt (a, b) -> star a || star b | _ -> false in
   match f with
-  | Dia (r, g) | Box (r, g) | ExB (r, _, g) | AllB (r, _, g) -> star r || about_iterations g
+  | Box (r, g) | AllB (r, _, g) -> star r || about_iterations g
+  | Dia (_, g) | ExB (_, _, g) -> about_iterations g
   | Not g | At (_, g) | ExI (_, g) | AllI (_, g) -> about_iterations g
   | And (a, b) | Or (a, b) | Imp (a, b) | Iff (a, b) -> about_iterations a || about_iterations b
   | _ -> false

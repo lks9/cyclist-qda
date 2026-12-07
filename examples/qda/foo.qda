@@ -1,0 +1,20 @@
+// foo of the TASE paper [2] (Example 4): foo returns with num == 4 (1),
+// with the contract (2) of print; the loop has two iterations and needs
+// no invariant. [2] proves (3) in the calculus and gets (1) from (2) and
+// (3) in PDL; here both are proved: (1) from the assumption (2) (the
+// contract of print, called inside the loop _foo_loop, which has no
+// contract, is offered as [any*] (2), src/qda/doc/strategy.md), and (3)
+// as it stands.
+//
+// References [n] are those of src/qda/README.md.
+
+program "foo.repeat";
+
+// (2) of [2]: print returns
+assume printRet: &tar == print -> <#>TRUE;
+
+// (1) of [2]
+assert fooPost: &tar == foo -> <#>(num == 4);
+
+// (3) of [2]: (1) under the contract (2) at every state
+assert fooFromPrint: [any*](&tar == print -> <#>TRUE) -> (&tar == foo -> <#>(num == 4));

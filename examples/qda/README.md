@@ -67,6 +67,17 @@ and the examples of Chapter 10 of the thesis [3] (references as in
   10 of [3], the buggy and the corrected program
 * `cinema.qda` (`cinema.repeat`): Example 11 of [3]; input and output are
   calls of extern procedures (unknown code)
+* `phone.qda` (`phone.repeat`): the phone example of [3]: if the number
+  read is among the given ones, CONNECT is called with it, in some
+  iteration of the loop (a diamond over the iterations, proved as a
+  contract of the loop)
+* `dice.qda` (`dice.repeat`): the dice game of [2] (Listing 5, the
+  assertions (8)-(10); (6.8) of [3]): the game is won iff some iteration
+  of the loop rolled a 6, without a ghost array and without a loop
+  invariant, with two contracts of the loop instead
+* `foo.qda` (`foo.repeat`): foo of [2] (Listing 3, the assertions
+  (1)-(3)): a loop with a break, two iterations, the contract of `print`
+  inside it
 * `negative/`: wrong assertions and buggy programs
 
 ```

@@ -185,14 +185,29 @@ let rec plan_in ?(n_at = fun _ -> None) atoms depth t' t r =
                 match (plan_in atoms (depth - 1) mu t a, plan_in atoms (depth - 1) t' mu b) with
                 | Some (p1, u1), Some (p2, u2) -> Some (MSeq (mu, p1, p2), u1 @ u2)
                 | _ -> None)
-              (mids a @ prefixes)
-        | RStar a ->
-            List.find_map
-              (fun mu ->
-                match plan_in atoms (depth - 1) t' mu r with
-                | Some (p2, u2) -> Some (MStar1 (mu, MAx, p2), Mem (mu, t, a) :: u2)
-                | None -> None)
-              (mids a)
+              (* also mu with t' in mu.b by an atom *)
+              (mids a @ prefixes
+              @ List.filter_map (function Mem (t'', mu, b') when t'' = t' && b' = b -> Some mu | _ -> None) atoms)
+        | RStar a -> (
+            match
+              List.find_map
+                (fun mu ->
+                  match plan_in atoms (depth - 1) t' mu r with
+                  | Some (p2, u2) -> Some (MStar1 (mu, MAx, p2), Mem (mu, t, a) :: u2)
+                  | None -> None)
+                (mids a)
+            with
+            | Some p -> Some p
+            | None ->
+                (* t' in mu.a* by an atom, with mu = t.v and v a word of a *)
+                List.find_map
+                  (function
+                    | Mem (t'', mu, r') when t'' = t' && r' = r -> (
+                        match st_suffix ~prefix:t mu with
+                        | Some (_ :: _ as v) -> Option.map (fun p1 -> (MStar1 (mu, p1, MAx), [ Mem (t', mu, r) ])) (plan_word n_at t v a)
+                        | _ -> None)
+                    | _ -> None)
+                  atoms)
         | _ -> None)
 
 (** The derivation of U => tau' in tau.alpha by a plan. *)
