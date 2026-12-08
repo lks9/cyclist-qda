@@ -4,8 +4,9 @@ min.qda: aRes bRes implicit anyStep minPost
 max_fixed.qda: max3res max0res implicit
 cinema.qda: dscdReg dscdJun dscdSen ppRegularNext ppJuniorNext implicit
 phone.qda: ifFound ifConnect loopConnect dialConnect
-atm.qda: authRet authOk authCard payCash payDown withdrawCash withdrawDown sameCard noPinNoMoney threeTries retainWithoutPin covered cardFirst booked noCashNoDebit cashStock sessionDown sessionPay nextCustomer cashBound fillLimit
+atm.qda: authRet authOk authCard oneDispense payCash payDown withdrawCash withdrawDown sameCard noPinNoMoney threeTries retainWithoutPin covered cardFirst booked noCashNoDebit cashStock sessionDown sessionPay nextCustomer cashBound fillLimit
 atm_live.qda: authEnds alive
+atm_once.qda: authNoPay retainNoPay payOnce withdrawOnce onceEach
 dice.qda: onceRange oneRoll loopInv loopEnd loopWin loopOnly gameWin
 foo.qda: fooPost fooFromPrint
 insertion_sort.qda: sortPost sortLoopInv insertInv insertPost
@@ -25,6 +26,8 @@ tree_count_visitors.qda: countPost
 tree_count_visitors_impl.qda: childrenBody siblingBody countPost childrenPost siblingPost
 sum.qda: stepMono foldMono sumPost
 fold.qda: foldBody
+fold_range.qda: loopPost loopKeep loopBound rangePost rangeBound
+count_compositions.qda: stepPost countPost
 sum_twice.qda: twicePost
 cmp_sort.qda: cmpSpec cOuterInv cInnerInv cInnerRet cSortPost
 adt_sort.qda: aOuterInv aInnerInv aInnerRet asortBody
@@ -57,15 +60,18 @@ negative/tree_count_siblings_nobound.qda:
 negative/tree_count_visitors_nodec.qda:
 negative/sum_wrongstep.qda:
 negative/fold_nodec.qda:
+negative/count_compositions_noprogress.qda:
 negative/phone_skip.qda: ifFound ifConnect
 negative/phone_wrongnum.qda: ifFound
-negative/atm_fourtries.qda: authOk authCard payCash payDown withdrawCash withdrawDown sameCard noPinNoMoney retainWithoutPin covered cardFirst booked noCashNoDebit cashStock sessionDown sessionPay nextCustomer cashBound fillLimit
-negative/atm_overdraft.qda: authRet authOk authCard payCash payDown withdrawCash withdrawDown sameCard noPinNoMoney threeTries retainWithoutPin cardFirst booked noCashNoDebit cashStock sessionDown sessionPay nextCustomer cashBound fillLimit
-negative/atm_nocash.qda: authRet authOk authCard withdrawDown sameCard noPinNoMoney threeTries retainWithoutPin covered cardFirst booked noCashNoDebit sessionDown nextCustomer cashBound
-negative/atm_nopin.qda: authRet authOk authCard payCash payDown withdrawCash withdrawDown sameCard threeTries covered cardFirst booked noCashNoDebit cashStock sessionDown sessionPay cashBound fillLimit
-negative/atm_wrongdebit.qda: authRet authOk authCard payCash payDown withdrawCash withdrawDown sameCard noPinNoMoney threeTries retainWithoutPin covered cardFirst noCashNoDebit cashStock sessionDown sessionPay nextCustomer cashBound fillLimit
-negative/atm_cashfirst.qda: authRet authOk authCard payCash payDown withdrawCash withdrawDown sameCard noPinNoMoney threeTries retainWithoutPin cashStock sessionDown cashBound
-negative/atm_debitalways.qda: authRet authOk authCard payCash payDown withdrawCash withdrawDown sameCard noPinNoMoney threeTries retainWithoutPin covered cardFirst booked cashStock sessionDown sessionPay nextCustomer cashBound fillLimit
+negative/atm_fourtries.qda: authRet authOk authCard oneDispense payCash payDown withdrawCash withdrawDown sameCard noPinNoMoney retainWithoutPin covered cardFirst booked noCashNoDebit cashStock sessionDown sessionPay nextCustomer cashBound fillLimit
+negative/atm_overdraft.qda: authRet authOk authCard oneDispense payCash payDown withdrawCash withdrawDown sameCard noPinNoMoney threeTries retainWithoutPin cardFirst booked noCashNoDebit cashStock sessionDown sessionPay nextCustomer cashBound fillLimit
+negative/atm_nocash.qda: authRet authOk authCard oneDispense withdrawDown sameCard noPinNoMoney threeTries retainWithoutPin covered cardFirst booked noCashNoDebit sessionDown nextCustomer cashBound
+negative/atm_nopin.qda: authRet authOk authCard oneDispense payCash payDown withdrawCash withdrawDown sameCard threeTries covered cardFirst booked noCashNoDebit cashStock sessionDown sessionPay cashBound fillLimit
+negative/atm_wrongdebit.qda: authRet authOk authCard oneDispense payCash payDown withdrawCash withdrawDown sameCard noPinNoMoney threeTries retainWithoutPin covered cardFirst noCashNoDebit cashStock sessionDown sessionPay nextCustomer cashBound fillLimit
+negative/atm_cashfirst.qda: authRet authOk authCard oneDispense payCash payDown withdrawCash withdrawDown sameCard noPinNoMoney threeTries retainWithoutPin cashStock sessionDown cashBound
+negative/atm_debitalways.qda: authRet authOk authCard oneDispense payCash payDown withdrawCash withdrawDown sameCard noPinNoMoney threeTries retainWithoutPin covered cardFirst booked cashStock sessionDown sessionPay nextCustomer cashBound fillLimit
+negative/atm_dispensetwice.qda: authRet authOk authCard payCash payDown withdrawCash withdrawDown sameCard noPinNoMoney threeTries retainWithoutPin covered cardFirst noCashNoDebit cashStock sessionDown sessionPay nextCustomer cashBound fillLimit
+negative/atm_once_twice.qda: authNoPay retainNoPay
 negative/dice_wrongidx.qda: onceRange oneRoll loopInv loopEnd loopWin loopOnly
 negative/dice_offbyone.qda: onceRange oneRoll loopInv loopEnd loopOnly
 negative/foo_noprint.qda: fooFromPrint

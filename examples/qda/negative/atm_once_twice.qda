@@ -1,0 +1,36 @@
+// NEGATIVE: atm_once.qda for a cash machine that pays out a second time
+// instead of debiting the account (atm_dispensetwice.repeat).
+//
+// The cash machine of atm.qda pays out at most once per customer, if the
+// unknown code never pays out itself (assumed here, unlike in atm.qda): no
+// call of a procedure of the input, the bank or the hardware reaches a
+// call of DISPENSE, other than the frame of DISPENSE itself.
+
+program "atm_dispensetwice.repeat";
+
+assume cardOnce: &tar == READ_CARD -> [any*](&tar != DISPENSE);
+assume pinOnce: &tar == READ_PIN -> [any*](&tar != DISPENSE);
+assume checkOnce: &tar == CHECK_PIN -> [any*](&tar != DISPENSE);
+assume amountOnce: &tar == READ_AMOUNT -> [any*](&tar != DISPENSE);
+assume balanceOnce: &tar == READ_BALANCE -> [any*](&tar != DISPENSE);
+assume dispenseOnce: &tar == DISPENSE -> [any.any*](&tar != DISPENSE);
+assume debitOnce: &tar == DEBIT -> [any*](&tar != DISPENSE);
+assume retainOnce: &tar == RETAIN_CARD -> [any*](&tar != DISPENSE);
+assume ejectOnce: &tar == EJECT_CARD -> [any*](&tar != DISPENSE);
+
+// --- no payout in the procedures that do not pay ---------------------------
+
+assert_helper authNoPay: &tar == AUTHENTICATE -> [any*](&tar != DISPENSE);
+assert_helper retainNoPay: &tar == RETAIN_CHECK -> [any*](&tar != DISPENSE);
+
+// --- one payout at most in those that do --------------------------------------
+
+assert_helper payOnce: &tar == PAY_CHECKED
+  -> forall[any*] s. (@s &tar == DISPENSE -> [any*](&tar == DISPENSE -> s));
+assert_helper withdrawOnce: &tar == WITHDRAW_CHECKED
+  -> forall[any*] s. (@s &tar == DISPENSE -> [any*](&tar == DISPENSE -> s));
+
+// one customer: in an iteration of ATM (its lines, not the next iteration
+// at $), every call of DISPENSE is the call s
+assert onceEach: &tar == ATM
+  -> forall[num.any*] s. (@s &tar == DISPENSE -> [num.any*](&tar == DISPENSE -> s));

@@ -168,10 +168,11 @@ and p_ratom p =
   | SYM "$" -> advance p; RDollar
   | SYM "#" -> advance p; RHash
   | ID "any" -> advance p; RAny
+  | ID "num" -> advance p; RNum
   | ID "eps" -> advance p; REps
   | ID "empty" -> advance p; REmpty
   | SYM "(" -> advance p; let r = p_rel p in expect p ")"; r
-  | _ -> fail p "expected a relation (letter, $, #, any, eps, empty or '(')"
+  | _ -> fail p "expected a relation (letter, $, #, any, num, eps, empty or '(')"
 
 (* after '@': a state variable (Def. 3.1 of [1]); state terms with a
    base eps or a path occur only in sequents *)
@@ -437,6 +438,9 @@ and to_form env e : form =
   | EBin (">=", a, b) -> Cmp (Le, tt b, tt a)
   | EBin (">", a, b) -> Cmp (Lt, tt b, tt a)
   | EBin ("==", ETar, c) | EBin ("==", c, ETar) -> tar_eq env c
+  (* @s &tar == F, the description @s (tar = F) *)
+  | EBin ("==", EAt (s, ETar), c) | EBin ("==", c, EAt (s, ETar)) -> At (st_of_stx s, tar_eq env c)
+  | EBin ("!=", EAt (s, ETar), c) | EBin ("!=", c, EAt (s, ETar)) -> At (st_of_stx s, Not (tar_eq env c))
   | EBin ("!=", ETar, c) | EBin ("!=", c, ETar) -> Not (tar_eq env c)
   | EBin ("==", a, b) -> Cmp (Eq, tt a, tt b)
   | EBin ("!=", a, b) -> Not (Cmp (Eq, tt a, tt b))
@@ -847,6 +851,9 @@ let rec mentions env names seen e =
    holds the files read for the input file (and the input file), so a
    file read twice, by a cycle or by two ways (a diamond), is an error.
    The program of each file must be compatible with [prog]. *)
+(* the extern procedures of the program of each file read by assume_file *)
+let file_externs : (string, string list) Hashtbl.t = Hashtbl.create 8
+
 let rec read_assumed ~(prog : program) ~seen ~from gf : (pre_item * string) list =
   let canon = try Unix.realpath gf with Unix.Unix_error _ -> gf in
   if List.mem canon !seen then raise (Parse_error (from ^ ": " ^ gf ^ " is read twice by assume_file (a cycle or two ways to it)"));
@@ -854,14 +861,17 @@ let rec read_assumed ~(prog : program) ~seen ~from gf : (pre_item * string) list
   let items = p_items { toks = lex gf (read_file gf); pos = 0; file = gf } in
   let rel_to g = if Filename.is_relative g then Filename.concat (Filename.dirname gf) g else g in
   (match List.find_map (function IProgram s -> Some s | _ -> None) items with
-  | Some pf -> check_compatible ~file:from (parse_program_file (rel_to pf)) prog
+  | Some pf ->
+      let gp = parse_program_file (rel_to pf) in
+      Hashtbl.replace file_externs gf (List.map (fun (q : proc) -> q.name) gp.externs);
+      check_compatible ~file:from gp prog
   | None -> raise (Parse_error (gf ^ ": no program given")));
   let defined n = List.find_map (function IDefine (n', ps, _) when n' = n -> Some (List.length ps) | _ -> None) items in
   List.concat_map
     (fun it ->
       match it with
       | IProgram _ | IAssert (_, _, _, true) -> []
-      | IAssert (n, ex, l, false) -> [ (IAssume (n, ex, l), gf) ]
+      | IAssert (n, ex, l, false) -> [ (IAssert (n, ex, l, false), gf) ]
       | IAssumeFile h ->
           let sub = read_assumed ~prog ~seen ~from:gf (rel_to h) in
           let inst =
@@ -886,6 +896,15 @@ let rec read_assumed ~(prog : program) ~seen ~from gf : (pre_item * string) list
             sub
       | it -> [ (it, gf) ])
     items
+
+(* the procedure F of an assertion A -> psi with a conjunct &tar == F of A *)
+let tar_proc (f : form) =
+  let rec conjs = function And (x, y) -> conjs x @ conjs y | g -> [ g ] in
+  match f with
+  | Imp (a, _) -> List.find_map (function Cmp (Eq, Tar, Num n) | Cmp (Eq, Num n, Tar) -> Some n | _ -> None) (conjs a)
+  | _ -> None
+
+let proc_name (prog : program) id = match List.find_opt (fun (_, i) -> i = id) prog.names with Some (n, _) -> n | None -> ""
 
 (** Parse an input file. If it names a program file (relative to the input
     file) and no program is given, that program is loaded. *)
@@ -939,7 +958,8 @@ let parse_input_file ?program (f : string) : input =
           let gitems = read_assumed ~prog ~seen ~from:f gf in
           let ge = ref { procs = prog.names; macros = Hashtbl.create 16; lvars = []; svars = []; in_program = false; file = gf; rels = [] } in
           let inst = ref [] in
-          let declared n = List.exists (fun g -> g.gname = n) !goals || List.mem_assoc n !axioms in
+          let obligations = ref [] and deferred = ref [] in
+          let declared n = List.exists (fun g -> g.gname = n) !goals || List.mem_assoc n !axioms || List.exists (fun (n', _, _, _) -> n' = n) !deferred in
           (* the abbreviations first: one of a file may replace a relation
              of a file it reads, whose items come before it *)
           List.iter
@@ -987,11 +1007,33 @@ let parse_input_file ?program (f : string) : input =
                   else (
                     axioms := (n, a) :: !axioms;
                     axioms_read := n :: !axioms_read)
-              | IAssert (n, ex, line, false) | IAssume (n, ex, line) ->
+              | IAssume (n, ex, line) -> (
                   if declared n then cerr e (n ^ " is declared twice (here and in " ^ g ^ ")");
-                  goals := { gname = n; gform = to_form g_e ex; gline = line; gassume = true; gfile = Some g0 } :: !goals
+                  let a = to_form g_e ex in
+                  (* an assumption of g about a procedure that is unknown
+                     code there and has a body here is an assertion here
+                     (a proof obligation), and a hypothesis of the
+                     assertions of g at the frames below theirs
+                     (src/qda/doc/calculus.md, "assume_file") *)
+                  match tar_proc a with
+                  | Some id when List.exists (fun (q : proc) -> q.id = id) prog.procs
+                                 && List.mem (proc_name prog id) (try Hashtbl.find file_externs g with Not_found -> []) ->
+                      goals := { gname = n; gform = a; gline = line; gassume = false; gfile = None } :: !goals;
+                      obligations := (g, n, a) :: !obligations
+                  | _ -> goals := { gname = n; gform = a; gline = line; gassume = true; gfile = Some g0 } :: !goals)
+              | IAssert (n, ex, line, false) ->
+                  if declared n then cerr e (n ^ " is declared twice (here and in " ^ g ^ ")");
+                  deferred := (n, to_form g_e ex, line, g) :: !deferred
               )
-            gitems
+            gitems;
+          (* the assertions of a file, with the assumptions of that file
+             that are obligations here as hypotheses at the frames below *)
+          List.iter
+            (fun (n, a, line, g) ->
+              let rs = List.filter_map (fun (g', _, b) -> if g' = g then Some (ExB (RLet (L 0), "_e", Box (RStar RAny, b))) else None) (List.rev !obligations) in
+              let a = if rs = [] then a else match a with Imp (x, y) -> Imp (conj (x :: rs), y) | _ -> Imp (conj rs, a) in
+              goals := { gname = n; gform = a; gline = line; gassume = true; gfile = Some g0 } :: !goals)
+            (List.rev !deferred)
       | IRelation (n, k) ->
           if n = "Perm" || Hashtbl.mem e.macros n || List.mem_assoc n e.rels then cerr e (n ^ " is declared twice");
           env := { e with rels = e.rels @ [ (n, k) ] }

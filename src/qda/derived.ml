@@ -129,6 +129,7 @@ let rec plan_word n_at t v r =
   | REps -> if v = [] then Some MEps else None
   | RLet a -> if v = [ a ] then Some (MLet MEps) else None
   | RAny -> ( match v with [ a ] -> Some (MAny (a, MLet MEps)) | _ -> None)
+  | RNum -> ( match (v, n_at t) with [ L i ], Some n when i < n - 1 -> Some (MAny (L i, MLet MEps)) | _ -> None)
   | RHash | RDollar -> (
       match n_at t with
       | Some n ->
@@ -187,7 +188,10 @@ let rec plan_in ?(n_at = fun _ -> None) atoms depth t' t r =
                 | _ -> None)
               (* also mu with t' in mu.b by an atom *)
               (mids a @ prefixes
-              @ List.filter_map (function Mem (t'', mu, b') when t'' = t' && b' = b -> Some mu | _ -> None) atoms)
+              @ List.filter_map (function Mem (t'', mu, b') when t'' = t' && b' = b -> Some mu | _ -> None) atoms
+              (* and the sources of atoms that are words below t (t.1 for
+                 m in t.1.($* ) and t' = m.1 in t.(1.$*.1)) *)
+              @ List.filter_map (function Mem (_, t0, _) when t0 <> t && st_suffix ~prefix:t t0 <> None -> Some t0 | _ -> None) atoms)
         | RStar a -> (
             match
               List.find_map
@@ -220,6 +224,7 @@ let rec build_mem u t' t r plan : tac =
   | MEps, _ -> ax (mem_r s g)
   | MLet p, RLet a -> by1 (mem_r s g) (build_mem u t' (t +/ a) REps p)
   | MAny (a, p), RAny -> by1 (mem_r ~letter:a s g) (build_mem u t' t (RLet a) p)
+  | MAny ((L i as a), p), RNum -> by1 (mem_num_r s g i) (build_mem u t' t (RLet a) p)
   | MO p, (RHash | RDollar) -> (
       match prems_of (mem_o_r s g) with
       | [ q ] -> (
@@ -252,6 +257,7 @@ let rec plan_tars (s : Seq.t) t' t r p =
   | MO _, (RHash | RDollar) -> ( match tar_of s t with Some n -> [ tar_eq t n ] | None -> [])
   | MLet p, RLet a -> plan_tars s t' (t +/ a) REps p
   | MAny (a, p), RAny -> plan_tars s t' t (RLet a) p
+  | MAny (a, p), RNum -> (match tar_of s t with Some n -> [ tar_eq t n ] | None -> []) @ plan_tars s t' t (RLet a) p
   | MSeq (mu, p1, p2), RSeq (a, b) -> plan_tars s mu t a p1 @ plan_tars s t' mu b p2
   | MAlt (left, p), RAlt (a, b) -> plan_tars s t' t (if left then a else b) p
   | MStar1 (mu, p1, p2), RStar a -> plan_tars s mu t a p1 @ plan_tars s t' mu r p2
@@ -284,7 +290,7 @@ let mem_ax (s : Seq.t) =
           (fun () ->
             match (g', derivable_mem conc) with
             | Mem (t', t, r), Some (Mem (t1, t2, r2), plan, _) when t1 = t' && t2 = t && r2 = r ->
-                ("in-eps, in-a-R, in-.-R, in-u-R, in-*-R, in-any-R, in-o-R", conc, [], build_mem used' t' t r plan)
+                ("in-eps, in-a-R, in-.-R, in-u-R, in-*-R, in-any-R, in-o-R, in-num-R", conc, [], build_mem used' t' t r plan)
             | _ -> fail "membership schema")
       in
       apply sc (inst_st back) s []

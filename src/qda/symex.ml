@@ -155,6 +155,9 @@ let rec entry_antecedent = function
     just adds facts. *)
 let rec has_dia = function
   | Dia _ -> true
+  (* [any*] summarises all frames below (doc/strategy.md, "Frames below a
+     frame") *)
+  | Box (RStar RAny, _) | AllB (RStar RAny, _, _) -> true
   | And (a, b) | Or (a, b) | Imp (a, b) | Iff (a, b) -> has_dia a || has_dia b
   | Not a | ExI (_, a) | AllI (_, a) | At (_, a) -> has_dia a
   | ExB (_, _, a) | AllB (_, _, a) | Box (_, a) -> has_dia a
@@ -227,7 +230,7 @@ let rec close_goals ?(depth = 6) (s : Seq.t) : D.t option =
                        match try_ (fun () -> K.imp_r s f) with
                        | Some a -> all_prems s a (close_goals ~depth:(depth - 1))
                        | None -> None)
-                   | Lab (_, Box (RStar RAny, _)) -> inherit_rely s f (close_goals ~depth:(depth - 1))
+                   | Lab (_, Box (_, _)) -> inherit_box s f (close_goals ~depth:(depth - 1))
                    | Lab (tau, (Dia (r, _) | ExB (r, _, _))) when not (isQ f) -> (
                        match cword s tau r with
                        | Some w -> (
@@ -263,42 +266,43 @@ and all_prems (s : Seq.t) (a : K.app) (k : Seq.t -> D.t option) =
 (** Decompose the antecedent (/\L, exists-L, <w>L, !L, \/L) and the
     succedent (->R, [w]R, forall-R, \/R, !R): one application. *)
 
-(** A rely hypothesis inherited (doc/strategy.md, "Relies"): the goal
-    [f] = @y [any*] phi from @w [any*] phi in the antecedent, by [alpha]R
-    with a fresh r in y.(any* ) and [alpha]L at r. r in w.(any* ) is
-    derivable by the membership plans if y is a word below w; from an atom
-    y in w.alpha it is cut in by in-any*. [k] closes the premise with
+(** A box over the frames below y from the same box over the frames below
+    a frame w above (a hypothesis about the frames below, as [$*.1] phi at
+    a loop from [1.$*.1] phi at its caller): [alpha]R with a fresh r in
+    y.beta and [alpha]L at r, where r in w.alpha is derivable by the
+    membership plans (y is a word below w). [k] closes the premise with
     @r phi. *)
-and inherit_rely (s : Seq.t) f (k : Seq.t -> D.t option) =
+and inherit_box (s : Seq.t) f (k : Seq.t -> D.t option) =
   match f with
-  | Lab (y, Box (RStar RAny, phi)) -> (
-      let around =
-        FS.elements s.ante |> List.filter_map (function Lab (w, Box (RStar RAny, phi')) as h when phi' = phi && w <> y -> Some h | _ -> None)
-      in
+  | Lab (y, Box (_, phi)) -> (
+      let around = FS.elements s.ante |> List.filter_map (function Lab (w, Box (_, phi')) as h when phi' = phi && w <> y -> Some h | _ -> None) in
       if around = [] then None
       else
         match try_ (fun () -> K.binder_r ~fresh:(fresh s "r") s f) with
-        | Some ({ prems = [ (p, _, _) ]; _ } as a) -> (
-            match FS.fold (fun g acc -> match g with Mem (r, y', RStar RAny) when y' = y && not (Seq.hasQ s r) -> Some r | _ -> acc) p.ante None with
-            | None -> None
-            | Some r ->
-                let at_r p h = match try_ (fun () -> K.witness_l p h r) with Some a2 -> all_prems p a2 k | None -> None in
-                let via_atom h =
-                  match h with
-                  | Lab (w, _) -> (
-                      match FS.elements p.ante |> List.find_opt (function Mem (y', w', _) -> y' = y && w' = w | _ -> false) with
-                      | Some f -> (
-                          match try_ (fun () -> K.mem_any_star p f (Mem (r, y, RStar RAny))) with
-                          | Some ({ prems = [ (p2, _, _) ]; _ } as c) -> Option.map (fun d2 -> D.rule p c [ d2 ]) (at_r p2 h)
-                          | _ -> None)
-                      | None -> None)
-                  | _ -> None
-                in
-                let d = List.find_map (fun h -> match at_r p h with Some d -> Some d | None -> via_atom h) around in
-                if d = None then tr "rely at %s: from none of %s" (string_of_st y) (String.concat ", " (List.map string_of_sf around));
-                Option.map (fun d -> D.rule s a [ d ]) d)
+        | Some ({ prems = [ (p, _, _) ]; _ } as a) ->
+            (* the fresh membership decomposed (in-.-L, in-a-L, in-eps-L),
+               then [alpha]L at the state the goal is about *)
+            let rec settle (p : Seq.t) =
+              let step =
+                FS.elements p.ante
+                |> List.find_map (function
+                     | Mem (({ base = SV _; path = [] } as x), _, (RSeq _ | RLet _)) as g when Seq.hasQ p x && not (FS.mem g s.ante) ->
+                         try_ (fun () -> K.mem_l ~fresh:(fresh p "m") p g)
+                     | Mem ({ base = SV _; path = [] }, _, REps) as g when not (FS.mem g s.ante) -> try_ (fun () -> K.rep p g)
+                     | _ -> None)
+              in
+              match step with
+              | Some ({ prems = [ (p', _, _) ]; _ } as b) -> Option.map (fun d -> D.rule p b [ d ]) (settle p')
+              | _ ->
+                  let targets = FS.fold (fun g acc -> match g with Lab (y, _) when Seq.hasQ p y -> y :: acc | _ -> acc) p.succ [] in
+                  List.find_map
+                    (fun h -> List.find_map (fun y -> match try_ (fun () -> K.witness_l p h y) with Some a2 -> all_prems p a2 k | None -> None) targets)
+                    around
+            in
+            Option.map (fun d -> D.rule s a [ d ]) (settle p)
         | _ -> None)
   | _ -> None
+
 let invertible (s : Seq.t) : K.app option =
   let ante =
     FS.elements s.ante
@@ -313,6 +317,7 @@ let invertible (s : Seq.t) : K.app option =
            (* a step x in t.any to a letter of the frame t (in-any-L), then
               x in t.a.eps (in-a-L), then x replaced by t.a (in-eps-L) *)
            | Mem (_, _, RAny) -> try_ (fun () -> K.mem_any_l s f)
+           | Mem (_, _, RNum) -> try_ (fun () -> K.mem_num_l s f)
            (* a return state or last line: in-o-L, then in-eps-L *)
            | Mem ({ base = SV _; path = [] }, _, (RHash | RDollar)) -> try_ (fun () -> K.mem_o_l s f)
            | Mem ({ base = SV _; path = [] }, _, RLet _) -> try_ (fun () -> K.mem_l s f)
@@ -329,6 +334,10 @@ let invertible (s : Seq.t) : K.app option =
              match f with
              | Lab (_, Imp _) when K.nonrigid f -> try_ (fun () -> K.imp_r s f)
              | Lab (_, (Or _ | Not _)) when K.nonrigid f -> try_ (fun () -> K.prop_r s f)
+             (* a goal tar(x) != G: !R, so that the program rules can
+                refute tar(x) = G (frame, then no-call at a line that is
+                not a call) *)
+             | Lab (_, Not (Cmp (Eq, (Num _ | LocTar _), (Num _ | LocTar _)))) -> try_ (fun () -> K.prop_r s f)
              | Lab (_, Nom _) -> try_ (fun () -> K.nom s f)
              | Lab (_, (Box _ | AllB _)) -> try_ (fun () -> K.binder_r ~fresh:(fresh s "r") s f)
              | Lab (_, AllI _) when K.nonrigid f -> try_ (fun () -> K.binder_r ~fresh:(fresh s "k") s f)
@@ -354,6 +363,57 @@ let box_instances (s : Seq.t) =
     || match f with Lab (tau, And (a, b)) -> known (norm_sf (Lab (tau, a))) && known (norm_sf (Lab (tau, b))) | _ -> false
   in
   let adds_nothing (p : Seq.t) = FS.for_all known p.ante && FS.subset p.succ s.succ in
+  (* [alpha]L at a state y below tau after in-*-L (doc/strategy.md,
+     "Frames below a frame"): y in tau.(any* ) or below a state of such an
+     atom, where y in tau.alpha is an atom or derivable from atoms *)
+  let below =
+    FS.fold (fun g acc -> match g with Mem (({ base = SV _; path = [] } as y), _, RStar RAny) when Seq.hasQ s y && not (List.mem y acc) -> y :: acc | _ -> acc) s.ante []
+    (* and the states the succedent is about, below a state variable of a
+       membership with a star (a box over iterations, as [$*.1] phi) *)
+    @ (FS.fold (fun g acc -> st_occ_sf g @ acc) s.succ []
+      (* with their prefixes (x.1 of @x.1.0 n in a rigid goal) *)
+      |> List.concat_map (fun (y : st) -> List.init (List.length y.path) (fun k -> { y with path = List.filteri (fun i _ -> i <= k) y.path }))
+      |> List.sort_uniq compare
+      |> List.filter (fun (y : st) ->
+             match y.base with
+             | SV b -> Seq.hasQ s y && FS.exists (function Mem ({ base = SV b'; path = [] }, _, r) -> b' = b && star r | _ -> false) s.ante
+             | Eps -> false))
+  in
+  (* [alpha]L at a state y with the atom y in tau.alpha *)
+  let exact =
+    FS.elements s.ante
+    |> List.find_map (fun f ->
+           match f with
+           | Lab (tau, (Box (r, _) | AllB (r, _, _))) ->
+               FS.elements s.ante
+               |> List.find_map (function
+                    | Mem (y, tau', r') when tau' = tau && r' = r && Seq.hasQ s y -> (
+                        match try_ (fun () -> K.witness_l s f y) with
+                        | Some a when not (List.exists (fun (p, _, _) -> adds_nothing p) a.prems) -> Some a
+                        | _ -> None)
+                    | _ -> None)
+           | _ -> None)
+  in
+  if exact <> None then exact
+  else
+  let at_atoms =
+    if below = [] then None
+    else
+      FS.elements s.ante
+      |> List.find_map (fun f ->
+             match f with
+             | Lab (tau, (Box (r, _) | AllB (r, _, _))) when star r ->
+                 below
+                 |> List.find_map (fun y ->
+                        if y = tau then None
+                        else
+                          match try_ (fun () -> K.witness_l s f y) with
+                          | Some a when not (List.exists (fun (p, _, _) -> adds_nothing p) a.prems) -> Some a
+                          | _ -> None)
+             | _ -> None)
+  in
+  if at_atoms <> None then at_atoms
+  else
   FS.elements s.ante
   |> List.find_map (fun f ->
          match f with
@@ -490,6 +550,52 @@ let return_known (s : Seq.t) (x : st) =
       FS.exists (fun f -> (not (isQ f)) && is_rigid_sf f && List.mem ret (st_occ_sf f)) s.ante
   | _ -> false
 
+(** A state x in t.(any* ) that the succedent is about (from [any*]R or
+    forall-any*-R of a goal), to be split one level (doc/strategy.md,
+    "Frames below a frame"): x = t, or x in t.a.(any* ) for the letters a
+    of the frame t (in-*-L, prefix, in-any-L, in-a-L, in-eps-L). Only at a
+    frame whose subframes no hypothesis summarises ([any*] at t): there
+    x stays, and [alpha]L gives the summary at x. Not at a recursive call
+    without a hypothesis (the cyclic prover's), and not beyond
+    [max_iterations]. *)
+let unfold_target (s : Seq.t) =
+  (* x matters: the succedent or a formula of the antecedent is about it *)
+  let in_succ x =
+    FS.exists (fun g -> List.mem x (st_occ_sf g)) s.succ
+    || FS.exists (function Lab _ as g -> (not (isQ g)) && List.mem x (st_occ_sf g) | Mem _ -> false) s.ante
+  in
+  let summarised_below t =
+    FS.exists
+      (function
+        | Lab (t', (Box (RStar RAny, _) | AllB (RStar RAny, _, _))) -> t' = t
+        | Lab (t', Imp (_, c)) when t' = t ->
+            let rec box_any = function
+              | Box (RStar RAny, _) | AllB (RStar RAny, _, _) -> true
+              | And (a, b) | Imp (a, b) -> box_any a || box_any b
+              | ExB (_, _, a) | AllB (_, _, a) -> box_any a
+              | _ -> false
+            in
+            box_any c
+        | _ -> false)
+      s.ante
+  in
+  let known_frame (t : st) =
+    (* a line of a frame with a known procedure (its own frame, if a call),
+       or a frame with a known procedure *)
+    K.tar_of s t <> None
+    ||
+    match K.split_last t with
+    | Some (tau, L i) -> ( match K.cur_proc s tau with Some p -> K.callee_at p i = None | None -> false)
+    | Some (_, Hash) -> true
+    | _ -> false
+  in
+  FS.elements s.ante
+  |> List.find_opt (function
+       | Mem (({ base = SV _; path = [] } as x), t, RStar RAny) ->
+           Seq.hasQ s x && in_succ x && known_frame t && (not (summarised_below t)) && (not (recursive_entry s t))
+           && iterations s t <= !max_iterations
+       | _ -> false)
+
 (** The next non-branching program step: a forward step at the earliest
     state that has none yet (not beyond the goal states, not inside a
     summarised frame), or a predecessor step for an assumed state. *)
@@ -624,6 +730,9 @@ let rec se fuel (unroll : st list) (s : Seq.t) : D.t option =
   let attempts =
     [
       (fun () -> soft (close_trivial s));
+      (* a goal [beta] phi from the same box at a frame above (before
+         [alpha]R decomposes it) *)
+      (fun () -> soft (FS.elements s.succ |> List.find_map (function Lab (_, Box _) as f -> inherit_box s f close_trivial | _ -> None)));
       (* the state terms in normal form (tau.#, tau.(n_F - 1)) *)
       (fun () -> Option.map continue1 (try_ (fun () -> K.tar_norm s)));
       (fun () -> Option.map continue1 (invertible s));
@@ -668,6 +777,28 @@ let rec se fuel (unroll : st list) (s : Seq.t) : D.t option =
       (fun () -> Option.map continue1 (next_step s unroll));
       (fun () -> soft (close_goals s));
       (fun () -> Option.map (branch fuel unroll s) (next_if s unroll));
+      (fun () ->
+        (* prefix for a step x in t.any or a state x in t.(any* ) below t:
+           Q(t), which in-any-L needs *)
+        FS.elements s.ante
+        |> List.find_map (function
+             | Mem (x, t, (RAny | RStar RAny)) when Seq.hasQ s x && not (Seq.hasQ s t) -> Option.map continue1 (try_ (fun () -> K.prefix s x t))
+             | _ -> None));
+      (fun () ->
+        match unfold_target s with
+        | Some (Mem (x, _, _) as f) -> (
+            match try_ (fun () -> K.star_l ~fresh:(fresh s "mu") s f) with
+            | Some ({ prems = [ (p1, _, _); (p2, _, _) ]; eig = [ v ]; _ } as a) ->
+                tr "frames below: %s" (string_of_sf f);
+                let d2 =
+                  match try_ (fun () -> K.prefix p2 x (sv v)) with
+                  | Some b -> all_prems p2 b (se (fuel - 1) unroll)
+                  | None -> se (fuel - 1) unroll p2
+                in
+                let d1 = match d2 with Some _ -> se (fuel - 1) unroll p1 | None -> None in
+                Some (match (d1, d2) with Some d1, Some d2 -> Some (D.rule s a [ d1; d2 ]) | _ -> None)
+            | _ -> None)
+        | _ -> None);
       (fun () -> Option.map continue1 (branching_ante s));
       (fun () -> soft (contradictory ~quick:false s));
       (fun () ->

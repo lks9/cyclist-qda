@@ -1,0 +1,15 @@
+// A library procedure FOLD_RANGE: it folds the step function STEP of the
+// caller (unknown code) over the range 0, ..., n-1: STEP(i, n, ref acc)
+// for each i, with the bound n of the range.
+
+extern STEP(i, n, acc)
+
+fn FOLD_RANGE(n, acc)
+  0 i = 0
+  1 call FOLD_RANGE_LOOP(n, i, ref acc)
+
+fn FOLD_RANGE_LOOP(n, i, acc)
+  0 if n <= i return
+  1 call STEP(i, n, ref acc)
+  2 i = i + 1
+  3 repeat

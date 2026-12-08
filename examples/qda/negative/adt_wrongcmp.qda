@@ -1,7 +1,8 @@
 // NEGATIVE: adt_sort_asc.qda with the program of adt_sort_desc.repeat:
-// the order Le is ascending, but CMP compares in descending order. Its
-// contract does not hold, so the rely of asortBody is not known and ASORT
-// is not known to sort; only the axioms of Le may be proved.
+// the order Le is ascending, but CMP compares in descending order. The
+// obligation cmpSpec (an assumption of adt_sort.qda about CMP) does not
+// hold, so the hypothesis of asortBody is not known and ASORT is not
+// known to sort; only the axioms of Le may be proved.
 
 program "../adt_sort_desc.repeat";
 
@@ -9,5 +10,4 @@ assume_file "../adt_sort.qda";
 
 define Le(x, y) := x <= y;
 
-assert_helper cmpSpec: &tar == CMP -> CmpSpec;
 assert aSortPost: &tar == ASORT -> SortSpec;

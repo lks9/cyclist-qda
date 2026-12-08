@@ -3,12 +3,13 @@
 // only transitivity and totality are known (so also total preorders, e.g.
 // a comparison by a key, where different elements may be equivalent;
 // reflexivity follows from totality, antisymmetry is not needed). ASORT is
-// a library procedure: its body specification asortBody is proved from its
-// code, for every frame of CMP inside it that satisfies the contract of a
-// comparison (a rely; the loops of ASORT inherit it). It holds for every
+// a library procedure: its contract asortBody is proved from its code,
+// under the assumption cmpSpec that CMP is a comparison. It holds for every
 // interpretation of Le that satisfies the axioms and every implementation
-// of CMP that satisfies the rely; adt_sort_asc.qda and adt_sort_desc.qda
-// read it (assume_file) for an implementation of CMP each.
+// of CMP that satisfies cmpSpec; adt_sort_asc.qda and adt_sort_desc.qda
+// read it (assume_file) for an implementation of CMP each: there cmpSpec
+// is a proof obligation, and asortBody holds where the frames of CMP below
+// satisfy it.
 
 program "adt_sort.repeat";
 
@@ -26,10 +27,11 @@ define CmpSpec := exists<0> old. <#>(c == 1 <-> Le(@old (a[i]), @old (a[j])));
 // the contract of a sort ASORT(a, len)
 define SortSpec := exists<0> old. <#>(Sorted(a, 0, @old len) && Perm(a, @old a, 0, @old len));
 
-// every frame of CMP inside the frame satisfies the contract (the rely)
-define Rcmp := exists<0> e. [any*](&tar == CMP -> CmpSpec);
+// CMP is a comparison (unknown code here; a proof obligation of a client
+// that implements CMP)
+assume cmpSpec: &tar == CMP -> CmpSpec;
 
-define asortPre := &tar == ASORT && Rcmp;
+define asortPre := &tar == ASORT;
 
 assert_helper aOuterInv: asortPre -> exists<0> old.
   [1.$*.0](1 <= pos && len == @old len && Sorted(a, 0, pos) && Perm(a, @old a, 0, len));

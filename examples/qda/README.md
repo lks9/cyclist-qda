@@ -29,17 +29,17 @@ reads the example by `assume_file` gets only its other assertions.
   insertion sort by a comparison `extern CMP(a, i, j, c)` of the caller
   (unknown code), for an uninterpreted order `Le` between integers
   (axioms: transitivity and totality), so the elements may be of any type.
-  The body specification `asortBody` is proved from the code of ASORT for
-  every CMP that satisfies a rely (every frame of CMP inside ASORT compares
-  in `Le`); the loops of ASORT inherit it. The loop invariants are
+  The contract `asortBody` is proved from the code of ASORT under the
+  assumption `cmpSpec` that CMP compares in `Le`. The loop invariants are
   `assert_helper`. The contracts of a comparison and a sort are
   abbreviations (`CmpSpec`, `SortSpec`)
 * `adt_sort_asc.qda`, `adt_sort_desc.qda` (`adt_sort_asc.repeat`,
   `adt_sort_desc.repeat`): clients of adt_sort with ASORT unknown and an
   implementation of CMP each, for sorting in ascending and in descending
   order: they read `asortBody` by `assume_file "adt_sort.qda"`, define
-  `Le` (then the axioms are proof obligations), and prove the contract of
-  CMP and from both the result of ASORT
+  `Le` (then the axioms are proof obligations); CMP has a body, so
+  `cmpSpec` is a proof obligation too, and `asortBody` holds where the
+  frames of CMP below satisfy it; from both the result of ASORT
 * `mutual.qda` (`mutual.repeat`): mutual recursion; F and G call each
   other, and each assertion is proved with the other one at its call
 * `ackermann.qda` (`ackermann.repeat`): Ackermann's function through two
@@ -74,6 +74,17 @@ reads the example by `assume_file` gets only its other assertions.
   (unknown code), which calls its step function STEP back; FOLD is known
   by its body specification, which `fold.qda` (`fold.repeat`) proves for
   an implementation of FOLD with a loop (read by `assume_file`)
+* `fold_range.qda` (`fold_range.repeat`): a library procedure FOLD_RANGE
+  that calls the step function STEP of its caller for i = 0, ..., n-1 in
+  a loop; its contracts have the hypothesis that its own calls of STEP
+  (the path `1.$*.1`) increase the accumulator, and these calls have its
+  bound n (`rangeBound`)
+* `count_compositions.qda` (`count_compositions.repeat`): the number of
+  compositions of n (ways to write n as an ordered sum of positive
+  numbers) by FOLD_RANGE (unknown code, read by `assume_file`), whose
+  STEP counts the compositions of i: a recursion through the library,
+  which makes progress as i < n at the calls of STEP; no assumption but
+  the library's proved assertions
 * `sum_twice.qda` (`sum_twice.repeat`): a program that uses SUM as
   unknown code; it reads the contract of SUM from `sum.qda`, which reads
   the body specification of FOLD from `fold.qda` (`assume_file` in a file
@@ -108,6 +119,12 @@ reads the example by `assume_file` gets only its other assertions.
   invariant at their frames)
 * `atm_live.qda` (`atm.repeat`): the machine serves the next customer if
   the unknown code returns (assumed): every iteration reaches its repeat
+* `atm_once.qda` (`atm.repeat`): the machine pays out at most once per
+  customer if the unknown code never calls DISPENSE (assumed): in an
+  iteration of ATM and in all frames below it (`num.any*`), every call of
+  DISPENSE is the same; from contracts over all frames below a frame
+  (`[any*]`, `forall[any*]`) of the procedures called, by the recursion
+  scheme (the loop of the PIN too)
 * `dice.qda` (`dice.repeat`): a dice game (as in [2], the assertions
   (8)-(10), and (6.8) of [3]): the prize is won iff some iteration of
   the loop rolled a 6, without a ghost array and without a loop

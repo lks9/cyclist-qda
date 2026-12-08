@@ -672,6 +672,34 @@ let mem_any_l (s : Seq.t) f =
       | None -> fail "in-any-L: procedure of %s unknown" (string_of_st t))
   | _ -> fail "in-any-L"
 
+(** in-num-L (extension, doc/calculus.md): with tar(t) = F in the
+    antecedent, t' in t.num splits into t' in t.i for the lines
+    i in {0, ..., n_F - 2} (no premise if n_F < 2). *)
+let mem_num_l (s : Seq.t) f =
+  require_ante s f "in-num-L";
+  match f with
+  | Mem (t', t, RNum) -> (
+      match cur_proc s t with
+      | Some p ->
+          let s' = Seq.rem_ante f s in
+          let ps = List.init (max 0 (n_of p - 1)) (fun i -> Seq.add_ante [ Mem (t', t, RLet (L i)) ] s') in
+          if ps = [] then axiom ~kind:Program s "in-num-L" else papp s "in-num-L" ps
+      | None -> fail "in-num-L: procedure of %s unknown" (string_of_st t))
+  | _ -> fail "in-num-L"
+
+(** in-num-R (extension, doc/calculus.md): with tar(t) = F in the
+    antecedent, t' in t.num follows from t' in t.i for a line
+    i < n_F - 1. *)
+let mem_num_r (s : Seq.t) f i =
+  require_succ s f "in-num-R";
+  match f with
+  | Mem (t', t, RNum) -> (
+      match cur_proc s t with
+      | Some p when 0 <= i && i < n_of p - 1 -> papp s "in-num-R" [ Seq.add_succ [ Mem (t', t, RLet (L i)) ] (Seq.rem_succ f s) ]
+      | Some _ -> fail "in-num-R: %d is not a line below n_F - 1" i
+      | None -> fail "in-num-R: procedure of %s unknown" (string_of_st t))
+  | _ -> fail "in-num-R"
+
 (** The branching rule if (Fig. 4 of [1]). The return premise has
     Q(tau.(i+1)) in the succedent: the next line is not reached (re-ret
     requires it). *)
@@ -743,7 +771,7 @@ let closing (s : Seq.t) =
   in
   let parents (t' : st) =
     (match split_last t' with Some (rho, _) -> [ rho ] | None -> [])
-    @ FS.fold (fun f acc -> match f with Mem (a, rho, RAny) when a = t' -> rho :: acc | _ -> acc) s.ante []
+    @ FS.fold (fun f acc -> match f with Mem (a, rho, (RAny | RNum)) when a = t' -> rho :: acc | _ -> acc) s.ante []
   in
   let r =
     FS.fold
@@ -1055,7 +1083,7 @@ let rec rel_metas acc = function
   | RMeta n -> n :: acc
   | RSeq (a, b) | RAlt (a, b) -> rel_metas (rel_metas acc a) b
   | RStar a -> rel_metas acc a
-  | RLet _ | RAny | RHash | RDollar | REmpty | REps -> acc
+  | RLet _ | RAny | RNum | RHash | RDollar | REmpty | REps -> acc
 
 let rec form_metas acc = function
   | Meta (n, _, ts) -> List.fold_left term_metas (n :: acc) ts
@@ -1129,7 +1157,7 @@ let rec inst_rel e = function
   | RSeq (a, b) -> RSeq (inst_rel e a, inst_rel e b)
   | RAlt (a, b) -> RAlt (inst_rel e a, inst_rel e b)
   | RStar a -> RStar (inst_rel e a)
-  | (RLet _ | RAny | RHash | RDollar | REmpty | REps) as r -> r
+  | (RLet _ | RAny | RNum | RHash | RDollar | REmpty | REps) as r -> r
 
 (* formula and relation metavariables (after the substitution of the state
    and logic variables): the body of a formula metavariable gets fresh bound

@@ -1,0 +1,18 @@
+// The number of compositions of n (the ways to write n as an ordered sum
+// of positive numbers): 1 for n <= 0 (the empty sum), else the sum of the
+// numbers for i = 0, ..., n-1 (the last summand is n - i), by the library
+// procedure FOLD_RANGE (fold_range.repeat, unknown code here), which calls
+// STEP back for each i; STEP counts the compositions of i, a recursion
+// through the library.
+
+extern FOLD_RANGE(n, acc)
+
+fn COUNT_COMPOSITIONS(n, count)
+  0 count = 1
+  1 if n <= 0 return
+  2 count = 0
+  3 call FOLD_RANGE(n, ref count)
+
+fn STEP(i, n, acc)
+  0 call COUNT_COMPOSITIONS(i, ref x)
+  1 acc = acc + x

@@ -2,9 +2,10 @@
 // here, known only by the body specification asortBody that adt_sort.qda
 // proves for every order Le with its axioms (assume_file). The order Le is
 // defined; then the axioms of adt_sort.qda about it (leTrans, leTotal)
-// are assertions here. The contract of CMP (cmpSpec) is proved from its
-// code, and from both the result of ASORT (aSortPost): every frame of CMP
-// inside ASORT satisfies the rely of asortBody.
+// are assertions here, and so is its assumption cmpSpec about CMP, which
+// has a body here: it is proved from the code of CMP, and from both the
+// result of ASORT (aSortPost): every frame of CMP inside ASORT satisfies
+// cmpSpec, the hypothesis of asortBody here.
 
 program "adt_sort_desc.repeat";
 
@@ -12,5 +13,4 @@ assume_file "adt_sort.qda";
 
 define Le(x, y) := y <= x;
 
-assert_helper cmpSpec: &tar == CMP -> CmpSpec;
 assert aSortPost: &tar == ASORT -> SortSpec;

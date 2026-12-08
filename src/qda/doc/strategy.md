@@ -338,28 +338,33 @@ the way down (the frames below such a frame are its own, and executing
 them would not end). The candidate terms do not come from the code of such
 a procedure.
 
-*Relies.* A conjunct `[any*] phi` of the antecedent of an assertion, or
-`exists<0> e. [any*] phi` with `e` not free in `phi` (such as the `R_j`),
-is a condition on the frame `w` of the assertion that every frame inside
-`w` inherits: `@w [any*] phi` and `x in w.(any*)` give `@x [any*] phi`
-(`[alpha]R` with a fresh `r in x.(any*)`, `[alpha]L` at `r`, as
-`x.(any*)` is a subset of `w.(any*)`: `in-any*`). The record of a loop or recursion
-(`Plan`) keeps these *relies*:
+*Callbacks by a path.* For unknown code (an `extern` procedure `F`),
+`R_j` may also be `[alpha](&tar == G_j && <0>pre_j -> psi_j)` for a
+relation `alpha` other than `any*`: the calls of `G_j` by a library
+procedure, through its own code (`[1.$*.1]` in
+`examples/qda/fold_range.qda`: line 1, the iterations of the loop, its
+line 1), as a client sees the library (`count_compositions.qda`). The
+frame `sigma in y.alpha` of `G_j` is then the call site, and its
+membership stays an atom (it is not decomposed). The comparisons at it
+come from a contract of `F` of the form `exists<0> e. [alpha](&tar == G_j
+-> <0>c)` (`rangeBound`: these calls have the bound `n` of `FOLD_RANGE`):
+`c` at `sigma.0` about `y.0`, by a cut whose first premise is a basic
+dependent assertion. Such a contract, about frames of another procedure,
+does not summarise the frame and is offered also at the frames of its own
+procedure.
 
-* the invariant lemma has them at the frame `m` in its antecedent, and
-  where it is used, they are cut in at the frame `zz` of the loop (a basic
-  dependent assertion, from the rely at the frame of the assertion);
-* at an iteration `x in zz.a*`, they are cut in from those at `zz`: the
-  fresh `r in x.(any* )` of `[alpha]R` is in `zz.(any* )` by `in-any*`
-  (doc/calculus.md), and `[alpha]L` at `r` gives `phi` there
-  (`Symex.inherit_rely`; for a frame `y` that is a word below `w`, the
-  membership plans give `r in w.(any* )` without it);
-* in the contract of a recursion, the relies are in the antecedent of the
-  contract and of the hypotheses at the call sites.
-
-So the code of a library procedure, with loops, is proved against a rely
-on the unknown code it calls (`examples/qda/adt_sort.qda`, of which
-`examples/qda/adt_sort_asc.qda` and `adt_sort_desc.qda` are clients).
+*Hypotheses about the frames below.* A conjunct `[alpha] phi` of the
+antecedent of an assertion `&tar == F && <0>pre && ... -> psi` about a
+procedure with a body (as `[$*.1](StepPre -> StepPost)` of `loopPost` in
+`examples/qda/fold_range.qda`) is part of its precondition, at the frame
+itself: in the recursion scheme it is in the companion and in the
+antecedent of the hypotheses at the call sites. Where such a hypothesis
+is applied at a frame `y` below a frame `w` with the same box, `@y [beta]
+phi` follows from `@w [alpha] phi` if `y` is a word below `w` (as `w.1`
+or the next iteration `w.$`): `[alpha]R` with a fresh `r in y.beta`, its
+membership decomposed, and `[alpha]L` at the state the goal is about,
+where `r in w.alpha` is derivable by the membership plans. In the cyclic
+prover, such a goal stays whole for symbolic execution.
 
 If `F` is on no cycle through procedures without a proved contract (e.g.
 unknown code that calls back procedures with proved contracts, or all
@@ -374,6 +379,40 @@ In a recursion, the same steps give the hypotheses `R_j` about
 procedures outside the group (with proved contracts) in the body (D) of
 `F`; only those about the group are at the companions
 (`examples/qda/sum.qda`).
+
+### Frames below a frame
+
+A contract may be about all frames below its frame: `&tar == G -> [any*]
+psi`, or with a binder `forall[any*] s.` (`examples/qda/atm_once.qda`:
+no frame below calls DISPENSE, or every one that does is `s`). It is
+proved like any other contract, by the recursion scheme if `G` is on a
+cycle of the call graph (a loop: the hypothesis at the call `u.$`). Two
+steps make this work, both one level deep:
+
+* *Splitting.* Symbolic execution splits a state `x in t.(any*)` that the
+  sequent is about (from `[any*]R` or `forall-any*-R` of a goal) once the
+  program is executed up to it: `x = t`, or `x in t.a.(any*)` for each
+  letter `a` of the frame `t` (`in-*-L`, `prefix`, `in-any-L`, `in-a-L`,
+  `in-eps-L`). A line that is not a call has no frame below (`no-call`),
+  the return state neither (`no-child`); a goal `tar(x) != G` is
+  decomposed by `!R`, so that `frame` and `no-call` refute `tar(x) = G`
+  at a line that is not a call. The split is not repeated at a frame
+  whose frames below a hypothesis summarises (`[any*]` or `forall[any*]`
+  at it), at a recursive call without a hypothesis, nor beyond the
+  bound on the iterations.
+* *Summaries.* At a call frame `t.i`, the contract of the callee (a proved
+  one, an assumption for unknown code, or the hypothesis of the
+  recursion) gives `[any*] psi` at `t.i`; `[alpha]L` instantiates it at
+  the states below `t.i` (`x in t.i.(any*)`, also below a state of such
+  an atom: the membership plans derive the atom). A hypothesis with
+  `[any*]` summarises its frame, as one with a diamond: the body is not
+  executed.
+
+In the cyclic prover, a goal `[any*] psi` of the recursion's own contract
+stays whole (it is what the body *body* and the hypotheses at the calls
+are about). Other goals `[any*] psi` are decomposed by `[alpha]R`, and the membership
+`x in t.(any*)` is kept in the leaf for the split; goals over
+`alpha.any*` are left to symbolic execution whole.
 
 ## Symbolic execution
 

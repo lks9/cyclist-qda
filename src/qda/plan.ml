@@ -49,10 +49,6 @@ type record = {
   frame : bool;
       (** the invariant is about the frames of the iterations ([w.$*] psi):
           chi at the frame x, not at its entry x.0 *)
-  rely : form list;
-      (** the rely hypotheses [any*] phi of the antecedent of the assertion:
-          conditions on the frame where it holds, which every frame inside
-          it inherits (src/qda/doc/strategy.md) *)
 }
 
 let zv = "_z"
@@ -302,17 +298,6 @@ let candidates prog goals (p : proc) =
   let hinted = List.filter_map (fun (gid, t) -> if gid = p.id then Some t else None) (variant_hints prog goals) in
   List.fold_left (fun acc t -> if List.mem t acc then acc else acc @ [ t ]) [] (hinted @ variants p)
 
-(** The rely hypotheses of an antecedent A: its conjuncts [any*] phi, also
-    written exists<0> e. [any*] phi with e not free in phi. *)
-let relies_of (a : form) =
-  let rec conjs = function And (x, y) -> conjs x @ conjs y | g -> [ g ] in
-  List.filter_map
-    (function
-      | Box (RStar RAny, _) as b -> Some b
-      | ExB (RLet (L 0), e, (Box (RStar RAny, phi) as b)) when not (List.mem e (fst (fv_form phi))) -> Some b
-      | _ -> None)
-    (conjs a)
-
 let records (prog : program) (goals : Parse.goal list) : record list =
   let found =
     List.concat_map
@@ -322,14 +307,14 @@ let records (prog : program) (goals : Parse.goal list) : record list =
             match pre_proc a with
             | Some fid when declared prog fid ->
                 walk prog (find_proc prog fid) None [] b []
-                |> List.map (fun x -> (g.gname, string_of_form (canon_f a) ^ "|", relies_of a, x))
+                |> List.map (fun x -> (g.gname, string_of_form (canon_f a) ^ "|", x))
             | _ -> [])
         | _ -> [])
       goals
   in
   let entry_subst entry f = match entry with Some e -> subst_form ~st:[ (e, z_entry) ] f | None -> f in
   List.filter_map
-    (fun (name, prefix, rely, x) ->
+    (fun (name, prefix, x) ->
       match x.what with
       | `Ret _ -> None
       | `InvF (step, psi) ->
@@ -337,13 +322,13 @@ let records (prog : program) (goals : Parse.goal list) : record list =
           let chi = entry_subst x.entry psi in
           let params = List.filter (fun v -> v <> zv) (fst (fv_form chi)) |> List.sort_uniq compare in
           let shapes = List.filter_map (fun v -> Option.map (fun sh -> (v, sh)) (List.assoc_opt v x.binders)) params in
-          Some { rname = name; g; step; inv = chi; chi; ret = None; ret_name = None; params; shapes; variants = candidates prog goals g; frame = true; rely }
+          Some { rname = name; g; step; inv = chi; chi; ret = None; ret_name = None; params; shapes; variants = candidates prog goals g; frame = true }
       | `Inv (step, i) ->
           let g = x.fproc in
           let inv = entry_subst x.entry i in
           let ret =
             List.find_map
-              (fun (n, pre, _, y) ->
+              (fun (n, pre, y) ->
                 match y.what with
                 | `Ret r when pre = prefix && y.key = x.key && y.fproc.id = g.id -> Some (n, strip_tar (entry_subst y.entry r))
                 | _ -> None)
@@ -358,7 +343,7 @@ let records (prog : program) (goals : Parse.goal list) : record list =
             | I (RLet (L i)) :: rpath when not (loops x.fproc) ->
                 let parent = List.rev rpath in
                 List.find_map
-                  (fun (n, pre, _, y) ->
+                  (fun (n, pre, y) ->
                     match y.what with
                     | `Ret r when pre = prefix && y.fpath = parent ->
                         let q = y.fproc in
@@ -392,5 +377,5 @@ let records (prog : program) (goals : Parse.goal list) : record list =
             |> List.sort_uniq compare
           in
           let shapes = List.filter_map (fun v -> Option.map (fun sh -> (v, sh)) (List.assoc_opt v x.binders)) params in
-          Some { rname = name; g; step; inv; chi; ret; ret_name; params; shapes; variants = candidates prog goals g; frame = false; rely })
+          Some { rname = name; g; step; inv; chi; ret; ret_name; params; shapes; variants = candidates prog goals g; frame = false })
     found

@@ -1,12 +1,12 @@
-// NEGATIVE: atm.repeat as a cash machine that debits also when nothing was
-// paid out.
+// NEGATIVE: atm.repeat as a cash machine that debits also when DISPENSE
+// reports a positive error.
 
 extern READ_CARD(card)
 extern READ_PIN(pin)
 extern CHECK_PIN(card, pin, ok)
 extern READ_AMOUNT(amount)
 extern READ_BALANCE(card, balance)
-extern DISPENSE(amount, done)
+extern DISPENSE(amount, error)
 extern DEBIT(card, amount)
 extern RETAIN_CARD()
 extern EJECT_CARD()
@@ -14,19 +14,18 @@ extern EJECT_CARD()
 // one customer per iteration
 fn ATM()
   0 call READ_CARD(ref card)
-  1 tries = 0
-  2 ok = 0
-  3 call AUTHENTICATE(card, ref tries, ref ok)
-  4 call RETAIN_CHECK(ok)
-  5 call WITHDRAW_CHECKED(card, ok, ref cash)
-  6 repeat
+  1 tries = 3
+  2 call AUTHENTICATE(card, ref tries, ref ok)
+  3 call RETAIN_CHECK(ok)
+  4 call WITHDRAW_CHECKED(card, ok, ref cash)
+  5 repeat
 
-// at most three attempts; ok = 1 after a valid PIN
+// at most tries attempts (the attempts left); ok = 1 after a valid PIN
 fn AUTHENTICATE(card, tries, ok)
-  0 if 3 <= tries return
+  0 if tries <= 0 return
   1 call READ_PIN(ref pin)
   2 call CHECK_PIN(card, pin, ref ok)
-  3 tries = tries + 1
+  3 tries = tries - 1
   4 if ok == 1 return
   5 repeat
 
@@ -46,11 +45,11 @@ fn WITHDRAW_CHECKED(card, ok, cash)
 
 // the amount only if it is positive and covered by the balance and the
 // cash; the bank debits it from the account of the card if the machine
-// paid it out (done = 1), and the cash decreases by it
+// paid it out (error = 0, returned by DISPENSE), and the cash decreases
+// by it
 fn PAY_CHECKED(card, amount, balance, cash)
   0 if amount <= 0 || balance < amount || cash < amount return
-  1 done = 0
-  2 call DISPENSE(amount, ref done)
-  3 if done == 2 return
-  4 call DEBIT(card, amount)
-  5 cash = cash - amount
+  1 call DISPENSE(amount, ref error)
+  2 if error < 0 return
+  3 call DEBIT(card, amount)
+  4 cash = cash - amount

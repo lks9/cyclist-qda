@@ -76,6 +76,7 @@ ASCII syntax of formulas (precedence from weak to strong):
 | `@σ φ`, `@σ t`            | `@s phi`, `@s t`                   |
 | `t ≤ t'`, `<`, `=`, ...   | `t <= t'`, `<`, `==`, `!=`, `>=`, `>` |
 | `tar = F`, `tar ≠ F`      | `&tar == F`, `&tar != F` (`F` a procedure) |
+| `@σ tar = F`              | `@s &tar == F`, `@s &tar != F`     |
 | `x[t]`, `x`               | `x[t]`, `x` (= `x[0]`)             |
 | `t + t'`, `-`, `·`        | `t + t'`, `t - t'`, `t * t'`, `-t` |
 | `t div t'`, `t mod t'`, `\|t\|` | `t / t'`, `t % t'`, `abs(t)` (SMT-LIB, see [doc/calculus.md](doc/calculus.md#integer-operations-extension)) |
@@ -84,8 +85,11 @@ ASCII syntax of formulas (precedence from weak to strong):
 | `TRUE`, `FALSE`           | `TRUE`, `FALSE`                    |
 
 Relations: letters `0`, `1`, ... (lines), `$` (iteration), `#` (return),
-`any` (any letter), `empty`, `eps`, and `alpha.beta`, `alpha | beta`,
-`alpha*`, with parentheses. The state `eps` is the root.
+`any` (any letter), `num` (any letter but `#` and `$`: a line `0`, ...,
+`n_F - 2` of the frame; an extension, see [doc/calculus.md](doc/calculus.md)),
+`empty`, `eps`, and `alpha.beta`, `alpha | beta`, `alpha*`, with
+parentheses. The state `eps` is the root. In Unicode output, `any` is `•` and
+`num` is `∘`.
 
 Programs (`.repeat`) have procedures with numbered lines:
 
@@ -161,6 +165,14 @@ error (`examples/qda/sum_twice.qda` reads `sum.qda`, which reads
 `fold.qda`). The output names the files read by the input file itself
 (`sum.qda: ASSUMED`), not what they assume or read.
 
+An assumption of that file about a procedure `G` (`&tar == G && ... ->
+...`) that is `extern` there and has a body here is an assertion here (a
+proof obligation, proved from the code of `G`), and each assertion of
+that file read here has it as a hypothesis about the frames below its
+own, the conjunct `exists<0> e. [any*](...)` (a body specification): the
+library `adt_sort.qda` assumes `cmpSpec` of its comparison `CMP`, which
+`adt_sort_asc.qda` implements and proves (doc/calculus.md, "assume_file").
+
 Unknown code may call procedures of the program back. A *body
 specification*
 
@@ -183,10 +195,17 @@ conditions. As an assertion about a procedure with a body, a body
 specification is proved from its code, and then the recursion uses it
 instead of the code. See `examples/qda/tree_count*.qda`, and
 `examples/qda/sum.qda` and `examples/qda/fold.qda` for a library procedure
-that calls back a procedure of the program, and
-`examples/qda/adt_sort_asc.qda` and `examples/qda/adt_sort.qda` for one
-with loops, which inherit the conjuncts about the frames inside
-(doc/strategy.md, "Relies").
+that calls back a procedure of the program.
+
+A hypothesis of an assertion may also be about the calls of a procedure
+by a path, `[alpha](&tar == G && <0>pre -> psi)`: the calls of `STEP` by
+the library `FOLD_RANGE` through its loop are `[1.$*.1]`
+(`examples/qda/fold_range.qda`). For unknown code (here: `FOLD_RANGE` in
+`examples/qda/count_compositions.qda`, which reads the library) it is a
+body specification of these calls, and `STEP` may call `FOLD_RANGE` back:
+a recursion through the library, whose progress comes from a contract of
+the library about the same calls (`rangeBound`, doc/strategy.md,
+"Callbacks by a path").
 
 ## Usage
 

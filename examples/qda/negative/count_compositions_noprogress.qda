@@ -1,0 +1,10 @@
+// NEGATIVE: count_compositions.qda for a STEP that counts the
+// compositions of n instead of i (count_compositions_noprogress.repeat):
+// the recursion makes no progress, countPost and stepPost fail.
+
+program "count_compositions_noprogress.repeat";
+
+assume_file "../fold_range.qda";
+
+assert stepPost: StepPre -> StepPost;
+assert countPost: &tar == COUNT_COMPOSITIONS -> <#>(1 <= count && n <= count);

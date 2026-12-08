@@ -1,0 +1,15 @@
+// NEGATIVE: count_compositions.repeat with STEP counting the compositions
+// of n instead of i: the recursion does not end.
+
+
+extern FOLD_RANGE(n, acc)
+
+fn COUNT_COMPOSITIONS(n, count)
+  0 count = 1
+  1 if n <= 0 return
+  2 count = 0
+  3 call FOLD_RANGE(n, ref count)
+
+fn STEP(i, n, acc)
+  0 call COUNT_COMPOSITIONS(n, ref x)
+  1 acc = acc + x

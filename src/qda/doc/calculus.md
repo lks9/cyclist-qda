@@ -85,8 +85,50 @@ with `tau'` and `in-*-R` (the transitivity of `any*`, again a cycle over
 `in-*-L`). The rule only spares these cycles, which a finite schema of a
 derived rule cannot hold (`Kernel.make_schema` has no buds, and a
 back-link by `subst` is not sound under the context of an instance). The
-provers use it where a frame inside a frame inherits a hypothesis
-`[any*] phi` (doc/strategy.md, "Relies").
+provers do not use it at present: hypotheses about the frames below are
+derived at frames that are words below (doc/strategy.md, "Hypotheses
+about the frames below").
+
+**`num` (extension).** The relation `num` (`∘`) is not in [1]: for a
+frame `u` with `tar(u) = F`, `u.num` is the set of the lines
+`u.0, ..., u.(n_F - 2)`, the letters of `any` but `#` (`n_F`) and `$`
+(`n_F - 1`): the steps into a line of the frame, not out of the frame and
+not into the next iteration. `Kernel.mem_num_l` and `Kernel.mem_num_r`
+are its rules, with `@tau &tar == F` in `Gamma` (read from the program,
+as the side conditions of the program rules):
+
+    Gamma, tau' in tau.0 => Delta   ...   Gamma, tau' in tau.(n_F - 2) => Delta
+    --------------------------------------------------------------------------- in-num-L
+    Gamma, tau' in tau.num => Delta
+
+    Gamma => tau' in tau.i, Delta
+    -------------------------------- in-num-R  (0 <= i < n_F - 1)
+    Gamma => tau' in tau.num, Delta
+
+`in-num-L` has no premise if `n_F < 2`. Both are sound by the semantics
+of `num`. At a frame of `F`, `num` is the relation `0 | ... | (n_F - 2)`,
+and the rules are those of this relation (`in-u-L`, `in-u-R`); `num`
+gives one formula for the frames of every procedure, as `any` does.
+`examples/qda/atm.qda` uses it (`oneDispense`).
+
+**`assume_file` (extension).** An assumption `A := &tar == G && ... ->
+...` of a file read by `assume_file`, about a procedure `G` that is
+`extern` in the program of that file and has a body in the program of
+the input file, is an assertion of the input file, and each assertion
+`B -> psi` (or `psi`) of the read file becomes the assumption `B && R ->
+psi` with `R := exists<0> e. [any*] A` (`e` not free in `A`). This is
+sound: the read file proves `psi` at a frame `w` for every program that
+agrees with its own on the procedures with a body there and satisfies `A`
+at every frame of `G`; its derivation is a proof of `@w psi` from the
+lemma of `A`, and every instance of that lemma in it is at a frame that
+its symbolic execution reaches from `w` through the bodies of its
+program, a frame below `w` (the relations of QDA lead down, and the
+assertions have no other free states). So `psi` holds at `w` in every
+model of the input file's program in which `A` holds at the frames below
+`w`, which is `@w R`. The input file proves `A` itself, for its body of
+`G`; where that proof uses an assertion of the read file, it has `R` to
+discharge, and a cycle through them needs progress, which Cyclist checks
+(doc/strategy.md, "Body specifications").
 
 ## Program rules
 
@@ -164,6 +206,7 @@ The rules of Fig. 4 of [1], with their row in the figure:
 | `pred-call` | symbolic execution | `pred_call` (`Q(tau.i.#)`) |
 | `if` | branching | `if_` (`Q(tau.#)` in the first premise) |
 | `in-any-L` (`∈•L`) | branching | `mem_any_l` (letters `0, ..., n_F - 1, #`) |
+| `in-num-L` (`∈∘L`, extension) | branching | `mem_num_l` (letters `0, ..., n_F - 2`) |
 | `tar-norm` (extension) | symbolic execution | `tar_norm` |
 | `pred-return` | branching | `pred_return` |
 | `in-o-tar` (`∈otar`) | branching | `mem_o_tar` |
@@ -185,7 +228,8 @@ Notes on the rows:
   replaces it by `tau.o`, and `tar-norm` by `tau.(n_F - 1)` for `$`.
 * `no-child` and `no-call` have, besides the forms of Fig. 4 of [1]
   (`Q(tau'), tau' in rho.any` with `rho = tau.#`, resp. `rho = tau.i`
-  with a line that is not a call), the syntactic forms `Q(rho.a)` and
+  with a line that is not a call; also with `rho.num`, a subset of
+  `rho.any`), the syntactic forms `Q(rho.a)` and
   `Q(tau.i.a)`: `rho.a in rho.any` follows by `in-any-R`, `in-a-R` and
   `tau in tau` (deviation (4) of App. K of [1]). `no-line` closes
   `Theta_F(tau.i), Q(tau.(i+1))` for `i >= n_F` (there is no line after
@@ -311,7 +355,8 @@ The derived rules:
   `tau' in tau.v` (a leaf, closed by the membership axioms) and `prefix`.
 * The membership axioms: an atom `tau' in tau.alpha` of `Delta` derived by
   `in-eps`, `in-a-R`, `in-.-R`, `in-u-R`, `in-*-R`, `in-any-R` and,
-  for `#` and `$` with the `@tau &tar == F` it needs, `in-o-R`
+  for `#`, `$` and `num` with the `@tau &tar == F` they need, `in-o-R`
+  and `in-num-R`
   from atoms of `Gamma` (one schema per goal and atoms used, with the state
   variables renamed to schema variables).
 * The lemma rule: for a proved `G => D1, ..., Dn` and a substitution `eta`

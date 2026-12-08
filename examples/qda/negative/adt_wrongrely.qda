@@ -1,6 +1,6 @@
-// NEGATIVE: adt_sort.qda with the rely the wrong way round: c = 1 iff
-// a[j] is not above a[i]. Then CMP says 1 where ASORT must swap; the array
-// is not sorted in Le.
+// NEGATIVE: adt_sort.qda with the assumption cmpSpec the wrong way
+// round: c = 1 iff a[j] is not above a[i]. Then CMP says 1 where ASORT
+// must swap; the array is not sorted in Le.
 
 program "../adt_sort.repeat";
 
@@ -18,10 +18,10 @@ define CmpSpec := exists<0> old. <#>(c == 1 <-> Le(@old (a[j]), @old (a[i])));
 // the contract of a sort ASORT(a, len)
 define SortSpec := exists<0> old. <#>(Sorted(a, 0, @old len) && Perm(a, @old a, 0, @old len));
 
-// every frame of CMP inside the frame satisfies the contract (the rely)
-define Rcmp := exists<0> e. [any*](&tar == CMP -> CmpSpec);
+// CMP is a comparison, the wrong way round
+assume cmpSpec: &tar == CMP -> CmpSpec;
 
-define asortPre := &tar == ASORT && Rcmp;
+define asortPre := &tar == ASORT;
 
 assert_helper aOuterInv: asortPre -> exists<0> old.
   [1.$*.0](1 <= pos && len == @old len && Sorted(a, 0, pos) && Perm(a, @old a, 0, len));
