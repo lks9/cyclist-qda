@@ -109,7 +109,7 @@ let body_spec_of (f : form) : body_spec option =
       let plain = function Dia (RLet (L 0), _) | Cmp (Eq, (Tar | Num _), (Tar | Num _)) -> true | _ -> false in
       (* R_j over all frames below (any* ), or, for a procedure without a
          body (unknown code), over its calls of G_j by a path (as
-         [1.$*.1], examples/qda/fold_range.qda) *)
+         [1.$*.1], examples/qda/libraries/fold_range.qda) *)
       let unknown = match Plan.pre_proc a with Some fid -> not (Program.declared !K.prog fid) | None -> false in
       let rely = function
         | ExB (RLet (L 0), e, Box (r, Imp (ga, rpsi))) when r = RStar RAny || unknown -> (
@@ -148,6 +148,12 @@ let body_given id = List.find_opt (fun (_, b) -> b.bproc = id) !bodies_given
 
 let contracts : contract list ref = ref []
 
+(** The most instances of the parameters of a contract offered at a frame
+    (cyclist qda prove --contract-instances). *)
+let assignments_default = 8
+let max_assignments = ref assignments_default
+
+
 (** The assertions of the input (for the groups of mutual recursion). *)
 let all_goals : Parse.goal list ref = ref []
 
@@ -161,7 +167,7 @@ let assumed_goals : Parse.goal list ref = ref []
 let basic_cache : (string, string option) Hashtbl.t = Hashtbl.create 64
 let basic_ctr = ref 0
 
-(* statistics (QDA_STATS=1): basic dependent assertions and Cyclist's searches *)
+(* statistics (cyclist qda prove --stats): basic dependent assertions and Cyclist's searches *)
 let st_basic_hits = ref 0
 let st_basic_misses = ref 0
 let st_basic_alpha = ref 0  (* misses whose sequent was seen with other state names *)
@@ -265,9 +271,9 @@ let frames (s : Seq.t) : (st * Program.proc) list =
     in
     Plan.loops q || go [ q.id ] [ q ]
   in
-  let rec calls depth (x, p) =
-    if depth = 0 then []
-    else
+  (* the frames of the calls below, through procedures without recursion:
+     the call graph without them is acyclic, so this ends *)
+  let rec calls (x, p) =
       List.concat_map
            (fun i ->
              let callee =
@@ -277,12 +283,12 @@ let frames (s : Seq.t) : (st * Program.proc) list =
              in
              match callee with
              | Some q when Program.n_of q = 0 -> [ (x +/ L i, q) ]
-             | Some q when not (recursive q) -> (x +/ L i, q) :: calls (depth - 1) (x +/ L i, q)
+             | Some q when not (recursive q) -> (x +/ L i, q) :: calls (x +/ L i, q)
              | Some q -> [ (x +/ L i, q) ]
              | None -> [])
            (List.init (Program.n_of p) Fun.id)
   in
-  List.sort_uniq compare (List.concat_map (calls 3) facts)
+  List.sort_uniq compare (List.concat_map calls facts)
 
 (** Instantiations of the parameters of a lemma: the free state variables
     of the sequent, the entries (states tau.0) the succedent refers to, and
@@ -388,7 +394,7 @@ let hyp_instances (s : Seq.t) =
          List.filter (fun c -> c.cproc = p.id && if self then self_ok c x else not (List.mem (x +/ L 0) entry_goals && about_entry c)) !contracts
          |> List.concat_map (fun c ->
                 let asg = assignments ~shapes:c.cshapes c.cparams cands in
-                let asg = if List.length asg > 8 then List.filteri (fun i _ -> i < 8) asg else asg in
+                let asg = if List.length asg > !max_assignments then (Smt.hit "--contract-instances"; List.filteri (fun i _ -> i < !max_assignments) asg) else asg in
                 List.map (fun a -> (c.cname, (c.cframe, x) :: a)) asg))
 
 (** Apply lemmas without antecedent-requirements that add one formula each. *)
@@ -726,8 +732,10 @@ let at tau f = norm_sf (Lab (tau, f))
 let chi_x (r : Plan.record) zst x =
   (* X(x): at the entry x.0 of an iteration, or at its frame x (Lemma 8.1
      with chi := tar = G /\ psi) *)
-  if r.frame then at x (And (Cmp (Eq, Tar, Num r.g.id), chi_at r zst))
-  else at x (And (Cmp (Eq, Tar, Num r.g.id), At (x +/ L 0, chi_at r zst)))
+  (* with the hypotheses about the frames below x (Plan.record.hyps) *)
+  let tar_h = conj (Cmp (Eq, Tar, Num r.g.id) :: List.map (subst_form ~st:[ (Plan.zv, zst) ]) r.hyps) in
+  if r.frame then at x (And (tar_h, chi_at r zst))
+  else at x (And (tar_h, At (x +/ L 0, chi_at r zst)))
 
 (* ------------------------------------------------------------------------- *)
 (* The search                                                                *)
@@ -742,7 +750,7 @@ let search_failed : (string, int) Hashtbl.t = Hashtbl.create 64
 
 let rec search depth (used : st list) (s : Seq.t) : D.t option =
   Smt.step ();
-  if depth <= 0 then None
+  if depth <= 0 then (Smt.hit "--search-depth"; None)
   else
     let key =
       String.concat "|"
@@ -834,22 +842,31 @@ and witness depth used s =
    records its kernel application, and the proof found is rebuilt as a
    derivation, so nothing here is trusted. The cuts of rigid formulas that
    arith proves are one step of the search, so its depth counts choices.
-   The depth bound is QDA_CYCBOUND (default 24) for loops; for recursion it
-   grows with the call sites of the group (see [recursion_bound]). *)
+   The depth bound is [cyc_bound] (--invariant-depth, default 24) for loops;
+   for recursion it grows with the call sites of the group (see
+   [recursion_bound]). *)
 
 module CRule = Generic.Proofrule.Make (Seq)
 module CProver = Generic.Prover.Make (Seq)
 module CProof = CProver.Proof
 module CNode = Generic.Proofnode.Make (Seq)
 
-let cyc_bound = ref (match Sys.getenv_opt "QDA_CYCBOUND" with Some b -> int_of_string b | None -> 24)
+(** The depth bound of Cyclist's search for an invariant lemma (and the
+    other cyclic searches without one of their own), cyclist qda prove
+    --invariant-depth. *)
+let cyc_bound = ref 24
 
 (** The depth bound for a recursion through [sites] call sites: the depth of
     the proof grows with them (about 9 + 2 per call site in the examples),
-    so the bound does too, with room to spare: 12 + 4 per call site. With
-    QDA_CYCBOUND set, that bound. *)
-let recursion_bound sites =
-  match Sys.getenv_opt "QDA_CYCBOUND" with Some b -> int_of_string b | None -> 12 + (4 * sites)
+    so the bound does too, with room to spare: [recursion_depth] + 4 per
+    call site (--recursion-depth, --recursion-depth-per-call). *)
+let recursion_depth = ref 12
+let recursion_depth_per_call = ref 4
+let recursion_bound sites = !recursion_depth + (!recursion_depth_per_call * sites)
+
+(** The depth of the derivation of the hypotheses of a body specification
+    from contracts (--body-depth). *)
+let body_depth = ref 24
 
 (** A step of a Cyclist node: the kernel application, and the premises
     (by index) already closed by a derivation; these are not in the
@@ -859,13 +876,18 @@ type cstep = { capp : K.app; cdone : (int * D.t) list }
 let csteps : (string, cstep) Hashtbl.t = Hashtbl.create 256
 let cclosed : (string, D.t) Hashtbl.t = Hashtbl.create 64
 let cctr = ref 0
-let cname n = incr cctr; Printf.sprintf "%s#%d" n !cctr
+let cname n =
+  (* every rule application of a Cyclist search is a step of the budget *)
+  Smt.step ();
+  incr cctr;
+  Printf.sprintf "%s#%d" n !cctr
 
-let c_debug = Sys.getenv_opt "QDA_CYCDEBUG" = Some "1"
+(** cyclist qda prove --trace-cyclic *)
+let c_debug = ref false
 
 let c_inf ?(cdone = []) (a : K.app) =
   let d = cname a.name in
-  if c_debug then prerr_endline ("[cyc] " ^ d ^ " on " ^ Seq.to_string a.conc);
+  if !c_debug then prerr_endline ("[cyc] " ^ d ^ " on " ^ Seq.to_string a.conc);
   Hashtbl.replace csteps d { capp = a; cdone };
   (List.filteri (fun i _ -> not (List.mem_assoc i cdone)) a.prems, d)
 
@@ -1114,6 +1136,8 @@ let c_to_deriv (prf : CProof.t) : D.t =
   go 0
 
 let cyc_search ?bound ?cuts ?basic_cuts ?lemmas ?splits ?gens ?star_l ?basic (s : Seq.t) : D.t option =
+  (* the option of the bound: a recursion has its own *)
+  let what = if bound = None then "--invariant-depth" else "--recursion-depth" in
   let bound = match bound with Some b -> b | None -> !cyc_bound in
   let ax, r = c_rules ?cuts ?basic_cuts ?lemmas ?splits ?gens ?star_l ?basic () in
   let t0 = Unix.gettimeofday () and n0 = !cctr in
@@ -1124,7 +1148,8 @@ let cyc_search ?bound ?cuts ?basic_cuts ?lemmas ?splits ?gens ?star_l ?basic (s 
   (* the iterative deepening of CProver.idfs 1 bound, round by round *)
   let rec rounds b =
     Smt.step ();
-    if b > bound then None
+    Smt.note_max ("Cyclist depth (" ^ what ^ ")") (b - 1);
+    if b > bound then (Smt.hit what; None)
     else
       let tb = Unix.gettimeofday () and nb = !cctr in
       let res = CProver.idfs b b ax r s in
@@ -1213,20 +1238,65 @@ let level_of () =
     (* the procedures that it may call back *)
     @ List.filter_map (fun (f, g) -> if f = p.id then Some g else None) !rely_edges
   in
-  let level = Hashtbl.create 8 in
-  let rec lvl depth (p : Program.proc) =
-    match Hashtbl.find_opt level p.id with
+  (* the strongly connected components of the call graph (Tarjan): a
+     component (a recursion) has the level 1 + the highest level of the
+     components it calls, 0 without calls; within a component the
+     procedures come in the order in which the depth-first search finishes
+     them (a callee before its caller, the back edge of the cycle
+     ignored) *)
+  let index = Hashtbl.create 8 and low = Hashtbl.create 8 and on_stack = Hashtbl.create 8 and fin = Hashtbl.create 8 in
+  let stack = ref [] and counter = ref 0 and finished = ref 0 and comp = Hashtbl.create 8 and ncomp = ref 0 in
+  let rec strong (p : Program.proc) =
+    Hashtbl.replace index p.id !counter;
+    Hashtbl.replace low p.id !counter;
+    incr counter;
+    stack := p.id :: !stack;
+    Hashtbl.replace on_stack p.id ();
+    List.iter
+      (fun h ->
+        if not (Hashtbl.mem index h) then (
+          strong (Program.find_proc prog h);
+          Hashtbl.replace low p.id (min (Hashtbl.find low p.id) (Hashtbl.find low h)))
+        else if Hashtbl.mem on_stack h then Hashtbl.replace low p.id (min (Hashtbl.find low p.id) (Hashtbl.find index h)))
+      (reach p);
+    Hashtbl.replace fin p.id !finished;
+    incr finished;
+    if Hashtbl.find low p.id = Hashtbl.find index p.id then (
+      let rec pop () =
+        match !stack with
+        | h :: rest ->
+            stack := rest;
+            Hashtbl.remove on_stack h;
+            Hashtbl.replace comp h !ncomp;
+            if h <> p.id then pop ()
+        | [] -> ()
+      in
+      pop ();
+      incr ncomp)
+  in
+  let clevel = Hashtbl.create 8 in
+  (* the components are a DAG: this ends *)
+  let rec level_c c =
+    match Hashtbl.find_opt clevel c with
     | Some l -> l
     | None ->
+        let members = Hashtbl.fold (fun h c' acc -> if c' = c then h :: acc else acc) comp [] in
         let l =
-          if depth = 0 then 0
-          else
-            1 + List.fold_left (fun acc h -> if h <> p.id then max acc (lvl (depth - 1) (Program.find_proc prog h)) else acc) (-1) (reach p)
+          1
+          + List.fold_left
+              (fun acc h ->
+                List.fold_left
+                  (fun a h' -> match Hashtbl.find_opt comp h' with Some c' when c' <> c -> max a (level_c c') | _ -> a)
+                  acc
+                  (reach (Program.find_proc prog h)))
+              (-1) members
         in
-        Hashtbl.replace level p.id l;
+        Hashtbl.replace clevel c l;
         l
   in
-  lvl 16
+  fun (p : Program.proc) ->
+    if not (Hashtbl.mem index p.id) then strong p;
+    (level_c (Hashtbl.find comp p.id), Hashtbl.find fin p.id)
 
 (** Prove an assertion phi: first for any frame w (Q(w) => @w phi), which
     makes it a contract for the calls of its procedure, then for the root
@@ -1249,11 +1319,11 @@ let instance_at name (f : form) (x : st) : D.t option =
               cut_with p q
                 ~first:(fun p1 ->
                   (* decompose the antecedent until Q(x) *)
-                  let rec dec depth p =
-                    if depth = 0 then None
-                    else
+                  (* each step decomposes the finite antecedent or adds
+                     Q of a prefix: it ends without a bound *)
+                  let rec dec p =
                       close p
-                      |? (fun () -> match prefix_step p with Some a -> one p a (dec (depth - 1)) | None -> None)
+                      |? (fun () -> match prefix_step p with Some a -> one p a dec | None -> None)
                       |? fun () ->
                       match
                         FS.elements p.ante
@@ -1265,13 +1335,13 @@ let instance_at name (f : form) (x : st) : D.t option =
                                  | Lab (_, (ExB _ | Dia _)) -> try_ (fun () -> K.binder_l ~fresh:(fresh p "r") p g)
                                  | _ -> None)
                       with
-                      | Some a -> all p a (dec (depth - 1))
+                      | Some a -> all p a dec
                       | None ->
                           (* Q(x) from @x &tar == F needs tar-Q, a program
                              rule: a basic dependent assertion *)
                           by_basic ~label:".state" p
                   in
-                  dec 20 p1)
+                  dec p1)
                 (fun p2 ->
                   use_lemma p2 name [ (wv, x) ] (function
                     | [ p3 ] -> (
@@ -1305,7 +1375,7 @@ let uv = "_u"
 let by_contracts ~(own : st) =
   let lemmas_of g = List.filter_map (fun c -> if c.cproc = g then Some c.cname else None) !contracts in
   let rec go depth (s : Seq.t) : D.t option =
-    if depth = 0 then None
+    if depth = 0 then (Smt.hit "--body-depth"; None)
     else
       close s
       |? (fun () -> Symex.close_goals s)
@@ -1370,7 +1440,7 @@ let by_contracts ~(own : st) =
 (** The hypotheses about the frames below of the assertions of the
     recursion being searched for, per procedure: the conjuncts [alpha] phi
     of their antecedents (such as the calls of a step function of the
-    caller, examples/qda/fold_range.qda). They are part of the
+    caller, examples/qda/libraries/fold_range.qda). They are part of the
     precondition, at the frame itself. *)
 let frame_hyps : (int * form list) list ref = ref []
 
@@ -1455,7 +1525,7 @@ let prove_recursive_terms ?(others = []) ?(through = []) name (p : Program.proc)
      specification (from R_j by a path), a contract of that procedure
      exists<0> e. [path](&tar == G_j -> <0>c) gives c at x.0 about y.0 (as
      the bound n of FOLD_RANGE at its calls of STEP,
-     examples/qda/fold_range.qda): the comparisons there, by a cut whose
+     examples/qda/libraries/fold_range.qda): the comparisons there, by a cut whose
      first premise is a basic dependent assertion *)
   let bound_facts (s : Seq.t) (x : st) (y : st) yid g =
     let rels = FS.fold (fun f acc -> match f with Mem (x', y', r) when x' = x && y' = y -> r :: acc | _ -> acc) s.ante [] in
@@ -1494,10 +1564,10 @@ let prove_recursive_terms ?(others = []) ?(through = []) name (p : Program.proc)
                             let rest = FS.diff p.succ seq.succ in
                             close p
                             |? fun () ->
-                            if FS.is_empty rest || FS.equal rest p.succ then by_contracts ~own:u 24 p
+                            if FS.is_empty rest || FS.equal rest p.succ then by_contracts ~own:u !body_depth p
                             else
                               let p' = { p with succ = rest } in
-                              Option.map (fun d -> D.rule p (K.wk p p') [ d ]) (by_contracts ~own:u 24 p')
+                              Option.map (fun d -> D.rule p (K.wk p p') [ d ]) (by_contracts ~own:u !body_depth p')
                           in
                           Option.map (fun d -> D.rule seq a1 [ d ]) (all p1 a2 prem)
                       | None -> None)
@@ -1982,7 +2052,8 @@ let contract_by_recursion (r : Plan.record) : string option =
   | None -> None
   | Some ret -> (
       let z = sv Plan.zv in
-      let a = conj [ Cmp (Eq, Tar, Num r.g.id); Dia (RLet (L 0), r.chi) ] and psi = Dia (RHash, ret) in
+      let a = conj ((Cmp (Eq, Tar, Num r.g.id) :: r.hyps) @ [ Dia (RLet (L 0), r.chi) ]) and psi = Dia (RHash, ret) in
+      frame_hyps := [ (r.g.id, r.hyps) ];
       let f = Imp (a, psi) in
       prefix_name := "basic." ^ r.rname;
       (* the contracts of other records of G would summarise the frames of
@@ -2162,10 +2233,10 @@ let by_body name (f : form) : D.t option =
                         | Some a2 ->
                             let prem (p : Seq.t) =
                               let rest = FS.diff p.succ s1.succ in
-                              if FS.is_empty rest || FS.equal rest p.succ then go 24 p
+                              if FS.is_empty rest || FS.equal rest p.succ then go !body_depth p
                               else
                                 let p' = { p with succ = rest } in
-                                Option.map (fun d -> D.rule p (K.wk p p') [ d ]) (go 24 p')
+                                Option.map (fun d -> D.rule p (K.wk p p') [ d ]) (go !body_depth p')
                             in
                             Option.map (fun d -> D.rule s1 a1 [ d ]) (all p1 a2 prem)
                         | None -> None)
@@ -2182,7 +2253,7 @@ let by_body name (f : form) : D.t option =
 (** A contract about frames of another procedure below (exists<0> e.
     [alpha](&tar == G -> ...), G not the procedure of the frame): it does
     not summarise the frame and only adds facts, also at a frame of its own
-    procedure (as rangeBound in examples/qda/fold_range.qda). *)
+    procedure (as rangeBound in examples/qda/libraries/fold_range.qda). *)
 let about_below (f : form) =
   match f with
   | Imp (a, (ExB (RLet (L 0), _, Box (_, Imp (ga, c))) | Box (_, Imp (ga, c)))) -> (
@@ -2264,7 +2335,24 @@ type outcome = Proved of D.t | Failed | Timed_out
     [report] gets each assertion with its outcome (the derivation for the
     root, if proved). *)
 
-let run (recs : Plan.record list) (goals : Parse.goal list) ~(report : Parse.goal -> outcome -> unit) =
+(** What an assertion cost: its time, steps and solver units, and the
+    bounds of the search it hit (option, times). *)
+type cost = { time : float; steps : int; rlimit : int; hit : (string * int) list }
+
+let run (recs : Plan.record list) (goals : Parse.goal list) ~(report : Parse.goal -> outcome -> cost -> unit) =
+  (* the cost of an assertion: its proof and the lemmas of the loop records
+     it gave (proved before it) *)
+  let rec_cost = Hashtbl.create 8 in
+  let measure f =
+    Hashtbl.reset Smt.hits;
+    let t0 = Unix.gettimeofday () and s0 = !Smt.steps_count and r0 = !Smt.rlimit_used in
+    let x = f () in
+    (x, { time = Unix.gettimeofday () -. t0; steps = !Smt.steps_count - s0; rlimit = !Smt.rlimit_used - r0; hit = List.of_seq (Hashtbl.to_seq Smt.hits) })
+  in
+  let add a b =
+    let hit = List.fold_left (fun acc (k, n) -> (k, n + Option.value ~default:0 (List.assoc_opt k acc)) :: List.remove_assoc k acc) a.hit b.hit in
+    { time = a.time +. b.time; steps = a.steps + b.steps; rlimit = a.rlimit + b.rlimit; hit }
+  in
   (* the call graph through unknown code, from the body specifications *)
   rely_edges :=
     List.concat_map
@@ -2291,12 +2379,12 @@ let run (recs : Plan.record list) (goals : Parse.goal list) ~(report : Parse.goa
                on a cycle last: they may need no recursion once the others
                are proved *)
             let on_cycle = List.exists (fun h -> h <> f && List.mem f (reachable h)) (reachable f) in
-            if body_spec_of g.gform <> None then l
-            else if List.mem_assoc f !rely_edges && on_cycle then 2000 + l
-            else if List.exists (on_cycle_with f) specified then 1000 + l
-            else l
-        | _ -> max_int)
-    | _ -> max_int
+            if body_spec_of g.gform <> None then (0, l)
+            else if List.mem_assoc f !rely_edges && on_cycle then (2, l)
+            else if List.exists (on_cycle_with f) specified then (1, l)
+            else (0, l)
+        | _ -> (3, (0, 0)))
+    | _ -> (3, (0, 0))
   in
   (* an invariant of the frames of the iterations (Plan.record.frame)
      follows from the contracts of its procedure: its record comes after
@@ -2304,7 +2392,7 @@ let run (recs : Plan.record list) (goals : Parse.goal list) ~(report : Parse.goa
      after it *)
   let frame_rec (g : Parse.goal) = List.exists (fun (r : Plan.record) -> r.frame && r.rname = g.gname) recs in
   let items =
-    List.map (fun (r : Plan.record) -> ((lvl r.g, if r.frame then 2 else 0), `Rec r)) recs
+    List.map (fun (r : Plan.record) -> (((0, lvl r.g), if r.frame then 2 else 0), `Rec r)) recs
     @ List.map (fun g -> ((goal_level g, if is_variant g then -1 else if frame_rec g then 3 else 1), `Goal g)) goals
   in
   List.iter
@@ -2313,13 +2401,17 @@ let run (recs : Plan.record list) (goals : Parse.goal list) ~(report : Parse.goa
       | `Rec r ->
           (* the record's assertion, if the search for recursions takes it *)
           let by_recursion n = List.exists (fun (g : Parse.goal) -> g.gname = n && recursive_split g.gform <> None) goals in
-          prepare_record ~by_recursion r
+          let (), c = measure (fun () -> prepare_record ~by_recursion r) in
+          Hashtbl.replace rec_cost r.Plan.rname (match Hashtbl.find_opt rec_cost r.Plan.rname with Some c0 -> add c0 c | None -> c)
       | `Goal (g : Parse.goal) ->
-          report g
-            (match Smt.with_budget ?secs:!timeout !steps (fun () -> snd (prove_assertion ~variant:(is_variant g) g.gname g.gform)) with
-            | Some d -> Proved d
-            | None -> if !cut_off then Timed_out else Failed
-            | exception Smt.Timeout -> Timed_out))
+          let outcome, c =
+            measure (fun () ->
+                match Smt.with_budget ?secs:!timeout !steps (fun () -> snd (prove_assertion ~variant:(is_variant g) g.gname g.gform)) with
+                | Some d -> Proved d
+                | None -> if !cut_off then Timed_out else Failed
+                | exception Smt.Timeout -> Timed_out)
+          in
+          report g outcome (match Hashtbl.find_opt rec_cost g.gname with Some c0 -> add c0 c | None -> c))
     (List.stable_sort (fun (a, _) (b, _) -> compare a b) items)
 
 (** The lemmas a derivation depends on, transitively, each before the

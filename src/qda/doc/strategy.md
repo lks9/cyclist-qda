@@ -110,7 +110,7 @@ their entries, `... [w.$*] psi`: Lemma 8.1 of [1] with `chi := tar = G /\
 psi`. Then `X(x) := @x(&tar == G && psi)`. It is for a property of what
 happens in the frame (below `x`, not below its entry `x.0`) that depends
 on the iterations before, such as a bound by the cash at the start
-(`fillLimit` in `examples/qda/atm.qda`); its step uses the contracts of
+(`fillLimit` in `examples/qda/interactive/atm.qda`); its step uses the contracts of
 `G` at the next iteration, so such a record is prepared after the other
 assertions about `G`, and its assertion after it. No variant is needed,
 also for a loop without end.
@@ -144,9 +144,10 @@ to apply; Cyclist checks the global thread condition of every back-link.
 The proofs below are the ones it finds. The cuts of rigid formulas that
 arithmetic proves are one step of the search, so its depth counts
 choices. The depth bound is 24 for the invariants (they need at most 8 in
-the examples) and `12 + 4 k` for a recursion through `k` call sites (the
-depth grows with them; the hypotheses `R_j` of a body specification count
-as call sites); `QDA_CYCBOUND` sets both.
+the examples; `--invariant-depth`) and `12 + 4 k` for a recursion through
+`k` call sites (the depth grows with them; the hypotheses `R_j` of a body
+specification count as call sites; `--recursion-depth`,
+`--recursion-depth-per-call`).
 
 For a record with procedure `G`, the cyclic prover proves (with `a := $`):
 
@@ -184,7 +185,7 @@ calls are not known in advance. A contract `=> @z psi` of such a procedure
 (without other parameters) is then the hypothesis `@x [any*] psi[r/z]`,
 derived by `[alpha]R` with a fresh `r in x.(any*)` and the contract at
 `r` (as `[•*]` before the contract of `print` in (3) of [2];
-`examples/qda/foo.qda`). Symbolic execution instantiates it at the frames
+`examples/qda/basics/foo.qda`). Symbolic execution instantiates it at the frames
 of the procedure that it reaches; an instance at a frame of another
 procedure (its antecedent `&tar == G` is false there) does not summarise
 that frame.
@@ -247,7 +248,7 @@ disjunction of their decreases): for `GCD`, `a` or `b`. A term that
 decreases at no call site, not even as part of such a disjunction, is
 dropped: it cannot progress on a cycle. A procedure of the group without an
 assertion is passed through: a call site is then a path `i.j...` of calls
-through such procedures to one with an assertion (`examples/qda/gcd_helper.qda`:
+through such procedures to one with an assertion (`examples/qda/arith/gcd_helper.qda`:
 `GCD` calls `GCD_HELPER`, which calls `GCD`, so the call site is `2.0`), and
 every cycle of calls must pass through a procedure with an assertion. With
 the hypothesis at every call site `x.i` into the group
@@ -283,12 +284,12 @@ splits at `w`, from *base* and the companion.
 
 A consequent with a box over iterations (`[$*.0] chi`) is an invariant
 (Lemma 8.1 of [1], above); a diamond over iterations (`<$*.1.2> chi`:
-some iteration reaches a state, `examples/qda/phone.qda`) is a contract,
+some iteration reaches a state, `examples/qda/interactive/phone.qda`) is a contract,
 proved by the recursion scheme like any other. In *body*, the hypothesis
 at the call `u.$` gives `<$*.1.2> chi` at `u.$`, and the goal at `u` is
-closed by the membership `x in u.$.$*.1.2` (the membership plans compose
+closed by the membership `x in u.$.$*.1.2` (the member matches compose
 an atom `x in u.$.$*` with the words before and after it). In the
-antecedent (`<$*.2> chi` as a precondition, `examples/qda/dice.qda`),
+antecedent (`<$*.2> chi` as a precondition, `examples/qda/interactive/dice.qda`),
 `x in u.$*` is split by `in-*-L` (`x = u` or `x` in a later iteration)
 where the frame `u` is shown to stop before a line (*base*: `Q(u.j)` to
 prove; the later iteration gives it by `prefix` and `pred-line`) or where
@@ -342,7 +343,7 @@ a procedure.
 `R_j` may also be `[alpha](&tar == G_j && <0>pre_j -> psi_j)` for a
 relation `alpha` other than `any*`: the calls of `G_j` by a library
 procedure, through its own code (`[1.$*.1]` in
-`examples/qda/fold_range.qda`: line 1, the iterations of the loop, its
+`examples/qda/libraries/fold_range.qda`: line 1, the iterations of the loop, its
 line 1), as a client sees the library (`count_compositions.qda`). The
 frame `sigma in y.alpha` of `G_j` is then the call site, and its
 membership stays an atom (it is not decomposed). The comparisons at it
@@ -356,15 +357,21 @@ procedure.
 *Hypotheses about the frames below.* A conjunct `[alpha] phi` of the
 antecedent of an assertion `&tar == F && <0>pre && ... -> psi` about a
 procedure with a body (as `[$*.1](StepPre -> StepPost)` of `loopPost` in
-`examples/qda/fold_range.qda`) is part of its precondition, at the frame
+`examples/qda/libraries/fold_range.qda`) is part of its precondition, at the frame
 itself: in the recursion scheme it is in the companion and in the
 antecedent of the hypotheses at the call sites. Where such a hypothesis
 is applied at a frame `y` below a frame `w` with the same box, `@y [beta]
 phi` follows from `@w [alpha] phi` if `y` is a word below `w` (as `w.1`
 or the next iteration `w.$`): `[alpha]R` with a fresh `r in y.beta`, its
 membership decomposed, and `[alpha]L` at the state the goal is about,
-where `r in w.alpha` is derivable by the membership plans. In the cyclic
-prover, such a goal stays whole for symbolic execution.
+where `r in w.alpha` is derivable by matching a member. In the cyclic
+prover, such a goal stays whole for symbolic execution. A loop record
+(`Plan`, an invariant or exit assertion by a path) carries the
+hypotheses to the frame of its loop: their relations are derived by the
+path to it (Brzozowski derivatives), as `[1.$*.1.$*.1]` at `ASORT` gives
+`[$*.1.$*.1]` at `ASORT_LOOP` and `[$*.1]` at `AINSERT`
+(`examples/qda/libraries/adt_sort.qda`); they are part of `X(x)` and of the
+precondition of the loop contract.
 
 If `F` is on no cycle through procedures without a proved contract (e.g.
 unknown code that calls back procedures with proved contracts, or all
@@ -373,17 +380,17 @@ others on its cycles proved already), its contract needs no recursion: by
 `exists-alpha-R` with the witness `w.0` (`Q(w.0)` by a basic dependent
 assertion, rule `frame`), `[alpha]R` with a fresh frame `sigma` in
 `w.(any*)`, and the contract of `G_j` at `sigma` (`childrenPost` in
-`examples/qda/tree_count.qda`). In the order of the assertions, a
+`examples/qda/libraries/tree_count.qda`). In the order of the assertions, a
 procedure with a body specification comes after those it may call back.
 In a recursion, the same steps give the hypotheses `R_j` about
 procedures outside the group (with proved contracts) in the body (D) of
 `F`; only those about the group are at the companions
-(`examples/qda/sum.qda`).
+(`examples/qda/libraries/sum.qda`).
 
 ### Frames below a frame
 
 A contract may be about all frames below its frame: `&tar == G -> [any*]
-psi`, or with a binder `forall[any*] s.` (`examples/qda/atm_once.qda`:
+psi`, or with a binder `forall[any*] s.` (`examples/qda/interactive/atm_once.qda`:
 no frame below calls DISPENSE, or every one that does is `s`). It is
 proved like any other contract, by the recursion scheme if `G` is on a
 cycle of the call graph (a loop: the hypothesis at the call `u.$`). Two
@@ -404,7 +411,7 @@ steps make this work, both one level deep:
   one, an assumption for unknown code, or the hypothesis of the
   recursion) gives `[any*] psi` at `t.i`; `[alpha]L` instantiates it at
   the states below `t.i` (`x in t.i.(any*)`, also below a state of such
-  an atom: the membership plans derive the atom). A hypothesis with
+  an atom: matching the member derives the atom). A hypothesis with
   `[any*]` summarises its frame, as one with a diamond: the body is not
   executed.
 

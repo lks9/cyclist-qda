@@ -1,0 +1,23 @@
+// phone.repeat that connects the position i instead of the number n.
+
+include "../phone.repeat";
+
+fn DIAL_BUG(nums, len)
+  0 call INPUT(ref n)
+  1 i = 0
+  2 call DIAL_LOOP_BUG(nums, len, n, i)
+  3 msg = 0
+  4 call WRITE(msg)
+
+fn DIAL_LOOP_BUG(nums, len, n, i)
+  0 if len <= i return
+  1 call DIAL_IF_BUG(nums, n, i, ref found)
+  2 if found == 1 return
+  3 i = i + 1
+  4 repeat
+
+fn DIAL_IF_BUG(nums, n, i, found)
+  0 found = 0
+  1 if n != nums[i] return
+  2 call CONNECT(i)
+  3 found = 1

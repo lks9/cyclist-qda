@@ -1,0 +1,20 @@
+// dice.repeat that marks the roll dice at the index dice - 1.
+
+include "../dice.repeat";
+
+fn GAME_BUG(count, prize)
+  0 seen[1] = FALSE
+  1 seen[2] = FALSE
+  2 seen[3] = FALSE
+  3 seen[4] = FALSE
+  4 seen[5] = FALSE
+  5 seen[6] = FALSE
+  6 call ROLL_MULT_BUG(count, ref seen)
+  7 prize = (prize == 1 || seen[6] == 1)
+
+fn ROLL_MULT_BUG(count, seen)
+  0 if count <= 0 return
+  1 call ROLL_ONCE(ref dice)
+  2 seen[dice - 1] = TRUE
+  3 count = count - 1
+  4 repeat

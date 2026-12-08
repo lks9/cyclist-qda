@@ -1,10 +1,6 @@
-(* Executions of Repeat_arr programs (Def. 2.4, Table 1 of [1]) and evaluation of
-   QDA formulas in an execution (Def. 3.2 of [1]).
-
-   This is a testing aid, independent of the calculus: it runs a program on a
-   concrete input and checks formulas on the resulting finite execution.
-   Integer quantifiers range over the window [-bound, bound] only, so the
-   evaluation of formulas with unbounded quantifiers is approximate.
+(* Executions of Repeat_arr programs (Def. 2.4, Table 1 of [1]), for
+   cyclist qda run: it runs a program on a concrete input. It is
+   independent of the calculus.
 
    References [n] are those of src/qda/README.md. *)
 
@@ -161,108 +157,7 @@ let run ?(max_steps = 100000) (prog : program) ~(tar0 : int) ~(nu_eps : mem) ~(s
   let terminated = loop [] 0 in
   { states = List.rev !trace; tar; vals; terminated; prog }
 
-(* ------------------------------------------------------------------------- *)
-(* Evaluation of QDA formulas (Def. 3.2 of [1])                             *)
-(* ------------------------------------------------------------------------- *)
-
-type env = { e_lv : (string * int) list; e_sv : (string * word) list }
-
-let qbound = ref 32
-
-(* tar(w), and a junk value -1 if w is not a frame (tar = F is false) *)
+(* tar(w), and a junk value -1 if w is not a frame *)
 let tar_of ex w = try Hashtbl.find ex.tar w with Not_found -> -1
 
-(* the procedure of the frame of w *)
-let proc_of ex w = match split_last w with None -> -1 | Some (s, _) -> tar_of ex s
-
-(* the word of a state term: # and $ after a frame w stand for n_F and
-   n_F - 1 (F = tar(w), n_F >= 1 for $); otherwise for 0 and 1, one
-   choice of the structure (doc/calculus.md), so that w.# and w.$ are no
-   states *)
-let state_of ex env tau =
-  let b = match tau.base with Eps -> [] | SV v -> ( try List.assoc v env.e_sv with Not_found -> failwith ("unbound state variable " ^ v)) in
-  List.fold_left
-    (fun w a ->
-      let n = n_frame ex.prog ex.tar w in
-      w
-      @ [
-          (match (a, n) with
-          | L i, _ -> L i
-          | Hash, Some n -> L n
-          | Hash, None -> L 0
-          | Dollar, Some n when n >= 1 -> L (n - 1)
-          | Dollar, _ -> L 1);
-        ])
-    b tau.path
-
 let mem_at ex w = try Hashtbl.find ex.vals w with Not_found -> { arrays = SM.empty; default = (fun _ _ -> 0) }
-
-let rec ev_t ex env u t =
-  match t with
-  | Num n -> n
-  | Var (x, i) -> get (mem_at ex u) x (ev_t ex env u i)
-  | LV k -> ( try List.assoc k env.e_lv with Not_found -> failwith ("unbound logic variable " ^ k))
-  | Tar -> tar_of ex u
-  | AtT (s, t) -> ev_t ex env (state_of ex env s) t
-  | Loc (s, x, i) -> let w = state_of ex env s in get (mem_at ex w) x (ev_t ex env u i)
-  | LocTar s -> tar_of ex (state_of ex env s)
-  | Add (a, b) -> ev_t ex env u a + ev_t ex env u b
-  | Sub (a, b) -> ev_t ex env u a - ev_t ex env u b
-  | Mul (a, b) -> ev_t ex env u a * ev_t ex env u b
-  | Div (a, b) -> let y = ev_t ex env u b in if y = 0 then 0 else ediv (ev_t ex env u a) y
-  | Mod (a, b) -> let y = ev_t ex env u b in if y = 0 then 0 else emod (ev_t ex env u a) y
-  | Abs a -> abs (ev_t ex env u a)
-  | Neg a -> -ev_t ex env u a
-  | Cond f -> if ev_f ex env u f then 1 else 0
-  | Ite (f, a, b) -> if ev_f ex env u f then ev_t ex env u a else ev_t ex env u b
-  | Sel (d, i) -> ev_d ex env u d (ev_t ex env u i)
-
-and ev_d ex env u d =
-  match d with
-  | DCur x -> fun k -> get (mem_at ex u) x k
-  | DAt (s, x) -> let w = state_of ex env s in fun k -> get (mem_at ex w) x k
-  | DUpd (d', i, v) ->
-      let i = ev_t ex env u i and v = ev_t ex env u v and f = ev_d ex env u d' in
-      fun k -> if k = i then v else f k
-
-and ev_f ex env u f =
-  let range = List.init ((2 * !qbound) + 1) (fun i -> i - !qbound) in
-  match f with
-  | Cmp (Le, a, b) -> ev_t ex env u a <= ev_t ex env u b
-  | Cmp (Lt, a, b) -> ev_t ex env u a < ev_t ex env u b
-  | Cmp (Eq, a, b) -> ev_t ex env u a = ev_t ex env u b
-  | Tru -> true
-  | Fls -> false
-  | Not g -> not (ev_f ex env u g)
-  | And (a, b) -> ev_f ex env u a && ev_f ex env u b
-  | Or (a, b) -> ev_f ex env u a || ev_f ex env u b
-  | Imp (a, b) -> (not (ev_f ex env u a)) || ev_f ex env u b
-  | Iff (a, b) -> ev_f ex env u a = ev_f ex env u b
-  | At (s, g) -> ev_f ex env (state_of ex env s) g
-  | ExB (r, s, g) ->
-      List.exists
-        (fun w ->
-          match st_suffix ~prefix:{ base = Eps; path = u } { base = Eps; path = w } with
-          | Some _ -> in_rel ~n_at:(n_frame ex.prog ex.tar) u w r && ev_f ex { env with e_sv = (s, w) :: env.e_sv } u g
-          | None -> false)
-        ex.states
-  | AllB (r, s, g) -> not (ev_f ex env u (ExB (r, s, Not g)))
-  | Dia (r, g) -> ev_f ex env u (ExB (r, "_dia", At (sv "_dia", g)))
-  | Box (r, g) -> not (ev_f ex env u (Dia (r, Not g)))
-  | ExI (k, g) -> List.exists (fun n -> ev_f ex { env with e_lv = (k, n) :: env.e_lv } u g) range
-  | AllI (k, g) -> List.for_all (fun n -> ev_f ex { env with e_lv = (k, n) :: env.e_lv } u g) range
-  | Perm (a, b, l, h) ->
-      (* Lemma C.2 of [1]: Perm iff a bijection of [l, h) exists, i.e. iff the multisets agree *)
-      let arr = ev_d ex env u in
-      let l = ev_t ex env u l and h = ev_t ex env u h in
-      if h <= l then true
-      else
-        let sorted d = List.sort compare (List.init (h - l) (fun i -> arr d (l + i))) in
-        sorted a = sorted b
-  | Nom s -> state_of ex env s = u
-  | Pred (r, _) -> failwith ("exec: the relation " ^ r ^ " is uninterpreted")
-  | Meta (n, _, _) -> failwith ("exec: metavariable " ^ n)
-
-(** Check phi at every state of the execution; returns the violating states. *)
-let violations ex phi =
-  List.filter (fun u -> not (ev_f ex { e_lv = []; e_sv = [] } u phi)) ex.states

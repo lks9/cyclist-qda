@@ -495,7 +495,9 @@ and to_form env e : form =
   | EId x when List.mem x env.svars -> Nom (sv x)
   | EId x when Hashtbl.mem env.macros x -> (
       match expand env x [] with Some e' -> tf e' | None -> assert false)
-  | _ -> cerr env "a term is used where a formula (condition) is expected"
+  (* a term as a formula: t != 0, as in C (a formula as a term is Cond,
+     1 or 0) *)
+  | _ -> Not (Cmp (Eq, to_term env e, Num 0))
 
 (* ------------------------------------------------------------------------- *)
 (* Programs                                                                  *)
@@ -584,17 +586,79 @@ let check_dup file l what =
   in
   go l
 
-(* the procedures (fn) and the extern procedures of a program text *)
-let p_program file s =
+let read_file f =
+  let ic = open_in_bin f in
+  let n = in_channel_length ic in
+  let s = really_input_string ic n in
+  close_in ic;
+  s
+
+(** The options of an input file, [options --steps 220000 --rlimit 1000000;]:
+    a statement of its own, at the start of the file or after a [;], read
+    before the other statements (by cyclist qda prove) and blanked out for
+    them, as its words need not be tokens. The text without it and its
+    words. *)
+let split_options s =
+  let n = String.length s in
+  (* the text with comments and strings blanked out, newlines kept *)
+  let b = Bytes.of_string s in
+  let blank b i j = for k = i to min n j - 1 do if Bytes.get b k <> '\n' then Bytes.set b k ' ' done in
+  let i = ref 0 in
+  while !i < n do
+    let to_ j = blank b !i j; i := j in
+    if !i + 1 < n && s.[!i] = '/' && s.[!i + 1] = '/' then to_ (try String.index_from s !i '\n' with Not_found -> n)
+    else if !i + 1 < n && s.[!i] = '/' && s.[!i + 1] = '*' then
+      to_ (try Str.search_forward (Str.regexp_string "*/") s (!i + 2) + 2 with Not_found -> n)
+    else if s.[!i] = '"' then to_ (try String.index_from s (!i + 1) '"' + 1 with Not_found -> n)
+    else incr i
+  done;
+  let code = Bytes.to_string b in
+  let out = Bytes.of_string s in
+  let words = ref [] in
+  let re = Str.regexp "\\(\\`\\|;\\)[ \t\r\n]*options[ \t\r\n]" in
+  let rec scan from =
+    match Str.search_forward re code from with
+    | exception Not_found -> ()
+    | _ ->
+        let start = Str.match_end () - 8 in
+        let semi = try String.index_from code start ';' with Not_found -> n in
+        let w = Str.split (Str.regexp "[ \t\r\n]+") (String.sub code (start + 7) (min n semi - start - 7)) in
+        words := !words @ w;
+        blank out start (semi + 1);
+        scan (min n semi)
+  in
+  scan 0;
+  (Bytes.to_string out, !words)
+
+let file_options f = snd (split_options (read_file f))
+
+(* the procedures (fn) and the extern procedures of a program text; an
+   [include "file"] (relative to this file) takes those of another program
+   (a variant of a program adds procedures of other names, as the negative
+   tests of examples/qda do) *)
+let rec p_program ?(seen = []) file s =
   let p = { toks = lex file s; pos = 0; file } in
-  let pre = ref [] and ext = ref [] in
+  let pre = ref [] and ext = ref [] and inc_pre = ref [] and inc_ext = ref [] in
   while peek p <> EOF do
     match peek p with
     | ID "fn" -> pre := p_proc p :: !pre
     | ID "extern" -> ext := p_extern p :: !ext
-    | _ -> fail p "expected 'fn' or 'extern'"
+    | ID "include" -> (
+        advance p;
+        match peek p with
+        | STR g ->
+            advance p;
+            ignore (accept p ";");
+            let g = if Filename.is_relative g then Filename.concat (Filename.dirname file) g else g in
+            if List.mem g (file :: seen) then raise (Parse_error (file ^ ": " ^ g ^ " is included in a cycle"));
+            let ip, ie = p_program ~seen:(file :: seen) g (read_file g) in
+            inc_pre := !inc_pre @ ip;
+            inc_ext := !inc_ext @ ie
+        | _ -> fail p "expected a file name in double quotes")
+    | _ -> fail p "expected 'fn', 'extern' or 'include'"
   done;
-  (List.rev !pre, List.rev !ext)
+  (* a procedure is declared once: build_program rejects a name twice *)
+  (!inc_pre @ List.rev !pre, !inc_ext @ List.rev !ext)
 
 let rec parse_program_string ?(file = "<program>") (s : string) : program =
   let pre, ext = p_program file s in
@@ -661,13 +725,6 @@ and build_program file pre ext : program =
   | Some x -> raise (Parse_error (file ^ ": procedure " ^ x ^ " used as a variable"))
   | None -> ());
   { procs; externs; vars; names = ids }
-
-let read_file f =
-  let ic = open_in_bin f in
-  let n = in_channel_length ic in
-  let s = really_input_string ic n in
-  close_in ic;
-  s
 
 let parse_program_file f = parse_program_string ~file:f (read_file f)
 
@@ -743,6 +800,9 @@ type input = {
   axioms : (string * form) list;  (** axiom name: phi (closed rigid formulas, trusted) *)
   axioms_read : string list;  (** the axioms read by assume_file *)
   files_read : string list;  (** the files of assume_file in the input file (as written there) *)
+  assumptions_read : string list;
+      (** the assumptions of the files read that are assumptions here (not
+          proof obligations) *)
 }
 
 type pre_item =
@@ -858,7 +918,7 @@ let rec read_assumed ~(prog : program) ~seen ~from gf : (pre_item * string) list
   let canon = try Unix.realpath gf with Unix.Unix_error _ -> gf in
   if List.mem canon !seen then raise (Parse_error (from ^ ": " ^ gf ^ " is read twice by assume_file (a cycle or two ways to it)"));
   seen := canon :: !seen;
-  let items = p_items { toks = lex gf (read_file gf); pos = 0; file = gf } in
+  let items = p_items { toks = lex gf (fst (split_options (read_file gf))); pos = 0; file = gf } in
   let rel_to g = if Filename.is_relative g then Filename.concat (Filename.dirname gf) g else g in
   (match List.find_map (function IProgram s -> Some s | _ -> None) items with
   | Some pf ->
@@ -909,7 +969,7 @@ let proc_name (prog : program) id = match List.find_opt (fun (_, i) -> i = id) p
 (** Parse an input file. If it names a program file (relative to the input
     file) and no program is given, that program is loaded. *)
 let parse_input_file ?program (f : string) : input =
-  let s = read_file f in
+  let s = fst (split_options (read_file f)) in
   let p = { toks = lex f s; pos = 0; file = f } in
   let pre = p_items p in
   let pfile =
@@ -927,7 +987,7 @@ let parse_input_file ?program (f : string) : input =
   (* abbreviations that replace relations of a file read by assume_file:
      registered there, wherever they stand *)
   let early = ref [] in
-  let axioms_read = ref [] and files_read = ref [] in
+  let axioms_read = ref [] and files_read = ref [] and assumptions_read = ref [] in
   (* the files read by assume_file, each once *)
   let seen = ref [ (try Unix.realpath f with Unix.Unix_error _ -> f) ] in
   List.iter
@@ -1020,7 +1080,9 @@ let parse_input_file ?program (f : string) : input =
                                  && List.mem (proc_name prog id) (try Hashtbl.find file_externs g with Not_found -> []) ->
                       goals := { gname = n; gform = a; gline = line; gassume = false; gfile = None } :: !goals;
                       obligations := (g, n, a) :: !obligations
-                  | _ -> goals := { gname = n; gform = a; gline = line; gassume = true; gfile = Some g0 } :: !goals)
+                  | _ ->
+                      assumptions_read := n :: !assumptions_read;
+                      goals := { gname = n; gform = a; gline = line; gassume = true; gfile = Some g0 } :: !goals)
               | IAssert (n, ex, line, false) ->
                   if declared n then cerr e (n ^ " is declared twice (here and in " ^ g ^ ")");
                   deferred := (n, to_form g_e ex, line, g) :: !deferred
@@ -1054,4 +1116,44 @@ let parse_input_file ?program (f : string) : input =
     axioms = List.rev !axioms;
     axioms_read = !axioms_read;
     files_read = List.rev !files_read;
+    assumptions_read = List.rev !assumptions_read;
   }
+
+(* the text of a program file and of the files it includes, recursively *)
+let rec program_text (f : string) : string =
+  let text = read_file f in
+  let toks = lex f text in
+  let incs =
+    List.filter_map
+      (fun i ->
+        match (toks.(i).tok, if i + 1 < Array.length toks then Some toks.(i + 1).tok else None) with
+        | ID "include", Some (STR g) -> Some (program_text (if Filename.is_relative g then Filename.concat (Filename.dirname f) g else g))
+        | _ -> None)
+      (List.init (Array.length toks) Fun.id)
+  in
+  String.concat "\000" (text :: incs)
+
+(** The checksum of a proved input file (MD5, hex): of the file, the
+    program it names (with the programs it includes) and the checksums of
+    the files it reads by
+    assume_file (computed from their contents), so that a change to any of
+    them changes it. *)
+let rec file_sum (f : string) : string =
+  (* the whole text, its options included *)
+  let text = read_file f in
+  let items = p_items { toks = lex f (fst (split_options text)); pos = 0; file = f } in
+  let rel g = if Filename.is_relative g then Filename.concat (Filename.dirname f) g else g in
+  let prog = List.filter_map (function IProgram s -> Some (program_text (rel s)) | _ -> None) items in
+  let reads = List.filter_map (function IAssumeFile g -> Some (file_sum (rel g)) | _ -> None) items in
+  Digest.to_hex (Digest.string (String.concat "\000" ((text :: prog) @ reads)))
+
+(** The file that records that an input file is proved: its checksum. *)
+let verified_file (f : string) = f ^ ".verified"
+
+(** Is [f] proved, with the checksum of its present contents? *)
+let is_verified (f : string) =
+  try
+    let ic = open_in (verified_file f) in
+    let line = Fun.protect ~finally:(fun () -> close_in ic) (fun () -> input_line ic) in
+    String.trim line = file_sum f
+  with Sys_error _ | End_of_file | Parse_error _ -> false

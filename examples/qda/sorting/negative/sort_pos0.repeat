@@ -1,0 +1,14 @@
+// NEGATIVE TEST: SORT calls SORT_LOOP with pos = 0 (line 1).
+// Insertion sort of Fig. 1 of [1] (the program of Listing 1 of [4], with
+// the loops written as recursion): every body returns at its end.
+//
+// Line labels are optional; when present they must match the line index.
+//
+// References [n] are those of src/qda/README.md.
+
+include "../insertion_sort.repeat";
+
+fn SORT_BUG(a, len)
+  0 pos = 0
+  1 pos = pos + 0
+  2 call SORT_LOOP(ref a, len, pos)

@@ -1,0 +1,7 @@
+// NEGATIVE: atm.qda for a cash machine that allows four attempts
+// (atm_fourtries.repeat).
+
+program "atm_fourtries.repeat";
+
+// (3) at most three attempts: there is no fourth check of a PIN
+assert threeTries: &tar == ATM_BUG -> [2.$.$.$.2]FALSE;

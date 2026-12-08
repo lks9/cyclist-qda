@@ -132,10 +132,13 @@ let cmd =
     Arg.(value & opt (some int) None & info [ "seed" ] ~docv:"N" ~doc:"The seed of the arbitrary values (printed at the start), to repeat a run.")
   in
   Cmd.v
-    (Cmd.info "run"
-       ~doc:
-         "Run a procedure of a Repeat_arr program on a concrete input (Table 1 of [1]) and print the memory of its frame \
-          at the return. The values of $(i,PROC) at its entry are the input, and 0 elsewhere; the other values are \
-          arbitrary (between -100 and 100), as in the semantics: the locals at the entry of a called frame, the \
-          parameters of extern procedures at their return.")
+    (Cmd.info "run" ~doc:"Run a procedure of a Repeat_arr program on a concrete input and print its memory at the return."
+       ~man:
+         [
+           `S Manpage.s_description;
+           `P "Runs the procedure $(i,PROC) of the program $(i,FILE) (Table 1 of [1]) and prints the memory of its \
+               frame at the return. The values of $(i,PROC) at its entry are the input, and 0 elsewhere; the other \
+               values are arbitrary (between -100 and 100), as in the semantics: the locals at the entry of a called \
+               frame, the parameters of extern procedures at their return.";
+         ])
     Term.(ret (const (fun f a -> run (f :: a)) $ file $ args $ steps $ trace $ seed))

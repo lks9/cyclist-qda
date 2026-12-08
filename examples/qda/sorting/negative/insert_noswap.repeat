@@ -1,0 +1,31 @@
+// NEGATIVE TEST: INSERT line 5 is a[prev] = a[pos]: sorted, but no permutation.
+// Insertion sort of Fig. 1 of [1] (the program of Listing 1 of [4], with
+// the loops written as recursion): every body returns at its end.
+//
+// Line labels are optional; when present they must match the line index.
+//
+// References [n] are those of src/qda/README.md.
+
+include "../insertion_sort.repeat";
+
+fn SORT_BUG(a, len)
+  0 pos = 0
+  1 pos = pos + 1
+  2 call SORT_LOOP_BUG(ref a, len, pos)
+
+fn SORT_LOOP_BUG(a, len, pos)
+  0 d = len - pos
+  1 if d <= 0 return
+  2 call INSERT_BUG(ref a, pos)
+  3 pos = pos + 1
+  4 call SORT_LOOP_BUG(ref a, len, pos)
+
+fn INSERT_BUG(a, pos)
+  0 prev = pos - 1
+  1 val = a[pos]
+  2 d = a[prev] - val
+  3 if d <= 0 return
+  4 a[pos] = a[prev]
+  5 a[prev] = a[pos]
+  6 if prev <= 0 return
+  7 call INSERT_BUG(ref a, prev)

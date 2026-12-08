@@ -912,15 +912,17 @@ let rep (s : Seq.t) f =
 (** re*: the normal form of a rigid formula under the rewrite rules whose
     requirements are present. Every replacement goes to an earlier state
     (Def. 6.1 of [1]), so this terminates; a budget guards against size. *)
+let rewrite_budget = 20000
+
 let keep_normaliser (s : Seq.t) : form -> form =
-  let budget = ref 20000 in
+  let budget = ref rewrite_budget in
   (* memo tables for s (the normal form depends only on the antecedent and
      the Q(tau) of the succedent): the normal forms of terms and designators, and the replacements
      (each keep_repl looks up the procedures of frames in the whole
      antecedent) *)
   let repl_memo = Hashtbl.create 64 and t_memo = Hashtbl.create 64 and d_memo = Hashtbl.create 64 in
   let repl t' z =
-    if !budget <= 0 then None
+    if !budget <= 0 then (Smt.hit "rewrite budget (fixed)"; None)
     else
       match Hashtbl.find_opt repl_memo (t', z) with
       | Some r -> r
@@ -989,7 +991,7 @@ let keep_normaliser (s : Seq.t) : form -> form =
     | At _ | ExB _ | AllB _ | Dia _ | Box _ | Nom _ | Meta _ -> f
   in
   fun g ->
-    budget := 20000;
+    budget := rewrite_budget;
     let g' = kf g in
     if g' = g then g else match norm_sf (Lab (eps, g')) with Lab (_, g'') -> g'' | Mem _ -> g'
 

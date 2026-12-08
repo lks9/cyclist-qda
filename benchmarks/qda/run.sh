@@ -10,7 +10,8 @@
 #   (wall clock, user and system CPU time in seconds; files run in parallel,
 #   so the wall clock times depend on the load). Environment: CYCLIST (the executable),
 #   JOBS (files run in parallel, default: number of cores), TIMEOUT (seconds
-#   per file, default 300), TESTS (the list of tests, default tests.txt).
+#   per file, default 300), TESTS (the list of tests, default tests.txt),
+#   PROVE_OPTS (options of cyclist qda prove for every file, e.g. --stats).
 set -u
 export LC_NUMERIC=C  # times with a decimal point
 here=$(cd "$(dirname "$0")" && pwd)
@@ -30,12 +31,12 @@ one() {
   log=$(logname "$spec")
   TIMEFORMAT='%R	%U	%S'
   # shellcheck disable=SC2086
-  { time ( cd "$root/examples/qda" && timeout "$TIMEOUT" "$CYCLIST" qda prove $flags "$file" > "$log" 2>&1 ) ; } 2> "$log.time"
+  { time ( cd "$root/examples/qda" && timeout "$TIMEOUT" "$CYCLIST" qda prove ${PROVE_OPTS:-} $flags "$file" > "$log" 2>&1 ) ; } 2> "$log.time"
   status=$?
   # a run that was stopped by the timeout is marked: its unproved
   # assertions were not refuted, the search was cut off
   note=""; [ "$status" = 124 ] && note=" (timeout)"
-  got=$(sed -n 's/^\([A-Za-z_0-9]*\): PROVED$/\1/p' "$log" | sort | tr '\n' ' ' | sed 's/ $//')
+  got=$(sed -n 's/^\([A-Za-z_0-9]*\): PROVED\( (.*)\)\{0,1\}$/\1/p' "$log" | sort | tr '\n' ' ' | sed 's/ $//')
   exp=$(echo "$expected" | tr ' ' '\n' | sed '/^$/d' | sort | tr '\n' ' ' | sed 's/ $//')
   res="$log.result"
   spec=$(echo "$spec" | sed 's/ *$//')
@@ -44,7 +45,7 @@ one() {
   cat "$res"
 }
 export -f one logname
-export out root CYCLIST TIMEOUT
+export out root CYCLIST TIMEOUT PROVE_OPTS
 
 grep -v '^\s*\(#\|$\)' "$TESTS" \
   | while IFS=: read -r f e; do printf '%s\t%s\n' "$f" "$e"; done \

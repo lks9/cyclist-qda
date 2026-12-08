@@ -1,0 +1,19 @@
+// NEGATIVE TEST: SUB does not subtract (x = x + 0): the loop of GCD does not
+// terminate if a != b.
+// Euclid's algorithm by subtraction. The loop of GCD exits only when
+// a == b, so neither a - b nor b - a is a variant; a + b is.
+
+include "../gcd.repeat";
+
+fn GCD_BUG(a, b)
+  0 if a == b return
+  1 call STEP_BUG(ref a, ref b)
+  2 repeat
+
+fn STEP_BUG(a, b)
+  0 call SUB_BUG(ref a, b)
+  1 call SUB_BUG(ref b, a)
+
+fn SUB_BUG(x, y)
+  0 if x <= y return
+  1 x = x + 0

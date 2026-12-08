@@ -68,4 +68,4 @@ let set_margin_from_terminal () =
 
 let () =
   set_margin_from_terminal ();
-  exit (Cmd.eval main)
+  exit (Cmd.eval ~argv:(Qda.Prove.with_file_options Sys.argv) main)

@@ -19,7 +19,11 @@ module K = Derived
 module D = Deriv
 module FS = Seq.FS
 
-let fuel_max = ref 3000
+(* the defaults of the options of cyclist qda prove *)
+let fuel_default = 3000
+let nodes_default = 2000
+
+let fuel_max = ref fuel_default
 
 (** The most iterations (repeat lines) on the path of a state that symbolic
     execution goes beyond: a loop whose number of iterations the branches
@@ -29,7 +33,7 @@ let max_iterations = ref 10
 (** The most proof search nodes for one basic dependent assertion: an
     unrolled loop branches at every if, so the depth bound alone does not
     bound the work. *)
-let max_nodes = ref 2000
+let max_nodes = ref nodes_default
 let nodes = ref 0
 let trace = ref false
 let tr fmt = Printf.ksprintf (fun s -> if !trace then prerr_endline ("[symex] " ^ s)) fmt
@@ -208,15 +212,14 @@ let contradictory ?(quick = true) (s : Seq.t) =
 
 (** Prove the succedent without executing: decomposition of the goals and
     re*, arith. *)
-let rec close_goals ?(depth = 6) (s : Seq.t) : D.t option =
+let rec close_goals (s : Seq.t) : D.t option =
   match close_trivial s with
   | Some d -> Some d
   | None -> (
       let rigid_goals = Seq.rigid s.succ in
       let by_arith () = if rigid_goals = [] then None else Option.map (D.axiom s) (try_ (fun () -> K.keep_arith s)) in
+      (* each step decomposes a goal: it ends without a bound *)
       let decomposed () =
-        if depth <= 0 then None
-        else
           FS.elements s.succ
           |> List.find_map (fun f ->
                  if K.nonrigid f |> not then None
@@ -224,24 +227,24 @@ let rec close_goals ?(depth = 6) (s : Seq.t) : D.t option =
                    match f with
                    | Lab (_, (And _ | Or _ | Not _ | Iff _)) -> (
                        match try_ (fun () -> K.prop_r s f) with
-                       | Some a -> all_prems s a (close_goals ~depth:(depth - 1))
+                       | Some a -> all_prems s a (close_goals)
                        | None -> None)
                    | Lab (_, Imp _) -> (
                        match try_ (fun () -> K.imp_r s f) with
-                       | Some a -> all_prems s a (close_goals ~depth:(depth - 1))
+                       | Some a -> all_prems s a (close_goals)
                        | None -> None)
-                   | Lab (_, Box (_, _)) -> inherit_box s f (close_goals ~depth:(depth - 1))
+                   | Lab (_, Box (_, _)) -> inherit_box s f (close_goals)
                    | Lab (tau, (Dia (r, _) | ExB (r, _, _))) when not (isQ f) -> (
                        match cword s tau r with
                        | Some w -> (
                            let t' = st_append tau w in
                            match try_ (fun () -> K.witness_r s f t') with
-                           | Some a -> all_prems s a (close_goals ~depth:(depth - 1))
+                           | Some a -> all_prems s a (close_goals)
                            | None when w = [ L 0 ] && not (Seq.hasQ s t') -> (
                                (* the entry of a frame with a known
                                   procedure (also of unknown code): frame *)
                                match try_ (fun () -> K.step_forward s tau) with
-                               | Some a when K.tar_of s tau <> None -> all_prems s a (close_goals ~depth:(depth - 1))
+                               | Some a when K.tar_of s tau <> None -> all_prems s a (close_goals)
                                | _ -> None)
                            | None -> None)
                        | None ->
@@ -249,7 +252,7 @@ let rec close_goals ?(depth = 6) (s : Seq.t) : D.t option =
                            qs s
                            |> List.find_map (fun t' ->
                                   match try_ (fun () -> K.witness_r s f t') with
-                                  | Some a -> all_prems s a (close_goals ~depth:(depth - 1))
+                                  | Some a -> all_prems s a (close_goals)
                                   | None -> None))
                    | _ -> None)
       in
@@ -269,8 +272,8 @@ and all_prems (s : Seq.t) (a : K.app) (k : Seq.t -> D.t option) =
 (** A box over the frames below y from the same box over the frames below
     a frame w above (a hypothesis about the frames below, as [$*.1] phi at
     a loop from [1.$*.1] phi at its caller): [alpha]R with a fresh r in
-    y.beta and [alpha]L at r, where r in w.alpha is derivable by the
-    membership plans (y is a word below w). [k] closes the premise with
+    y.beta and [alpha]L at r, where r in w.alpha is derivable by
+    matching the member (y is a word below w). [k] closes the premise with
     @r phi. *)
 and inherit_box (s : Seq.t) f (k : Seq.t -> D.t option) =
   match f with
@@ -623,7 +626,10 @@ let next_step (s : Seq.t) (unroll : st list) : K.app option =
         let entered_frame = match K.split_last x with Some (_, L _) -> false | _ -> true in
         (* a recursive call is not entered, but its target is known (tar) *)
         let recursive = recursive_entry s x in
-        if summarised s unroll x || iterations s x > !max_iterations then None
+        let it = iterations s x in
+        Smt.note_max "unrolled iterations" it;
+        if summarised s unroll x then None
+        else if it > !max_iterations then (Smt.hit "--unroll"; None)
         else
           (* a return state tau.i.#: return to tau.(i+1) *)
           let ret = try_ (fun () -> K.return_ s x) in
@@ -830,8 +836,8 @@ let rec se fuel (unroll : st list) (s : Seq.t) : D.t option =
         | Some None -> closing ())
   in
   incr nodes;
-  if fuel <= 0 then (tr "out of fuel"; None)
-  else if !nodes > !max_nodes then (tr "node limit"; None)
+  if fuel <= 0 then (tr "out of fuel"; Smt.hit "--symex-fuel"; None)
+  else if !nodes > !max_nodes then (tr "node limit"; Smt.hit "--symex-nodes"; None)
   else first attempts
 
 (** if: a premise whose condition contradicts the antecedent closes by
@@ -853,6 +859,7 @@ let prove (s : Seq.t) : D.t option =
   Hashtbl.reset failed;
   nodes := 0;
   let r = se !fuel_max [] s in
+  Smt.note_max "symex nodes of a basic dependent assertion" !nodes;
   match r with
   | Some d when D.backlinks d = 0 && not (List.exists (function K.Lemma _ -> true | _ -> false) (D.kinds d)) -> Some d
   | _ -> None

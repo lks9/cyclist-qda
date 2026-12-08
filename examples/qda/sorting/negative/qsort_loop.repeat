@@ -1,0 +1,18 @@
+// NEGATIVE TEST: the first recursive call of QSORT has the same bounds
+// (non-terminating recursion).
+// Quickselect and quicksort in Repeat_arr, with Lomuto partitioning.
+// PART partitions a[lo..hi) around the pivot a[hi-1] and returns its final
+// position p; the loop PLOOP moves the elements smaller than the pivot to
+// the front, the conditional swap is the procedure STEP (the only
+// conditional of the language is "if c return"). QSEL_LOOP narrows [lo, hi)
+// to the side that contains position k (UPLO, UPHI update the bounds).
+// QSORT is recursive.
+
+include "../quick.repeat";
+
+fn QSORT_BUG(a, lo, hi)
+  0 if hi <= lo + 1 return
+  1 call PART(ref a, lo, hi, ref p)
+  2 call QSORT_BUG(ref a, lo, hi)
+  3 q = p + 1
+  4 call QSORT_BUG(ref a, q, hi)

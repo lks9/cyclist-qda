@@ -1,0 +1,9 @@
+// NEGATIVE: isqrt.repeat that starts with hi = n instead of n + 1: for
+// n = 0 or n = 1, n < hi * hi does not hold at the entry of the loop.
+
+include "../isqrt.repeat";
+
+fn ISQRT_BUG(n, lo)
+  0 lo = 0
+  1 hi = n
+  2 call BISECT(n, ref lo, ref hi)

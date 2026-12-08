@@ -1,0 +1,22 @@
+// NEGATIVE TEST: the program of loop_noinc.repeat; the invariants hold, sortPost (termination) is not proved.
+// Insertion sort with dependent assertions: contr SORT and Table 2 of [1]
+// (Sect. 4).
+//
+// Every assertion is a QDA formula; "define" introduces abbreviations
+// (sortPre is the precondition). There are no helper contracts: the
+// invariants of the recursive procedures are anchored in SORT. From them the
+// prover builds the lemmas of Sect. 8.3 of [1] (induction over the recursive
+// calls, Lemma 8.1; contracts by the recursion scheme with generated
+// variants, Thm. 8.2) and the basic dependent assertions they rest on.
+//
+// References [n] are those of src/qda/README.md.
+
+program "loop_noinc.repeat";
+
+define Sorted(A, l, h) := forall k. (l < k && k < h -> A[k-1] <= A[k]);
+
+define sortPre := &tar == SORT_BUG;
+
+// the contract of SORT
+assert sortPost: sortPre -> exists<0> old.
+  <#>(Sorted(a, 0, @old len) && Perm(a, @old a, 0, @old len));

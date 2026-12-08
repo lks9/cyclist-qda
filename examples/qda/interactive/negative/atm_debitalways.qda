@@ -1,0 +1,7 @@
+// NEGATIVE: atm.qda for a cash machine that debits also when DISPENSE
+// reports a positive error (atm_debitalways.repeat).
+
+program "atm_debitalways.repeat";
+
+// (8) no debit without money paid out: if DISPENSE fails (error != 0)
+assert noCashNoDebit: &tar == ATM_BUG -> (<4.4.2>(error != 0) -> [4.4.3](&tar != DEBIT));

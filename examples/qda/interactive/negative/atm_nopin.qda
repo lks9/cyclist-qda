@@ -1,0 +1,17 @@
+// NEGATIVE: atm.qda for a cash machine that pays without a valid PIN
+// (atm_nopin.repeat).
+
+program "atm_nopin.repeat";
+
+// (2) no money without a valid PIN for the card: if DISPENSE is
+// called, the bank accepted a PIN with that card
+assert noPinNoMoney: &tar == ATM_BUG -> forall[0.#] inserted.
+  (<4.4.1>(&tar == DISPENSE) -> <2.$*.3>(ok && card == @inserted card));
+
+// (4) without a valid PIN the card is retained and nothing is paid
+assert retainWithoutPin: &tar == ATM_BUG
+  -> (<2.#>(!ok) -> (<3.any*>(&tar == RETAIN_CARD) && [4.4.1](&tar != DISPENSE)));
+
+// (10) the next customer comes only after the card was either retained or
+// ejected
+assert nextCustomer: &tar == ATM_BUG -> (<5>TRUE -> (<3.1>(&tar == RETAIN_CARD) <-> !<4.3>(&tar == EJECT_CARD)));

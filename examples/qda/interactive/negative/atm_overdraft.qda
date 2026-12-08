@@ -1,0 +1,9 @@
+// NEGATIVE: atm.qda for a cash machine that pays without checking the
+// balance (atm_overdraft.repeat).
+
+program "atm_overdraft.repeat";
+
+// (5) no overdraft: the amount paid is positive and covered by the
+// balance that the bank gave
+assert covered: &tar == ATM_BUG -> forall[4.2.#] queried.
+  [4.4.1](&tar == DISPENSE -> <0>(0 < amount && amount <= @queried balance));

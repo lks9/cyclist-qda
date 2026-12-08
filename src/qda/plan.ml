@@ -49,6 +49,11 @@ type record = {
   frame : bool;
       (** the invariant is about the frames of the iterations ([w.$*] psi):
           chi at the frame x, not at its entry x.0 *)
+  hyps : form list;
+      (** the hypotheses about the frames below of the assertion's
+          antecedent ([alpha] phi), at the frame of G: [beta] phi with beta
+          the derivative of alpha by the path to it (as [$*.1] at the frame
+          of AINSERT from [1.$*.1.$*.1] at ASORT, examples/qda/libraries/adt_sort.qda) *)
 }
 
 let zv = "_z"
@@ -198,6 +203,54 @@ let rec items = function
 
 let string_of_items l = String.concat "." (List.map (function I a -> string_of_rel a | IStar a -> string_of_rel a ^ "*") l)
 
+(* The derivative of a relation by a letter (Brzozowski): the words v with
+   a.v in the relation. A letter is a line (RLet), or $ (RDollar) for the
+   next iteration as the items of a path name it. *)
+let rec nullable = function
+  | REps -> true
+  | RStar _ -> true
+  | RSeq (a, b) -> nullable a && nullable b
+  | RAlt (a, b) -> nullable a || nullable b
+  | _ -> false
+
+let rec simp_rel = function
+  | RSeq (a, b) -> ( match (simp_rel a, simp_rel b) with REmpty, _ | _, REmpty -> REmpty | REps, b' -> b' | a', REps -> a' | a', b' -> RSeq (a', b'))
+  | RAlt (a, b) -> ( match (simp_rel a, simp_rel b) with REmpty, b' -> b' | a', REmpty -> a' | a', b' when a' = b' -> a' | a', b' -> RAlt (a', b'))
+  | RStar a -> ( match simp_rel a with REmpty | REps -> REps | a' -> RStar a')
+  | r -> r
+
+let rec deriv (c : rel) r =
+  simp_rel
+    (match r with
+    | REps | REmpty | RMeta _ -> REmpty
+    | RLet _ | RDollar | RHash -> if r = c then REps else REmpty
+    | RAny -> if c = RDollar then REmpty else REps (* $ is also a letter of any, but not named as such *)
+    | RNum -> REmpty
+    | RSeq (a, b) -> if nullable a then RAlt (RSeq (deriv c a, b), deriv c b) else RSeq (deriv c a, b)
+    | RAlt (a, b) -> RAlt (deriv c a, deriv c b)
+    | RStar a -> RSeq (deriv c a, r))
+
+(* the derivative by the items of a path (an item a* : by any number of a,
+   if that is a fixpoint after at most two steps), None if unknown *)
+let deriv_items r items =
+  List.fold_left
+    (fun acc it ->
+      match (acc, it) with
+      | None, _ -> None
+      | Some r, I a -> Some (deriv a r)
+      | Some r, IStar a ->
+          let r1 = simp_rel (RAlt (r, deriv a r)) in
+          if r1 = r then Some r else
+            let r2 = simp_rel (RAlt (r1, deriv a r1)) in
+            if r2 = r1 then Some r1 else None)
+    (Some r) items
+
+(** The hypotheses about the frames below of an antecedent: its conjuncts
+    [alpha] phi. *)
+let frame_hyps_of_ante (a : form) =
+  let rec conjs = function And (x, y) -> conjs x @ conjs y | g -> [ g ] in
+  List.filter_map (function Box (r, phi) -> Some (r, phi) | _ -> None) (conjs a)
+
 (** The procedure F of a precondition: a conjunct &tar == F of A. *)
 let rec pre_proc (a : form) =
   match a with
@@ -307,14 +360,18 @@ let records (prog : program) (goals : Parse.goal list) : record list =
             match pre_proc a with
             | Some fid when declared prog fid ->
                 walk prog (find_proc prog fid) None [] b []
-                |> List.map (fun x -> (g.gname, string_of_form (canon_f a) ^ "|", x))
+                |> List.map (fun x -> (g.gname, string_of_form (canon_f a) ^ "|", frame_hyps_of_ante a, x))
             | _ -> [])
         | _ -> [])
       goals
   in
+  (* the hypotheses at the frame at the end of the path *)
+  let hyps_at fhs path =
+    List.filter_map (fun (r, phi) -> match deriv_items r path with Some r' when r' <> REmpty -> Some (Box (r', phi)) | _ -> None) fhs
+  in
   let entry_subst entry f = match entry with Some e -> subst_form ~st:[ (e, z_entry) ] f | None -> f in
   List.filter_map
-    (fun (name, prefix, x) ->
+    (fun (name, prefix, fhs, x) ->
       match x.what with
       | `Ret _ -> None
       | `InvF (step, psi) ->
@@ -322,13 +379,13 @@ let records (prog : program) (goals : Parse.goal list) : record list =
           let chi = entry_subst x.entry psi in
           let params = List.filter (fun v -> v <> zv) (fst (fv_form chi)) |> List.sort_uniq compare in
           let shapes = List.filter_map (fun v -> Option.map (fun sh -> (v, sh)) (List.assoc_opt v x.binders)) params in
-          Some { rname = name; g; step; inv = chi; chi; ret = None; ret_name = None; params; shapes; variants = candidates prog goals g; frame = true }
+          Some { rname = name; g; step; inv = chi; chi; ret = None; ret_name = None; params; shapes; variants = candidates prog goals g; frame = true; hyps = hyps_at fhs x.fpath }
       | `Inv (step, i) ->
           let g = x.fproc in
           let inv = entry_subst x.entry i in
           let ret =
             List.find_map
-              (fun (n, pre, y) ->
+              (fun (n, pre, _, y) ->
                 match y.what with
                 | `Ret r when pre = prefix && y.key = x.key && y.fproc.id = g.id -> Some (n, strip_tar (entry_subst y.entry r))
                 | _ -> None)
@@ -343,7 +400,7 @@ let records (prog : program) (goals : Parse.goal list) : record list =
             | I (RLet (L i)) :: rpath when not (loops x.fproc) ->
                 let parent = List.rev rpath in
                 List.find_map
-                  (fun (n, pre, y) ->
+                  (fun (n, pre, _, y) ->
                     match y.what with
                     | `Ret r when pre = prefix && y.fpath = parent ->
                         let q = y.fproc in
@@ -377,5 +434,5 @@ let records (prog : program) (goals : Parse.goal list) : record list =
             |> List.sort_uniq compare
           in
           let shapes = List.filter_map (fun v -> Option.map (fun sh -> (v, sh)) (List.assoc_opt v x.binders)) params in
-          Some { rname = name; g; step; inv; chi; ret; ret_name; params; shapes; variants = candidates prog goals g; frame = false })
+          Some { rname = name; g; step; inv; chi; ret; ret_name; params; shapes; variants = candidates prog goals g; frame = false; hyps = hyps_at fhs x.fpath })
     found

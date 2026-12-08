@@ -1,0 +1,14 @@
+// tree_count_impl.repeat with CHILDREN calling COUNT back for the node
+// itself (the same height).
+
+include "../tree_count_impl.repeat";
+
+fn COUNT_BUG(height, count)
+  0 count = 0
+  1 if height <= 0 return
+  2 call CHILDREN_BUG(height, ref count)
+  3 count = count + 1
+
+fn CHILDREN_BUG(height, count)
+  0 child = height
+  1 call COUNT_BUG(child, ref count)

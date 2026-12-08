@@ -1,0 +1,14 @@
+// NEGATIVE: adt_sort_asc.qda with the program of adt_sort_desc.repeat:
+// the order Ord is ascending, but CMP compares in descending order. The
+// obligation cmpPost (cmpSpec of adt_sort.qda for this CMP) does not hold,
+// so the hypothesis of asortBody is not known and ASORT is not known to
+// sort; only the axioms of Ord are proved.
+
+program "../adt_sort_desc.repeat";
+
+assume_file "../adt_sort.qda";
+
+define Ord(x, y) := x <= y;
+
+assert cmpPost: cmpSpec;
+assert aSortPost: asortSpec;

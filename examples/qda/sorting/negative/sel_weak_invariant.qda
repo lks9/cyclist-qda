@@ -1,0 +1,18 @@
+// Selection sort with dependent assertions.
+//
+// No contracts for SEL, MIN, UPD: the loop SEL (called in line 1 of SSORT)
+// and the nested loop MIN (called in line 3 of every iteration of SEL)
+// have invariants anchored in SSORT; UPD is loop-free and executed. The
+// variants are generated.
+
+program "../selection_sort.repeat";
+
+define Sorted(A, l, h) := forall k. (l < k && k < h -> A[k-1] <= A[k]);
+
+define ssPre := &tar == SSORT;
+
+// the outer loop: a sorted prefix of minimal elements
+assert_helper selSort: ssPre -> exists<0> old.
+  [1.$*.0](0 <= i && len == @old len && Sorted(a, 0, i));
+
+assert ssSorted: ssPre -> exists<0> old. <#>Sorted(a, 0, @old len);

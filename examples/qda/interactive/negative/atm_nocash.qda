@@ -1,0 +1,23 @@
+// NEGATIVE: atm.qda for a cash machine that pays without checking the cash
+// in it (atm_nocash.repeat).
+
+program "atm_nocash.repeat";
+
+// (9) the cash in the machine never becomes negative, for no customer:
+// an invariant of the iterations (Lemma 8.1 of [1]), which needs no
+// variant, as the machine serves without end
+assert_helper payCash: &tar == PAY_CHECKED_BUG && <0>(0 <= cash) -> [#](0 <= cash);
+assert_helper withdrawCash: &tar == WITHDRAW_CHECKED_BUG && <0>(0 <= cash) -> [#](0 <= cash);
+assert cashStock: &tar == ATM_BUG && <0>(0 <= cash) -> [$*.0](0 <= cash);
+
+// a payment does not increase the cash and pays at most the cash
+assert_helper payDown: &tar == PAY_CHECKED_BUG -> exists<0> e.
+  ([#](cash <= @e cash) && [1](&tar == DISPENSE -> <0>(amount <= @e cash)));
+assert_helper sessionPay: &tar == ATM_BUG -> exists<0> e.
+  (<4.4.1>(&tar == DISPENSE) -> <4.4.1.0>(amount <= @e cash));
+
+// no customer gets more than the cash loaded at the start: an invariant
+// of the frames of the iterations, as the payment is in the frame, not
+// at its entry
+assert fillLimit: &tar == ATM_BUG -> exists<0> start.
+  [$*](<4.4.1>(&tar == DISPENSE) -> <4.4.1.0>(amount <= @start cash));

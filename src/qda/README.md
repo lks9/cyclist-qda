@@ -45,7 +45,7 @@ execution. Abbreviations are expanded where they are used.
 Termination needs no variant in the input: the candidates are the
 differences of the exit conditions and, if they give no proof, the
 parameters, of which one may decrease on one path and another on another
-(`examples/qda/gcd.qda`; see [doc/strategy.md](doc/strategy.md#recursion)).
+(`examples/qda/arith/gcd.qda`; see [doc/strategy.md](doc/strategy.md#recursion)).
 A variant the prover does not find can be given by an ordinary assertion,
 the *variant assertion*:
 
@@ -81,6 +81,7 @@ ASCII syntax of formulas (precedence from weak to strong):
 | `t + t'`, `-`, `·`        | `t + t'`, `t - t'`, `t * t'`, `-t` |
 | `t div t'`, `t mod t'`, `\|t\|` | `t / t'`, `t % t'`, `abs(t)` (SMT-LIB, see [doc/calculus.md](doc/calculus.md#integer-operations-extension)) |
 | `ite(φ, t, t')`           | `phi ? t : t'` (weakest, as in C)  |
+| `t ≠ 0`, `ite(φ, 1, 0)`    | `t` where a formula is expected, `phi` where a term is expected (as in C) |
 | `Perm(A, B, l, h)`        | `Perm(a, @s a, l, h)`              |
 | `TRUE`, `FALSE`           | `TRUE`, `FALSE`                    |
 
@@ -110,6 +111,13 @@ returns them when the iteration returns. The last line may not be an
 `&tar`, also with `*`, `/`, `%`, `abs` and `?:`. The target of a call is a procedure, declared by `fn` or by
 `extern`; a call has one argument per parameter.
 
+A program may take the procedures of another by `include "file.repeat";`
+(relative to it); its own procedures have other names. So a variant of a
+program states only what it adds, as the negative tests do
+(`examples/qda/interactive/negative/atm_fourtries.repeat` adds `ATM_BUG`, `ATM` of
+`atm.repeat` with four attempts). The checksum of a proved input file
+covers the programs included.
+
 Unknown code is a procedure declared by `extern F(p1, ..., pm)`: its
 parameters are known, its body is not (App. K of [1]: a procedure without
 description). Its call need not return, and at the return its parameters
@@ -137,7 +145,18 @@ proved assertion it is a hypothesis, and if it is of the form `&tar == F
 are trusted: an assertion that is proved holds for every interpretation of
 the relations that satisfies the axioms and every program (every
 implementation of the extern procedures) that satisfies the assumptions.
-The output lists them (`AXIOM`, `ASSUMED`). See `examples/qda/phone.qda`.
+The output lists them (`AXIOM`, `ASSUMED`). See `examples/qda/interactive/phone.qda`.
+
+The bounds of the proof search for an input file can be given in the
+file, as on the command line (*Budget*, *Bounds of the search* and
+*Effort of the steps* below; an option given on the command line wins):
+
+```
+options --steps 220000 --rlimit 1000000;
+```
+
+They are part of the file and so of its checksum; the output lists those
+in effect (`options: ...`). See `examples/qda/libraries/negative/adt_wrongrely.qda`.
 
 An assumption that another input file proves is read from that file:
 
@@ -156,14 +175,14 @@ file about it are assertions here (proof obligations), otherwise its
 relations and axioms are read as such. Its assertions are about its own
 program: a procedure in both programs must have the same parameters, and
 if it has a body in both, the same body; a procedure that is `extern`
-there may be anything here (`examples/qda/adt_sort_asc.qda` reads the
-library `adt_sort.qda`, `examples/qda/sum.qda` reads `fold.qda`). A file read by `assume_file` may read others itself; what it reads is
+there may be anything here (`examples/qda/libraries/adt_sort_asc.qda` reads the
+library `adt_sort.qda`, `examples/qda/libraries/sum.qda` reads `fold.qda`). A file read by `assume_file` may read others itself; what it reads is
 read with it, and a relation of such a file that it defines is replaced
 there (the axioms about it are its assertions). Each file is read once
 for an input file: a file reached twice, by a cycle or by two ways, is an
-error (`examples/qda/sum_twice.qda` reads `sum.qda`, which reads
-`fold.qda`). The output names the files read by the input file itself
-(`sum.qda: ASSUMED`), not what they assume or read.
+error (`examples/qda/libraries/sum_twice.qda` reads `sum.qda`, which reads
+`fold.qda`). A file read must be proved (its checksum record, below); the
+verdict names the assumptions of the files read that are not proved.
 
 An assumption of that file about a procedure `G` (`&tar == G && ... ->
 ...`) that is `extern` there and has a body here is an assertion here (a
@@ -193,15 +212,15 @@ it (doc/strategy.md, "Recursion"); the contract of `CHILDREN` is the same
 formula without these conjuncts, and termination follows from the
 conditions. As an assertion about a procedure with a body, a body
 specification is proved from its code, and then the recursion uses it
-instead of the code. See `examples/qda/tree_count*.qda`, and
-`examples/qda/sum.qda` and `examples/qda/fold.qda` for a library procedure
+instead of the code. See `examples/qda/libraries/tree_count*.qda`, and
+`examples/qda/libraries/sum.qda` and `examples/qda/libraries/fold.qda` for a library procedure
 that calls back a procedure of the program.
 
 A hypothesis of an assertion may also be about the calls of a procedure
 by a path, `[alpha](&tar == G && <0>pre -> psi)`: the calls of `STEP` by
 the library `FOLD_RANGE` through its loop are `[1.$*.1]`
-(`examples/qda/fold_range.qda`). For unknown code (here: `FOLD_RANGE` in
-`examples/qda/count_compositions.qda`, which reads the library) it is a
+(`examples/qda/libraries/fold_range.qda`). For unknown code (here: `FOLD_RANGE` in
+`examples/qda/libraries/count_compositions.qda`, which reads the library) it is a
 body specification of these calls, and `STEP` may call `FOLD_RANGE` back:
 a recursion through the library, whose progress comes from a contract of
 the library about the same calls (`rangeBound`, doc/strategy.md,
@@ -210,30 +229,96 @@ the library about the same calls (`rangeBound`, doc/strategy.md,
 ## Usage
 
 ```
-cyclist qda prove FILE [--proofs] [--trace] [--steps N] [--timeout S] [--rlimit N]
+cyclist qda prove FILE [--proofs] [--trace] [OPTION]...
 cyclist qda rules
 cyclist qda run FILE... PROC [INPUT...] [--steps N] [--trace] [--seed N]
 ```
 
 `cyclist qda prove` proves the assertions of the input file `FILE`
 (`.qda`); Z3 must be on the path. It lists the axioms and assumptions of
-the file (`NAME: AXIOM`, `NAME: ASSUMED`, and `FILE: ASSUMED` for a file
-read by `assume_file`), then for every assertion `NAME: PROVED`,
+the file and those of the files it reads that are not proved here
+(`NAME: AXIOM`, `NAME: ASSUMED`), the files it reads
+(`FILE: VERIFIED (checksum)` if proved, by the checksum below, otherwise
+`FILE: UNVERIFIED`), then for every assertion `NAME: PROVED`,
 `NAME: FAILED` (the search ended without a proof) or `NAME: TIMEOUT` (not
-proved within the budget). With `--proofs`, a proved assertion is
+proved within the budget), each with its time (as `(340 ms)`; for an
+assertion that gives a loop record, with the time of its lemmas; with
+`--stats` also its steps and solver units, as `(4771 ms, 12289 steps,
+rlimit 5.4M)`). A failed assertion is followed by the bounds of the
+search that it hit, most important first, as `FAILED (12 ms;
+--search-depth --symex-nodes)`: raising one of them may find a proof. And
+then, below a line of dashes, the verdict, if every assertion is proved
+and every file read by `assume_file` is proved: `VERIFIED (4 proved)`;
+with axioms of the file or of the files read that are not proved here,
+`VERIFIED (4 proved | for: ordTrans, ordTotal)` (the result holds for
+every interpretation of the relations that satisfies them); with
+assumptions not proved here, `VERIFIED CONDITIONALLY (2 proved |
+assuming: cardRet, pinRet, ...)` (each list: the first two, all are
+listed above). An axiom about a relation defined here and an
+assumption about a procedure implemented here are proof obligations, not
+in the lists. Otherwise the verdict is `FAILURE (3 proved, 1 failed, 1
+timeout)`, or `FAILURE (4 proved | adt_sort.qda unverified)` if a file
+read is not proved; a count that is 0 is left out.
+
+A file read is proved if its record `FILE.verified` has the checksum of
+its present contents, its program and the files it reads: a run that
+verifies a file writes this record. With `--recursive`, the files read
+are proved first, each by a run of its own with the same options. With `--proofs`, a proved assertion is
 followed by its derivation and every lemma it depends on (the cyclic
 proofs of the loop, recursion and contract lemmas, the basic dependent
 assertions with their symbolic executions); with `--trace`, the search
-is printed on stderr, also where it fails. The budget of each assertion,
-and of each contract and invariant lemma of a loop or recursion, is `N`
-steps of the search (search steps, basic dependent assertions, rounds of
-the cyclic search, steps of symbolic execution, solver queries) and `S`
-seconds; without them there is none. After a lemma is cut off, an
+is printed on stderr, also where it fails. After a lemma is cut off, an
 assertion that is not proved is `TIMEOUT` too, as it may lack the lemma.
-Each solver query has the limit `--rlimit` (Z3's rlimit, default
-5000000; a lower one may fail queries that the default proves). The steps
-and the solver limit are resource limits: the results do not depend on
-the speed of the machine; the seconds do.
+
+The options of `cyclist qda prove` (also in `cyclist qda prove --help`),
+by kind and importance:
+
+*Output*:
+
+| Option | Output |
+|--------|--------|
+| `--proofs` | the derivation of each proved assertion and every lemma it depends on |
+| `--stats` | the steps and solver units of each assertion, and statistics after the results: basic dependent assertions, solver calls, every search with its rounds, the bounds hit (how often) and the largest values reached (depths of Cyclist's searches, of a solver query, nodes of symbolic execution, unrolled iterations), to choose the options |
+
+*Debugging* (the inside of the search):
+
+| Option | Output |
+|--------|--------|
+| `--trace` | the search on stderr, also where it fails |
+| `--trace-cyclic` | every rule application of Cyclist's proof searches on stderr |
+| `--smt-dump DIR` | every query of the arithmetic oracle, as files in `DIR` |
+| `--records` | the loop records that the planner reads from the assertions (loop, invariant, exit assertion, variants) |
+
+*Budget* (resources, not bounds of the search; the steps and the solver
+limit do not depend on the speed of the machine, the seconds do):
+
+| Option | Default | Limit |
+|--------|---------|-------|
+| `--steps N` | none | the steps of each assertion, and of each contract and invariant lemma of a loop or recursion (search steps, rule applications of the cyclic search, steps of symbolic execution and of the matching of members, solver queries) |
+| `--timeout S` | none | the seconds of each assertion, as with `--steps` |
+| `--rlimit N` | 5000000 | each solver query (Z3's rlimit; a lower one may fail queries that the default proves) |
+
+*Bounds of the search* (they decide whether a proof is found; larger ones
+may find more proofs and take longer, doc/strategy.md):
+
+| Option | Default | Bound |
+|--------|---------|-------|
+| `--search-depth N` | 60 | the proof search for an assertion, before a leaf is a basic dependent assertion |
+| `--invariant-depth N` | 24 | Cyclist's search for the invariant lemma of a loop |
+| `--recursion-depth N` | 12 | Cyclist's search for a recursion through `k` call sites: `N + M k` |
+| `--recursion-depth-per-call M` | 4 | ... with `M` per call site |
+| `--body-depth N` | 24 | the derivation of the hypotheses of a body specification from contracts |
+| `--unroll N` | 10 | the iterations of a loop that symbolic execution unrolls |
+
+*Effort of the steps* (limits that rarely decide a proof):
+
+| Option | Default | Limit |
+|--------|---------|-------|
+| `--symex-fuel N` | 3000 | the rule applications of symbolic execution per branch of a basic dependent assertion |
+| `--symex-nodes N` | 2000 | the search nodes of symbolic execution per basic dependent assertion |
+| `--smt-instances F` | 1 | a factor on the instances of the axioms given to the solver with a query (chains of relations of depth 5 and 400 targets, 2000 swaps for `Perm`) |
+| `--contract-instances N` | 8 | the instances of the parameters of a contract offered at a frame |
+| `--quick-rlimit N` | 100000 | the solver limit of the quick checks that decide branches |
 
 `cyclist qda rules` prints the derived rules and their derivations.
 
@@ -246,19 +331,11 @@ at the return. An input is `x=5`, `a[3]=7` or `a=[3,1,2]` (from index
 arbitrary, as in the semantics: the locals at the entry of a called
 frame and the parameters of extern procedures at their return; they come
 from a seed, printed first (`--seed N` repeats a run). With `--trace`,
-every state of the execution is printed with its line. For example, `cyclist qda run examples/qda/quick.repeat
+every state of the execution is printed with its line. For example, `cyclist qda run examples/qda/sorting/quick.repeat
 QSORT 'a=[3,1,2]' lo=0 hi=3`, or with the library ASORT, `cyclist qda run
-examples/qda/adt_sort_desc.repeat examples/qda/adt_sort.repeat ASORT
+examples/qda/libraries/adt_sort_desc.repeat examples/qda/libraries/adt_sort.repeat ASORT
 'a=[3,1,2]' len=3`.
 
-Environment variables:
-
-| Variable | Effect |
-|----------|--------|
-| `QDA_CYCBOUND=n` | depth bound of the proof search (default: 24 for the invariants, `12 + 4k` for a recursion through `k` call sites) |
-| `QDA_STATS=1` | statistics after the results: basic dependent assertions, Z3 calls, every search with its rounds |
-| `QDA_SMT_DUMP=DIR` | write every query of the arithmetic oracle to `DIR` |
-| `QDA_CYCDEBUG=1` | print every rule application of the proof search |
 
 ## Design
 
@@ -325,7 +402,7 @@ including negative tests (wrong assertions, buggy programs).
 `make -C benchmarks/qda archive` packs the results of a run, with a description of the machine, into
 a `tar.gz` archive; `results/times.tsv` has the wall clock and CPU times
 per file, and every log ends with the statistics of the run
-(`QDA_STATS=1`). Timings belong in such archives, not in the
+(`--stats`, by `PROVE_OPTS`). Timings belong in such archives, not in the
 documentation.
 
 ## Use of generative AI

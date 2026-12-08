@@ -1,0 +1,43 @@
+// NEGATIVE TEST: the assertions of mergesort.qda for a merge that takes the
+// larger head (merge_wrongcmp.repeat): the merge invariant and everything that
+// depends on it fail; HALF and its loop are proved.
+
+// Merge sort with dependent assertions: sortedness and the frame. The
+// loops HLOOP, MLOOP and CLOOP have invariants anchored in their callers;
+// PICK and TRYL are loop-free and executed; MSORT is recursive.
+
+program "merge_wrongcmp.repeat";
+
+define Sorted(A, l, h) := forall k. (l < k && k < h -> A[k-1] <= A[k]);
+define Down(l) := forall k. (k < l -> a[k] == @old (a[k]));
+define Up(h)   := forall k. (h <= k -> a[k] == @old (a[k]));
+define mergePre := &tar == MERGE_BUG && <0>(lo < mid && mid < hi
+                       && Sorted(a, lo, mid) && Sorted(a, mid, hi));
+define msPre    := &tar == MSORT_BUG && <0>(0 <= lo && lo <= hi);
+
+// MLOOP (line 3 of MERGE): b[lo..k) is sorted and not larger than the heads
+assert_helper mlInv: mergePre -> exists<0> old. [3] exists<0> e.
+  [$*.0](@old lo <= i && i <= mid && mid <= j && j <= hi && k == i + j - mid
+         && mid == @old mid && hi == @old hi
+         && Sorted(a, @old lo, mid) && Sorted(a, mid, hi)
+         && Sorted(b, @old lo, k)
+         && (@old lo < k && i < mid -> b[k-1] <= a[i])
+         && (@old lo < k && j < hi -> b[k-1] <= a[j])
+         && forall k. (a[k] == @old (a[k])));
+
+// CLOOP (line 5 of MERGE): a[lo..i) is a copy of b[lo..i)
+assert_helper clInv: mergePre -> exists<0> old. [5] exists<0> e.
+  [$*.0](@old lo <= i && i <= hi && hi == @old hi
+         && Sorted(b, @old lo, @old hi)
+         && (forall k. (@old lo <= k && k < i -> a[k] == b[k]))
+         && Down(@old lo) && Up(@old hi));
+
+// the contract of MERGE
+assert_helper mergePost: mergePre -> exists<0> old.
+  <#>(Sorted(a, @old lo, @old hi) && Down(@old lo) && Up(@old hi));
+
+// MSORT sorts a[lo..hi) and keeps a outside (recursive). The frame alone
+// is not a separate assertion: MERGE keeps the frame only if both halves
+// are sorted (mergePre).
+assert msSort: msPre -> exists<0> old.
+  <#>(Sorted(a, @old lo, @old hi) && Down(@old lo) && Up(@old hi));

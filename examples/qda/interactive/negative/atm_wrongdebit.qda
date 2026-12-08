@@ -1,0 +1,8 @@
+// NEGATIVE: atm.qda for a cash machine that debits the balance instead of
+// the amount paid (atm_wrongdebit.repeat).
+
+program "atm_wrongdebit.repeat";
+
+// (7) the amount paid out is debited from the account of the card
+assert booked: &tar == ATM_BUG -> forall[0.#] inserted. forall[4.4.1.0] dispensed.
+  (<4.4.1.#>(error == 0) -> <4.4.3>(&tar == DEBIT && <0>(card == @inserted card && amount == @dispensed amount)));

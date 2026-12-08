@@ -109,7 +109,7 @@ as the side conditions of the program rules):
 of `num`. At a frame of `F`, `num` is the relation `0 | ... | (n_F - 2)`,
 and the rules are those of this relation (`in-u-L`, `in-u-R`); `num`
 gives one formula for the frames of every procedure, as `any` does.
-`examples/qda/atm.qda` uses it (`oneDispense`).
+`examples/qda/interactive/atm.qda` uses it (`oneDispense`).
 
 **`assume_file` (extension).** An assumption `A := &tar == G && ... ->
 ...` of a file read by `assume_file`, about a procedure `G` that is

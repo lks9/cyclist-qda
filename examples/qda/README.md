@@ -1,12 +1,43 @@
 # Examples for `cyclist qda prove`
 
-Dependent assertions (QDA formulas) about sorting and selection programs,
-and the examples of Chapter 10 of the thesis [3] (references as in
+Dependent assertions (QDA formulas), in folders by topic, each with its
+negative tests in `negative/`, and the examples of Chapter 10 of the thesis [3] (references as in
 `src/qda/README.md`; for the use of generative AI, see
 `src/qda/AI-DECLARATION.md`). Loop invariants and the contracts of
 helper procedures are `assert_helper`: they are proved, but a file that
 reads the example by `assume_file` gets only its other assertions.
 
+## Basics: small examples of the paper and the thesis (`basics/`)
+
+* `mutual.qda` (`mutual.repeat`): mutual recursion; F and G call each
+  other, and each assertion is proved with the other one at its call
+* `twice.qda` (`twice.repeat`): sorting twice; the second call does not
+  change the array (the binder `mid` names the state between the calls)
+* `min.qda` (`min.repeat`): Example 9 of [3], and an assertion about every
+  state after the entry of MIN (`[any]`), by the branching rule `in-any-L`;
+  a wrong variant of it is not proved; the contract of MIN by a
+  conditional term (`c ? t : t'`)
+* `max.qda` (`max.repeat`), `max_fixed.qda` (`max_fixed.repeat`): Example
+  10 of [3], the buggy and the corrected program
+* `foo.qda` (`foo.repeat`): foo of [2] (Listing 3, the assertions
+  (1)-(3)): a loop with a break, two iterations, the contract of `print`
+  inside it
+
+## Arithmetic and termination (`arith/`)
+
+* `ackermann.qda` (`ackermann.repeat`): Ackermann's function through two
+  procedures that call each other; termination by the lexicographic order
+  on `(m, n)`, found from the threads `m` and `n` without an order given
+* `gcd.qda` (`gcd.repeat`): Euclid's algorithm by subtraction; no variant
+  is given: per path through the loop body `a` or `b` decreases
+* `gcd_helper.qda` (`gcd_helper.repeat`): the same as a recursion through
+  a helper procedure without an assertion, which the search passes through
+* `gcd_mod.qda` (`gcd_mod.repeat`): Euclid's algorithm by remainders
+  (`a % b`) for integers of any sign (`abs`)
+* `isqrt.qda` (`isqrt.repeat`): the integer square root by binary search,
+  with `mid = (lo + hi) / 2` and products in the program
+
+## Sorting and selection (`sorting/`)
 
 * `insertion_sort.qda` (`insertion_sort.repeat`, the program of Fig. 1 of
   [1]): `contr SORT` and the assertions of Table 2 of [1]; SORT_LOOP and
@@ -25,34 +56,60 @@ reads the example by `assume_file` gets only its other assertions.
 * `cmp_sort.qda` (`cmp_sort.repeat`): insertion sort by a comparison
   procedure CMP; the sort uses the contract of CMP (`cmpSpec`) at its
   calls, not its body
+
+## Interactive programs: input and output by unknown code (`interactive/`)
+
+* `cinema.qda` (`cinema.repeat`): Example 11 of [3]; input and output are
+  calls of extern procedures (unknown code)
+* `phone.qda` (`phone.repeat`): the phone example: if the number read is
+  among the given ones, CONNECT is called with it, in some iteration of
+  the loop (a diamond over the iterations, proved as a contract of the
+  loop)
+* `atm.qda` (`atm.repeat`): a cash machine that serves one customer per
+  iteration without end: it reads the card, the bank (unknown code)
+  checks the PIN with the card at most three times, the card is retained
+  without a valid PIN or ejected before the money, the amount is paid
+  out if the balance and the cash in the machine cover it and debited if
+  paid out. Properties of the calls of unknown code and their order,
+  with no contract of it assumed, for every customer (a frame of ATM):
+  the bank checks the card, no money without a valid PIN for it, at most
+  three attempts, no overdraft, the card first, the booking and no debit
+  without money, the card out before the next customer; and over all
+  customers, by induction over the iterations without a variant: the
+  cash never becomes negative (an invariant at the entry of the
+  iterations) and no customer gets more than the cash at the start (an
+  invariant at their frames)
+* `atm_live.qda` (`atm.repeat`): the machine serves the next customer if
+  the unknown code returns (assumed): every iteration reaches its repeat
+* `atm_once.qda` (`atm.repeat`): the machine pays out at most once per
+  customer if the unknown code never calls DISPENSE (assumed): in an
+  iteration of ATM and in all frames below it (`num.any*`), every call of
+  DISPENSE is the same; from contracts over all frames below a frame
+  (`[any*]`, `forall[any*]`) of the procedures called, by the recursion
+  scheme (the loop of the PIN too)
+* `dice.qda` (`dice.repeat`): a dice game (as in [2], the assertions
+  (8)-(10), and (6.8) of [3]): the prize is won iff some iteration of
+  the loop rolled a 6, without a ghost array and without a loop
+  invariant, with two contracts of the loop instead; the die reads
+  arbitrary values (a local array never set), no contract is assumed
+
+## Libraries: assume_file, callbacks, body specifications (`libraries/`)
+
 * `adt_sort.qda` (`adt_sort.repeat`): a library procedure ASORT,
   insertion sort by a comparison `extern CMP(a, i, j, c)` of the caller
-  (unknown code), for an uninterpreted order `Le` between integers
+  (unknown code), for an uninterpreted order `Ord` between integers
   (axioms: transitivity and totality), so the elements may be of any type.
   The contract `asortBody` is proved from the code of ASORT under the
-  assumption `cmpSpec` that CMP compares in `Le`. The loop invariants are
+  hypothesis that its calls of CMP (the path `1.$*.1.$*.1`) satisfy
+  `cmpSpec`, a comparison in `Ord`. The loop invariants are
   `assert_helper`. The contracts of a comparison and a sort are
   abbreviations (`CmpSpec`, `SortSpec`)
 * `adt_sort_asc.qda`, `adt_sort_desc.qda` (`adt_sort_asc.repeat`,
   `adt_sort_desc.repeat`): clients of adt_sort with ASORT unknown and an
   implementation of CMP each, for sorting in ascending and in descending
   order: they read `asortBody` by `assume_file "adt_sort.qda"`, define
-  `Le` (then the axioms are proof obligations); CMP has a body, so
-  `cmpSpec` is a proof obligation too, and `asortBody` holds where the
-  frames of CMP below satisfy it; from both the result of ASORT
-* `mutual.qda` (`mutual.repeat`): mutual recursion; F and G call each
-  other, and each assertion is proved with the other one at its call
-* `ackermann.qda` (`ackermann.repeat`): Ackermann's function through two
-  procedures that call each other; termination by the lexicographic order
-  on `(m, n)`, found from the threads `m` and `n` without an order given
-* `gcd.qda` (`gcd.repeat`): Euclid's algorithm by subtraction; no variant
-  is given: per path through the loop body `a` or `b` decreases
-* `gcd_helper.qda` (`gcd_helper.repeat`): the same as a recursion through
-  a helper procedure without an assertion, which the search passes through
-* `gcd_mod.qda` (`gcd_mod.repeat`): Euclid's algorithm by remainders
-  (`a % b`) for integers of any sign (`abs`)
-* `isqrt.qda` (`isqrt.repeat`): the integer square root by binary search,
-  with `mid = (lo + hi) / 2` and products in the program
+  `Ord` (then the axioms are proof obligations), prove `cmpSpec` for their
+  CMP (`cmpPost`), and from both the result of ASORT
 * `tree_count.qda` (`tree_count.repeat`): counting the nodes of a tree, a
   recursion through unknown code: the extern procedure CHILDREN may call
   COUNT back for the children of a node, as its body specification says
@@ -89,56 +146,15 @@ reads the example by `assume_file` gets only its other assertions.
   unknown code; it reads the contract of SUM from `sum.qda`, which reads
   the body specification of FOLD from `fold.qda` (`assume_file` in a file
   read by `assume_file`)
-* `twice.qda` (`twice.repeat`): sorting twice; the second call does not
-  change the array (the binder `mid` names the state between the calls)
-* `min.qda` (`min.repeat`): Example 9 of [3], and an assertion about every
-  state after the entry of MIN (`[any]`), by the branching rule `in-any-L`;
-  a wrong variant of it is not proved; the contract of MIN by a
-  conditional term (`c ? t : t'`)
-* `max.qda` (`max.repeat`), `max_fixed.qda` (`max_fixed.repeat`): Example
-  10 of [3], the buggy and the corrected program
-* `cinema.qda` (`cinema.repeat`): Example 11 of [3]; input and output are
-  calls of extern procedures (unknown code)
-* `phone.qda` (`phone.repeat`): the phone example: if the number read is
-  among the given ones, CONNECT is called with it, in some iteration of
-  the loop (a diamond over the iterations, proved as a contract of the
-  loop)
-* `atm.qda` (`atm.repeat`): a cash machine that serves one customer per
-  iteration without end: it reads the card, the bank (unknown code)
-  checks the PIN with the card at most three times, the card is retained
-  without a valid PIN or ejected before the money, the amount is paid
-  out if the balance and the cash in the machine cover it and debited if
-  paid out. Properties of the calls of unknown code and their order,
-  with no contract of it assumed, for every customer (a frame of ATM):
-  the bank checks the card, no money without a valid PIN for it, at most
-  three attempts, no overdraft, the card first, the booking and no debit
-  without money, the card out before the next customer; and over all
-  customers, by induction over the iterations without a variant: the
-  cash never becomes negative (an invariant at the entry of the
-  iterations) and no customer gets more than the cash at the start (an
-  invariant at their frames)
-* `atm_live.qda` (`atm.repeat`): the machine serves the next customer if
-  the unknown code returns (assumed): every iteration reaches its repeat
-* `atm_once.qda` (`atm.repeat`): the machine pays out at most once per
-  customer if the unknown code never calls DISPENSE (assumed): in an
-  iteration of ATM and in all frames below it (`num.any*`), every call of
-  DISPENSE is the same; from contracts over all frames below a frame
-  (`[any*]`, `forall[any*]`) of the procedures called, by the recursion
-  scheme (the loop of the PIN too)
-* `dice.qda` (`dice.repeat`): a dice game (as in [2], the assertions
-  (8)-(10), and (6.8) of [3]): the prize is won iff some iteration of
-  the loop rolled a 6, without a ghost array and without a loop
-  invariant, with two contracts of the loop instead; the die reads
-  arbitrary values (a local array never set), no contract is assumed
-* `foo.qda` (`foo.repeat`): foo of [2] (Listing 3, the assertions
-  (1)-(3)): a loop with a break, two iterations, the contract of `print`
-  inside it
-* `negative/`: wrong assertions and buggy programs
+
+## Negative tests
+
+Each folder has its negative tests in `negative/` (wrong assertions and
+buggy programs), described in its `negative/README.md`.
 
 ```
-cyclist qda prove insertion_sort.qda            # prove the assertions
-cyclist qda prove insertion_sort.qda --proofs   # and print the proofs
+cyclist qda prove sorting/insertion_sort.qda            # prove the assertions
+cyclist qda prove sorting/insertion_sort.qda --proofs   # and print the proofs
 ```
-
 The expected results are in `benchmarks/qda/tests.txt`; `make -C benchmarks/qda`
 checks them.

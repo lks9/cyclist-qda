@@ -1,0 +1,16 @@
+// The integer square root of n >= 0 by binary search: lo * lo <= n <
+// hi * hi, and mid = (lo + hi) / 2 (the division of SMT-LIB, rounding
+// down for a positive divisor) is strictly between lo and hi while
+// hi > lo + 1.
+
+fn ISQRT(n, lo)
+  0 lo = 0
+  1 hi = n + 1
+  2 call BISECT(n, ref lo, ref hi)
+
+fn BISECT(n, lo, hi)
+  0 if hi <= lo + 1 return
+  1 mid = (lo + hi) / 2
+  2 lo = mid * mid <= n ? mid : lo
+  3 hi = mid * mid <= n ? hi : mid
+  4 repeat

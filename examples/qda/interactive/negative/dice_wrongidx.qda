@@ -1,0 +1,9 @@
+// NEGATIVE TEST: dice.qda for a game that wins on seen[5]
+// (dice_wrongidx.repeat): the loop is unchanged, gameWin is not proved.
+
+program "dice_wrongidx.repeat";
+
+// (8) of [2], (6.8) of [3]: the prize is won iff it was won before or a 6
+// was rolled
+assert gameWin: &tar == GAME_BUG -> exists<0> e.
+  ((@e (prize == 1) || <6.$*.2>(dice == 6)) <-> <#>(prize == 1));

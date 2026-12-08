@@ -1,0 +1,33 @@
+// NEGATIVE: atm.repeat as a cash machine that pays without checking the
+// cash in it.
+
+include "../atm.repeat";
+
+// one customer per iteration
+fn ATM_BUG()
+  0 call READ_CARD(ref card)
+  1 tries = 3
+  2 call AUTHENTICATE(card, ref tries, ref ok)
+  3 call RETAIN_CHECK(ok)
+  4 call WITHDRAW_CHECKED_BUG(card, ok, ref cash)
+  5 repeat
+
+// with a valid PIN: eject the card first, then pay out (as the balance of
+// the account of the card and the cash allow)
+fn WITHDRAW_CHECKED_BUG(card, ok, cash)
+  0 if !ok return
+  1 call READ_AMOUNT(ref amount)
+  2 call READ_BALANCE(card, ref balance)
+  3 call EJECT_CARD()
+  4 call PAY_CHECKED_BUG(card, amount, balance, ref cash)
+
+// the amount only if it is positive and covered by the balance and the
+// cash; the bank debits it from the account of the card if the machine
+// paid it out (error = 0, returned by DISPENSE), and the cash decreases
+// by it
+fn PAY_CHECKED_BUG(card, amount, balance, cash)
+  0 if amount <= 0 || balance < amount return
+  1 call DISPENSE(amount, ref error)
+  2 if error != 0 return
+  3 call DEBIT(card, amount)
+  4 cash = cash - amount

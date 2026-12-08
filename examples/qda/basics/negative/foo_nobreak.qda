@@ -1,0 +1,9 @@
+// NEGATIVE TEST: foo.qda for a loop whose if sets num = 5
+// (foo_nobreak.repeat): the else if never breaks, the loop does not end,
+// so neither (1) nor (3) is proved.
+
+program "foo_nobreak.repeat";
+
+assume printRet: &tar == print -> <#>TRUE;
+assert fooPost: &tar == foo_BUG -> <#>(num == 4);
+assert fooFromPrint: [any*](&tar == print -> <#>TRUE) -> (&tar == foo_BUG -> <#>(num == 4));
