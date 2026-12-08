@@ -127,7 +127,7 @@ proved assertion it is a hypothesis, and if it is of the form `&tar == F
 are trusted: an assertion that is proved holds for every interpretation of
 the relations that satisfies the axioms and every program (every
 implementation of the extern procedures) that satisfies the assumptions.
-The output lists them (`AXIOM`, `ASSUMED`). See `examples/qda/dice.qda`.
+The output lists them (`AXIOM`, `ASSUMED`). See `examples/qda/phone.qda`.
 
 An assumption that another input file proves is read from that file:
 
@@ -152,7 +152,8 @@ read with it, and a relation of such a file that it defines is replaced
 there (the axioms about it are its assertions). Each file is read once
 for an input file: a file reached twice, by a cycle or by two ways, is an
 error (`examples/qda/sum_twice.qda` reads `sum.qda`, which reads
-`fold.qda`).
+`fold.qda`). The output names the files read by the input file itself
+(`sum.qda: ASSUMED`), not what they assume or read.
 
 Unknown code may call procedures of the program back. A *body
 specification*
@@ -184,27 +185,46 @@ with loops, which inherit the conjuncts about the frames inside
 ## Usage
 
 ```
-cyclist qda prove FILE        # prove every assertion
-cyclist qda prove FILE -p     # and print the derivations
-cyclist qda prove FILE --trace
-cyclist qda rules             # the derived rules and their derivations
-cyclist qda run PROG PROC [INPUT...] [--steps N] [--trace]
+cyclist qda prove FILE [--proofs] [--trace] [--steps N] [--timeout S] [--rlimit N]
+cyclist qda rules
+cyclist qda run FILE... PROC [INPUT...] [--steps N] [--trace] [--seed N]
 ```
 
-`cyclist qda run` runs the procedure `PROC` of the program `PROG` (a
-`.repeat` file) on a concrete input with the semantics of `Exec` (Table 1
-of [1]) and prints the memory of its frame at the return. An input is
-`x=5`, `a[3]=7` or `a=[3,1,2]` (from index 0); every other value is 0,
-also the parameters of extern procedures at their return. With `--trace`,
-every state of the execution is printed with its line. For example,
-`cyclist qda run examples/qda/quick.repeat QSORT 'a=[3,1,2]' lo=0 hi=3`.
+`cyclist qda prove` proves the assertions of the input file `FILE`
+(`.qda`); Z3 must be on the path. It lists the axioms and assumptions of
+the file (`NAME: AXIOM`, `NAME: ASSUMED`, and `FILE: ASSUMED` for a file
+read by `assume_file`), then for every assertion `NAME: PROVED`,
+`NAME: FAILED` (the search ended without a proof) or `NAME: TIMEOUT` (not
+proved within the budget). With `--proofs`, a proved assertion is
+followed by its derivation and every lemma it depends on (the cyclic
+proofs of the loop, recursion and contract lemmas, the basic dependent
+assertions with their symbolic executions); with `--trace`, the search
+is printed on stderr, also where it fails. The budget of each assertion,
+and of each contract and invariant lemma of a loop or recursion, is `N`
+steps of the search (search steps, basic dependent assertions, rounds of
+the cyclic search, steps of symbolic execution, solver queries) and `S`
+seconds; without them there is none. After a lemma is cut off, an
+assertion that is not proved is `TIMEOUT` too, as it may lack the lemma.
+Each solver query has the limit `--rlimit` (Z3's rlimit, default
+5000000; a lower one may fail queries that the default proves). The steps
+and the solver limit are resource limits: the results do not depend on
+the speed of the machine; the seconds do.
 
-For every assertion the result is `NAME: PROVED` or `NAME: NOT PROVED`.
-With `-p`, a proved assertion is followed by its derivation and by every
-lemma it depends on: the cyclic proofs of the loop, recursion and contract
-lemmas, and the basic dependent assertions with their symbolic executions.
-Z3 must be on the path. Axioms and assumptions of the input are listed as
-`NAME: AXIOM` and `NAME: ASSUMED`.
+`cyclist qda rules` prints the derived rules and their derivations.
+
+`cyclist qda run` runs the procedure `PROC` of the program `FILE` (a
+`.repeat` file; several are linked: a procedure `extern` in one has the
+body of another, as for a library) on a concrete input with the
+semantics of `Exec` (Table 1 of [1]) and prints the memory of its frame
+at the return. An input is `x=5`, `a[3]=7` or `a=[3,1,2]` (from index
+0); every other value of `PROC` at its entry is 0. The other values are
+arbitrary, as in the semantics: the locals at the entry of a called
+frame and the parameters of extern procedures at their return; they come
+from a seed, printed first (`--seed N` repeats a run). With `--trace`,
+every state of the execution is printed with its line. For example, `cyclist qda run examples/qda/quick.repeat
+QSORT 'a=[3,1,2]' lo=0 hi=3`, or with the library ASORT, `cyclist qda run
+examples/qda/adt_sort_desc.repeat examples/qda/adt_sort.repeat ASORT
+'a=[3,1,2]' len=3`.
 
 Environment variables:
 

@@ -613,6 +613,7 @@ let next_if (s : Seq.t) (unroll : st list) =
    keeps the failure of a false basic dependent assertion linear in the
    length of the execution instead of exponential. *)
 let rec se fuel (unroll : st list) (s : Seq.t) : D.t option =
+  Smt.step ();
   let continue1 (a : K.app) = all_prems s a (se (fuel - 1) unroll) in
   let soft = function Some d -> Some (Some d) | None -> None in
   let closing () = match close_goals s with Some d -> Some d | None -> contradictory ~quick:false s in

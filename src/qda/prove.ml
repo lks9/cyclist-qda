@@ -30,7 +30,7 @@ let print_stats () =
             (String.concat "  " (List.filter_map (fun (d, k, ts) -> if k > 0 then Some (Printf.sprintf "%d: %d, %.1f" d k ts) else None) rs)))
       (List.rev !st_searches))
 
-let run file trace print =
+let run file trace print steps timeout solver_rlimit =
   if Sys.getenv_opt "QDA_STATS" = Some "1" then
     Sys.set_signal Sys.sigterm (Sys.Signal_handle (fun _ -> print_stats (); flush stdout; exit 124));
   Symex.trace := trace;
@@ -50,8 +50,11 @@ let run file trace print =
   Kernel.prog := inp.program;
   Smt.relations := inp.relations;
   Smt.axioms := List.map snd inp.axioms;
-  List.iter (fun (n, _) -> Printf.printf "%s: AXIOM\n%!" n) inp.axioms;
-  List.iter (fun (g : Parse.goal) -> if g.gassume then Printf.printf "%s: ASSUMED\n%!" g.gname) inp.goals;
+  (* what the input file assumes itself, and the files it reads (not what
+     they assume or read) *)
+  List.iter (fun (n, _) -> if not (List.mem n inp.axioms_read) then Printf.printf "%s: AXIOM\n%!" n) inp.axioms;
+  List.iter (fun (g : Parse.goal) -> if g.gassume && g.gfile = None then Printf.printf "%s: ASSUMED\n%!" g.gname) inp.goals;
+  List.iter (fun f -> Printf.printf "%s: ASSUMED\n%!" f) inp.files_read;
   (* assumptions are not proved: no loop records from them *)
   let recs = Plan.records inp.program (List.filter (fun (g : Parse.goal) -> not g.gassume) inp.goals) in
   List.iter
@@ -60,9 +63,12 @@ let run file trace print =
         (match r.ret with Some f -> string_of_form f | None -> "-")
         (String.concat ", " (List.map string_of_term r.variants)))
     recs;
+  Logic.steps := steps;
+  Logic.timeout := timeout;
+  Smt.rlimit := solver_rlimit;
   Logic.run recs inp.goals ~report:(fun g d ->
       match d with
-      | Some d ->
+      | Logic.Proved d ->
           Printf.printf "%s: PROVED\n%!" g.gname;
           if print then (
             List.iter
@@ -73,14 +79,47 @@ let run file trace print =
                 | Logic.Assumed -> Printf.printf "\n-- lemma %s (assumed)\n" l.name)
               (Logic.dependencies d);
             Printf.printf "\n-- %s:\n%s\n" g.gname (Deriv.to_string d))
-      | None -> Printf.printf "%s: NOT PROVED\n%!" g.gname);
+      | Logic.Failed -> Printf.printf "%s: FAILED\n%!" g.gname
+      | Logic.Timed_out -> Printf.printf "%s: TIMEOUT\n%!" g.gname);
   print_stats ()
 
 let cmd =
   let file = Arg.(required & pos 0 (some file) None & info [] ~docv:"FILE") in
-  let trace = Arg.(value & flag & info [ "trace" ]) in
-  let print = Arg.(value & flag & info [ "p" ]) in
-  Cmd.v (Cmd.info "prove" ~doc:"Prove the assertions of a QDA input file.") Term.(const run $ file $ trace $ print)
+  let trace = Arg.(value & flag & info [ "trace" ] ~doc:"Print the search on stderr, also where it fails.") in
+  let print =
+    Arg.(
+      value & flag
+      & info [ "proofs" ]
+          ~doc:"Print the derivation of each proved assertion and every lemma it depends on.")
+  in
+  let steps =
+    Arg.(
+      value
+      & opt (some int) None
+      & info [ "steps" ] ~docv:"N"
+          ~doc:
+            "The budget of each assertion (and of each contract and invariant lemma of a loop or recursion) in steps of \
+             the proof search (a search step, a basic dependent assertion, a round of the cyclic search, a step of \
+             symbolic execution, a solver query): an assertion not proved within it is $(b,TIMEOUT), one whose search \
+             ends without a proof $(b,FAILED). Without it, there is no limit.")
+  in
+  let timeout =
+    Arg.(
+      value
+      & opt (some float) None
+      & info [ "timeout" ] ~docv:"SECONDS"
+          ~doc:
+            "The time of each assertion (and of each contract and invariant lemma), as with $(b,--steps): $(b,TIMEOUT) \
+             if not proved within it. Unlike the steps, it depends on the speed of the machine.")
+  in
+  let solver_rlimit =
+    Arg.(
+      value
+      & opt int 5_000_000
+      & info [ "rlimit" ] ~docv:"N"
+          ~doc:"The resource limit of each solver query (Z3's rlimit).")
+  in
+  Cmd.v (Cmd.info "prove" ~doc:"Prove the assertions of a QDA input file.") Term.(const run $ file $ trace $ print $ steps $ timeout $ solver_rlimit)
 
 let rules () =
   List.iter (fun sc -> print_endline (Kernel.string_of_schema sc)) (Derived.check_fixed ())

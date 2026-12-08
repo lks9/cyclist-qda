@@ -1,5 +1,5 @@
-// The phone example of the dissertation [3] (dial): a number n is read;
-// if it is one of nums[0..len-1], it is connected, and the search stops.
+// The phone example (dial): a number n is read; if it is one of
+// nums[0..len-1], it is connected, and the search stops.
 // The for loop is DIAL_LOOP (repeat), its body with the conditional
 // DIAL_IF; found = 1 is the break. Input, connection and output are
 // calls of extern procedures (unknown code).

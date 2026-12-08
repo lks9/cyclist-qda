@@ -20,7 +20,7 @@ assert_helper ifConnect: &tar == DIAL_IF -> exists<0> e.
 assert_helper loopConnect: &tar == DIAL_LOOP && <0>(exists k. (i <= k && k < len && nums[k] == n))
   -> exists<0> e. <$*.1.2>(&tar == CONNECT && <0>(x == @e n));
 
-// the property of the dissertation: if the number read (state s, line 2)
+// the property: if the number read (state s, line 2)
 // is in nums, CONNECT is called with it, in some iteration of the loop
 assert dialConnect: &tar == DIAL -> exists<2> s.
   (@s (exists k. (0 <= k && k < len && nums[k] == n)) -> <2.$*.1.2>(&tar == CONNECT && <0>(x == @s n)));

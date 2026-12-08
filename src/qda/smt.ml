@@ -39,17 +39,53 @@ let axioms : form list ref = ref []
 let rel_sym r = "|rel_" ^ r ^ "|"
 
 let z3_cmd = ref "z3"
-let timeout_ms = ref 5000
 
-(** The solver limit is a resource limit (Z3's rlimit), not time, so that
-    the results do not depend on the speed of the machine: [timeout_ms] is
-    converted at [rlimit_per_ms] units per millisecond (Z3 4.16 on the
-    reference machine: single queries use 1000 to 4300 units per ms, the
-    failing ones, which reach the limit, about 1000 to 2500; with 1000 a
-    failing query runs at most about as long as the nominal time there,
-    with the median 3000 they ran up to three times as long). A wall-clock limit of ten
-    times the nominal time only guards against a hanging solver. *)
-let rlimit_per_ms = 1000
+(** The solver limit of a query: a resource limit (Z3's rlimit), not
+    time, so that the results do not depend on the speed of the machine
+    (cyclist qda prove --rlimit). Z3 4.16 on the reference machine
+    spends 1 to 4.3 million units per second on single queries, the failing
+    ones, which reach the limit, 1 to 2.5 million. Besides it, a wall-clock
+    limit of [rlimit / 100_000 + 5] seconds (ten times the time of the limit
+    at 1 million units per second) only guards against a hanging solver. *)
+let rlimit = ref 5_000_000
+
+(** The budget of an assertion (cyclist qda prove --steps, --timeout): the
+    provers call [step] in their loops (a search step, a basic dependent
+    assertion, a round of Cyclist's search, a step of symbolic execution)
+    and before each solver query, which raises [Timeout] once the steps are
+    spent or the deadline has passed. The steps are a resource limit, like
+    the solver limit: they do not depend on the speed of the machine; the
+    deadline does. *)
+exception Timeout
+
+let budget : int option ref = ref None
+let steps_used = ref 0
+let deadline : float option ref = ref None
+
+let step () =
+  (match !budget with
+  | Some b ->
+      incr steps_used;
+      if !steps_used > b then raise Timeout
+  | None -> ());
+  match !deadline with Some d when Unix.gettimeofday () > d -> raise Timeout | _ -> ()
+
+(** [f ()] with the budget of [n] steps and [secs] seconds from now (none:
+    no limit). *)
+let with_budget ?secs n f =
+  if n = None && secs = None then f ()
+  else
+    let saved = (!budget, !steps_used, !deadline) in
+    budget := n;
+    steps_used := 0;
+    deadline := Option.map (fun t -> Unix.gettimeofday () +. t) secs;
+    Fun.protect
+      ~finally:(fun () ->
+        let b, u, d = saved in
+        budget := b;
+        steps_used := u;
+        deadline := d)
+      f
 
 (** The rlimit units used by all solver calls (for the search budget). *)
 let rlimit_used = ref 0
@@ -324,7 +360,7 @@ let query_text ?(theory = true) hyps goals =
   let hyp_atoms = d.perm_atoms in
   let g = match goals with [] -> "false" | gs -> "(or " ^ String.concat " " (List.map (tr_f d []) gs) ^ ")" in
   let b = Buffer.create 4096 in
-  Buffer.add_string b (Printf.sprintf "(set-option :rlimit %d)\n" (!timeout_ms * rlimit_per_ms));
+  Buffer.add_string b (Printf.sprintf "(set-option :rlimit %d)\n" !rlimit);
   if d.uses_perm then (
     Buffer.add_string b perm_decl;
     Buffer.add_string b wit_decl);
@@ -359,7 +395,7 @@ let run_z3 text =
       output_string oc text;
       close_out oc
   | None -> ());
-  let hard = (10 * !timeout_ms / 1000) + 5 in
+  let hard = (!rlimit / 100_000) + 5 in
   let cmd = Printf.sprintf "%s -smt2 -st -T:%d %s 2>&1" !z3_cmd hard (Filename.quote file) in
   let t0 = Unix.gettimeofday () in
   let ic = Unix.open_process_in cmd in
@@ -381,6 +417,7 @@ let check3 text =
   match Hashtbl.find_opt cache text with
   | Some r -> incr cache_hits; r
   | None ->
+      step ();
       incr calls;
       let r = run_z3 text in
       Hashtbl.replace cache text r;
@@ -388,11 +425,11 @@ let check3 text =
 
 let check_text text = check3 text = "unsat"
 
-(** Runs [f] with the solver limit at most [ms] (nominal milliseconds). *)
-let with_timeout ms f =
-  let saved = !timeout_ms in
-  timeout_ms := min saved ms;
-  Fun.protect ~finally:(fun () -> timeout_ms := saved) f
+(** Runs [f] with the solver limit at most [r] (rlimit). *)
+let with_rlimit r f =
+  let saved = !rlimit in
+  rlimit := min saved r;
+  Fun.protect ~finally:(fun () -> rlimit := saved) f
 
 
 let trace_fail = ref false
@@ -463,4 +500,4 @@ and mixed_split goals =
     with a short limit (100 nominal ms); "not proved" is always a safe answer. *)
 let valid_quick (hyps : form list) (goals : form list) : bool =
   let hyps, goals = canonical hyps goals in
-  with_timeout 100 (fun () -> try check_text (query_text ~theory:false hyps goals) with Untranslatable _ -> false)
+  with_rlimit 100_000 (fun () -> try check_text (query_text ~theory:false hyps goals) with Untranslatable _ -> false)

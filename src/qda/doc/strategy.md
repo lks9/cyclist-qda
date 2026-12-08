@@ -278,7 +278,7 @@ proved by the recursion scheme like any other. In *body*, the hypothesis
 at the call `u.$` gives `<$*.1.2> chi` at `u.$`, and the goal at `u` is
 closed by the membership `x in u.$.$*.1.2` (the membership plans compose
 an atom `x in u.$.$*` with the words before and after it). In the
-antecedent (`<$*.3> chi` as a precondition, `examples/qda/dice.qda`),
+antecedent (`<$*.2> chi` as a precondition, `examples/qda/dice.qda`),
 `x in u.$*` is split by `in-*-L` (`x = u` or `x` in a later iteration)
 where the frame `u` is shown to stop before a line (*base*: `Q(u.j)` to
 prove; the later iteration gives it by `prefix` and `pred-line`) or where

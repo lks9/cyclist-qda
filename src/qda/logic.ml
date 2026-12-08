@@ -474,6 +474,7 @@ let star_hyps (s : Seq.t) =
     relevant formulas (and to [focus] in the succedent), add the
     hypotheses, prove the result by symbolic execution and apply it. *)
 let rec by_basic ?focus ?(label = "") ?(with_hyps = true) (s : Seq.t) : D.t option =
+  Smt.step ();
   let s1 = match focus with Some fs -> Seq.mk (Seq.ante s) fs | None -> s in
   let s1 = relevant s1 in
   let wk_step k =
@@ -611,6 +612,7 @@ let cut_arith (s : Seq.t) f k =
 
 (** One invertible step, without branching on rigid formulas. *)
 let invertible (s : Seq.t) : K.app option =
+  Smt.step ();
   let ante =
     FS.elements s.ante
     |> List.find_map (fun f ->
@@ -700,6 +702,7 @@ let max_depth = ref 60
 let search_failed : (string, int) Hashtbl.t = Hashtbl.create 64
 
 let rec search depth (used : st list) (s : Seq.t) : D.t option =
+  Smt.step ();
   if depth <= 0 then None
   else
     let key =
@@ -1091,6 +1094,7 @@ let cyc_search ?bound ?cuts ?basic_cuts ?lemmas ?splits ?gens ?star_l ?basic (s 
   st_rounds := [];
   (* the iterative deepening of CProver.idfs 1 bound, round by round *)
   let rec rounds b =
+    Smt.step ();
     if b > bound then None
     else
       let tb = Unix.gettimeofday () and nb = !cctr in
@@ -1941,6 +1945,24 @@ let contract_by_recursion (r : Plan.record) : string option =
           | _ -> tr "contract %s: no instance at the start frame" r.rname; None)
       | _ -> tr "contract %s: no recursion found" r.rname; None)
 
+(** The budget of an assertion, of a contract and of an invariant lemma
+    (cyclist qda prove --steps, --timeout): steps ([Smt.step]) and seconds. *)
+let steps : int option ref = ref None
+let timeout : float option ref = ref None
+
+(** A lemma was cut off by the budget: an assertion that is not proved
+    after it may lack it, so its search was not complete (TIMEOUT, not
+    FAILED). *)
+let cut_off = ref false
+
+(** [f ()], or [None] if it does not end within the budget. *)
+let timed what f =
+  try Smt.with_budget ?secs:!timeout !steps f
+  with Smt.Timeout ->
+    tr "%s: out of the budget" what;
+    cut_off := true;
+    None
+
 let prepare_record ~by_recursion (r : Plan.record) =
   let add c =
     match c with
@@ -1949,8 +1971,8 @@ let prepare_record ~by_recursion (r : Plan.record) =
   in
   (* the contract is the assertion that gave R: if the search for
      recursions takes that assertion, it is proved there *)
-  if not (by_recursion (Option.value r.ret_name ~default:r.rname)) then add (contract_by_recursion r);
-  loops := { r; inv_lemma = prove_invariant r } :: !loops
+  if not (by_recursion (Option.value r.ret_name ~default:r.rname)) then add (timed ("contract " ^ r.rname) (fun () -> contract_by_recursion r));
+  loops := { r; inv_lemma = timed ("invariant " ^ r.rname) (fun () -> prove_invariant r) } :: !loops
 
 (** The assertions of the input (for the groups of mutual recursion). *)
 let all_goals : Parse.goal list ref = ref []
@@ -2158,10 +2180,15 @@ let assume_assertion name (f : form) =
       | None -> ())
   | _ -> ()
 
+(** The result of an assertion. *)
+type outcome = Proved of D.t | Failed | Timed_out
+
 (** The work in the order of the call graph: the loop lemmas of a procedure
     and the assertions about it after those of the procedures it calls.
-    [report] gets each assertion with the derivation for the root, if any. *)
-let run (recs : Plan.record list) (goals : Parse.goal list) ~(report : Parse.goal -> D.t option -> unit) =
+    [report] gets each assertion with its outcome (the derivation for the
+    root, if proved). *)
+
+let run (recs : Plan.record list) (goals : Parse.goal list) ~(report : Parse.goal -> outcome -> unit) =
   (* the call graph through unknown code, from the body specifications *)
   rely_edges :=
     List.concat_map
@@ -2204,7 +2231,12 @@ let run (recs : Plan.record list) (goals : Parse.goal list) ~(report : Parse.goa
           (* the record's assertion, if the search for recursions takes it *)
           let by_recursion n = List.exists (fun (g : Parse.goal) -> g.gname = n && recursive_split g.gform <> None) goals in
           prepare_record ~by_recursion r
-      | `Goal (g : Parse.goal) -> report g (snd (prove_assertion ~variant:(is_variant g) g.gname g.gform)))
+      | `Goal (g : Parse.goal) ->
+          report g
+            (match Smt.with_budget ?secs:!timeout !steps (fun () -> snd (prove_assertion ~variant:(is_variant g) g.gname g.gform)) with
+            | Some d -> Proved d
+            | None -> if !cut_off then Timed_out else Failed
+            | exception Smt.Timeout -> Timed_out))
     (List.stable_sort (fun (a, _) (b, _) -> compare a b) items)
 
 (** The lemmas a derivation depends on, transitively, each before the

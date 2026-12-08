@@ -561,7 +561,8 @@ let check_dup file l what =
   in
   go l
 
-let parse_program_string ?(file = "<program>") (s : string) : program =
+(* the procedures (fn) and the extern procedures of a program text *)
+let p_program file s =
   let p = { toks = lex file s; pos = 0; file } in
   let pre = ref [] and ext = ref [] in
   while peek p <> EOF do
@@ -570,7 +571,13 @@ let parse_program_string ?(file = "<program>") (s : string) : program =
     | ID "extern" -> ext := p_extern p :: !ext
     | _ -> fail p "expected 'fn' or 'extern'"
   done;
-  let pre = List.rev !pre and ext = List.rev !ext in
+  (List.rev !pre, List.rev !ext)
+
+let rec parse_program_string ?(file = "<program>") (s : string) : program =
+  let pre, ext = p_program file s in
+  build_program file pre ext
+
+and build_program file pre ext : program =
   check_dup file (List.map (fun pp -> pp.pname) pre @ List.map fst ext) "procedure";
   (* Proc: the procedures (fn), then the extern ones, numbered in this order *)
   let ids = List.mapi (fun i x -> (x, i + 1)) (List.map (fun pp -> pp.pname) pre @ List.map fst ext) in
@@ -641,6 +648,41 @@ let read_file f =
 
 let parse_program_file f = parse_program_string ~file:f (read_file f)
 
+(** The program of several files, linked: a procedure declared extern in
+    one file and with a body (fn) in another has that body. A procedure
+    with a body in two files must have the same body there, and every
+    declaration of a procedure the same parameters. *)
+let parse_program_files (fs : string list) : program =
+  match fs with
+  | [ f ] -> parse_program_file f
+  | _ ->
+      let parts = List.map (fun f -> (f, p_program f (read_file f))) fs in
+      let file = String.concat ", " fs in
+      let err msg = raise (Parse_error (file ^ ": " ^ msg)) in
+      let fns =
+        List.fold_left
+          (fun acc (_, (pre, _)) ->
+            List.fold_left
+              (fun acc pp ->
+                match List.find_opt (fun q -> q.pname = pp.pname) acc with
+                | Some q when q = pp -> acc
+                | Some _ -> err (pp.pname ^ " has other bodies in two files")
+                | None -> acc @ [ pp ])
+              acc pre)
+          [] parts
+      in
+      let params x = List.concat_map (fun (_, (pre, ext)) -> List.filter_map (fun pp -> if pp.pname = x then Some pp.pparams else None) pre @ List.filter_map (fun (y, ps) -> if y = x then Some ps else None) ext) parts in
+      let ext =
+        List.fold_left
+          (fun acc (_, (_, ext)) ->
+            List.fold_left (fun acc (x, ps) -> if List.exists (fun pp -> pp.pname = x) fns || List.mem_assoc x acc then acc else acc @ [ (x, ps) ]) acc ext)
+          [] parts
+      in
+      List.iter
+        (fun x -> match params x with ps :: rest when List.exists (( <> ) ps) rest -> err (x ^ " has other parameters in two files") | _ -> ())
+        (List.map (fun pp -> pp.pname) fns @ List.map fst ext);
+      build_program file fns ext
+
 
 (* ------------------------------------------------------------------------- *)
 (* Input files (.qda): QDA formulas to prove, with abbreviations             *)
@@ -666,6 +708,7 @@ type goal = {
   gform : form;
   gline : int;
   gassume : bool;  (** assume name: phi (not proved, trusted) *)
+  gfile : string option;  (** read by assume_file "gfile" (as written there) *)
 }
 
 type input = {
@@ -675,6 +718,8 @@ type input = {
   defs : (string * form) list;  (** formula abbreviations without parameters *)
   relations : (string * int) list;  (** relation R/n *)
   axioms : (string * form) list;  (** axiom name: phi (closed rigid formulas, trusted) *)
+  axioms_read : string list;  (** the axioms read by assume_file *)
+  files_read : string list;  (** the files of assume_file in the input file (as written there) *)
 }
 
 type pre_item =
@@ -843,6 +888,7 @@ let parse_input_file ?program (f : string) : input =
   (* abbreviations that replace relations of a file read by assume_file:
      registered there, wherever they stand *)
   let early = ref [] in
+  let axioms_read = ref [] and files_read = ref [] in
   (* the files read by assume_file, each once *)
   let seen = ref [ (try Unix.realpath f with Unix.Unix_error _ -> f) ] in
   List.iter
@@ -861,8 +907,10 @@ let parse_input_file ?program (f : string) : input =
       | IAssert (n, ex, line, _) | IAssume (n, ex, line) ->
           if List.exists (fun g -> g.gname = n) !goals || List.mem_assoc n !axioms then cerr e (n ^ " is declared twice");
           let gassume = match it with IAssume _ -> true | _ -> false in
-          goals := { gname = n; gform = to_form e ex; gline = line; gassume } :: !goals
+          goals := { gname = n; gform = to_form e ex; gline = line; gassume; gfile = None } :: !goals
       | IAssumeFile g ->
+          let g0 = g (* the file as written here; g below is where an item comes from *) in
+          files_read := g0 :: !files_read;
           (* the assertions of g (not the helpers) and its assumptions, as
              assumptions; its abbreviations; its relations, unless defined
              here (then its axioms about them are assertions here) *)
@@ -914,11 +962,13 @@ let parse_input_file ?program (f : string) : input =
               | IAxiom (n, ex) ->
                   if declared n then cerr e (n ^ " is declared twice (here and in " ^ g ^ ")");
                   let a = to_form g_e ex in
-                  if mentions g_e !inst [] ex then goals := { gname = n; gform = a; gline = 0; gassume = false } :: !goals
-                  else axioms := (n, a) :: !axioms
+                  if mentions g_e !inst [] ex then goals := { gname = n; gform = a; gline = 0; gassume = false; gfile = None } :: !goals
+                  else (
+                    axioms := (n, a) :: !axioms;
+                    axioms_read := n :: !axioms_read)
               | IAssert (n, ex, line, false) | IAssume (n, ex, line) ->
                   if declared n then cerr e (n ^ " is declared twice (here and in " ^ g ^ ")");
-                  goals := { gname = n; gform = to_form g_e ex; gline = line; gassume = true } :: !goals
+                  goals := { gname = n; gform = to_form g_e ex; gline = line; gassume = true; gfile = Some g0 } :: !goals
               )
             gitems
       | IRelation (n, k) ->
@@ -939,4 +989,6 @@ let parse_input_file ?program (f : string) : input =
     defs = List.rev !defs;
     relations = !env.rels;
     axioms = List.rev !axioms;
+    axioms_read = !axioms_read;
+    files_read = List.rev !files_read;
   }

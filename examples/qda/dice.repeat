@@ -1,41 +1,27 @@
-// The dice game of the TASE paper [2] (Listing 5; Listing 2.1 of the
-// dissertation [3]), with its line numbers: a die is rolled cnt times
-// (ROLL_DICE, unknown code), seen marks the numbers rolled, and the game is
-// won (result = 1) if a 6 was rolled. Deviations, where the language
-// requires them: booleans are 0/1, \break = \nobreak is brk = 0; the array
-// literal seen = [false; 7] of line 0 is the call of INIT_SEEN, which sets
-// seen[1..6] (seen[0] is never read nor written for rolls 1..6); calls
-// take variables only, so CHECK_BOUNDS has the length 7 of seen as a
-// constant instead of array.len.
+// A dice game: a die is rolled count times (ROLL_MULT, a loop), seen marks
+// the numbers rolled, and the prize is won if a 6 was rolled. A roll
+// (ROLL_ONCE) reads the local array rand, which is never set: its values
+// are arbitrary, so the die shows any of 1..6 (1 + a + 2b with a in 0..1,
+// b in 0..2).
 
-extern ROLL_DICE(result)
+fn GAME(count, prize)
+  0 seen[1] = FALSE
+  1 seen[2] = FALSE
+  2 seen[3] = FALSE
+  3 seen[4] = FALSE
+  4 seen[5] = FALSE
+  5 seen[6] = FALSE
+  6 call ROLL_MULT(count, ref seen)
+  7 prize = (prize == 1 || seen[6] == 1)
 
-fn GAME(cnt, result)
-  0 call INIT_SEEN(ref seen)
-  1 i = 0
-  2 call GAME_FOR(cnt, ref seen, ref i)
-  3 result = seen[6]
+fn ROLL_MULT(count, seen)
+  0 if count <= 0 return
+  1 call ROLL_ONCE(ref dice)
+  2 seen[dice] = TRUE
+  3 count = count - 1
+  4 repeat
 
-// seen = [false; 7], without seen[0]
-fn INIT_SEEN(seen)
-  0 seen[1] = 0
-  1 seen[2] = 0
-  2 seen[3] = 0
-  3 seen[4] = 0
-  4 seen[5] = 0
-  5 seen[6] = 0
-
-// the for loop
-fn GAME_FOR(cnt, seen, i)
-  0 brk = 0
-  1 if i == cnt return
-  2 call ROLL_DICE(ref dice_num)
-  3 call CHECK_BOUNDS(seen, dice_num)
-  4 seen[dice_num] = 1
-  5 i = i + 1
-  6 repeat
-
-// the bounds check of seen[i]; a panic loops infinitely
-fn CHECK_BOUNDS(arr, i)
-  0 if 0 <= i && i < 7 return
-  1 repeat
+fn ROLL_ONCE(dice)
+  0 a = (rand[0] <= 0)
+  1 b = (rand[1] <= 0) + (rand[2] <= 0)
+  2 dice = 1 + a + b + b

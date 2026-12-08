@@ -35,12 +35,18 @@ let parse_input (s : string) : (string * (int * int) list, string) result =
             | None -> Error (s ^ ": expected an integer"))
       )
 
-let run file proc inputs max_steps trace =
-  match Parse.parse_program_file file with
+let run args max_steps trace seed_opt =
+  (* FILE... PROC [INPUT...]: the files are the leading .repeat arguments *)
+  let rec span = function a :: rest when Filename.check_suffix a ".repeat" -> let fs, r = span rest in (a :: fs, r) | r -> ([], r) in
+  match span args with
+  | [], _ -> `Error (true, "no program (.repeat) given")
+  | _, [] -> `Error (true, "no procedure given")
+  | files, proc :: inputs ->
+  match Parse.parse_program_files files with
   | exception Parse.Parse_error msg -> `Error (false, msg)
   | prog -> (
       match Program.find_proc_by_name prog proc with
-      | None -> `Error (false, Printf.sprintf "%s: no procedure %s with a body" file proc)
+      | None -> `Error (false, Printf.sprintf "%s: no procedure %s with a body" (String.concat ", " files) proc)
       | Some p -> (
           let rec collect acc = function
             | [] -> Ok (List.rev acc)
@@ -51,10 +57,17 @@ let run file proc inputs max_steps trace =
           | Ok ins ->
               let input = Hashtbl.create 16 in
               List.iter (fun (x, kvs) -> List.iter (fun (k, v) -> Hashtbl.replace input (x, k) v) kvs) ins;
-              (* the entry eps.0 has the input; everything else is 0, also
-                 the parameters of extern procedures at their return *)
-              let seed w x k = if w = [ L 0 ] then Option.value (Hashtbl.find_opt input (x, k)) ~default:0 else 0 in
+              (* the entry eps.0 has the input, and 0 elsewhere; the other
+                 values are arbitrary (as in the semantics): the locals at
+                 the entry of a called frame, the parameters of extern
+                 procedures at their return. They are a function of the
+                 state, the variable and the index, by the seed (shown, and
+                 --seed for the same run). *)
+              let salt = match seed_opt with Some n -> n | None -> Random.self_init (); Random.bits () in
+              let arbitrary w x k = (Hashtbl.hash (salt, w, x, k) mod 201) - 100 in
+              let seed w x k = if w = [ L 0 ] then Option.value (Hashtbl.find_opt input (x, k)) ~default:0 else arbitrary w x k in
               let nu_eps = { Exec.arrays = Exec.SM.empty; default = (fun _ _ -> 0) } in
+              Printf.printf "seed %d\n" salt;
               let ex = Exec.run ~max_steps prog ~tar0:p.id ~nu_eps ~seed in
               let steps = List.length ex.states - 1 in
               if trace then
@@ -78,10 +91,13 @@ let run file proc inputs max_steps trace =
                 let last = List.nth ex.states steps in
                 let m = Exec.mem_at ex last in
                 Printf.printf "%s: returned after %d steps (state %s)\n" proc steps (Exec.string_of_word last);
-                (* the variables of the frame: the inputs and those set *)
-                let names =
+                (* the variables of the frame: the parameters of PROC (in
+                   their order), then the other inputs and those set *)
+                let others =
                   List.sort_uniq compare (List.map fst ins @ List.map fst (Exec.SM.bindings m.arrays))
+                  |> List.filter (fun x -> not (List.mem x p.params))
                 in
+                let names = p.params @ others in
                 List.iter
                   (fun x ->
                     let idx =
@@ -90,7 +106,7 @@ let run file proc inputs max_steps trace =
                         @ List.concat_map (fun (y, kvs) -> if y = x then List.map fst kvs else []) ins)
                     in
                     match idx with
-                    | [ 0 ] -> Printf.printf "  %s = %d\n" x (Exec.get m x 0)
+                    | [] | [ 0 ] -> Printf.printf "  %s = %d\n" x (Exec.get m x 0)
                     | _ ->
                         let lo = List.hd idx and hi = List.nth idx (List.length idx - 1) in
                         if List.length idx = hi - lo + 1 && lo = 0 then
@@ -101,17 +117,25 @@ let run file proc inputs max_steps trace =
 
 let cmd =
   let file = Arg.(required & pos 0 (some file) None & info [] ~docv:"FILE" ~doc:"A Repeat_arr program (.repeat).") in
-  let proc = Arg.(required & pos 1 (some string) None & info [] ~docv:"PROC" ~doc:"The procedure to run.") in
-  let inputs =
+  let args =
     Arg.(
-      value & pos_right 1 string []
-      & info [] ~docv:"INPUT" ~doc:"The input at the entry of $(i,PROC): $(b,x=5), $(b,a[3]=7) or $(b,a=[3,1,2]); every other value is 0.")
+      value & pos_right 0 string []
+      & info [] ~docv:"ARG"
+          ~doc:
+            "More programs (.repeat), linked with $(i,FILE) (a procedure extern in one has the body of another), then \
+             the procedure $(i,PROC) to run and its input at the entry, each $(b,x=5), $(b,a[3]=7) or $(b,a=[3,1,2]); \
+             every other value of $(i,PROC) is 0.")
   in
   let steps = Arg.(value & opt int 100000 & info [ "steps" ] ~docv:"N" ~doc:"The maximal number of steps.") in
   let trace = Arg.(value & flag & info [ "trace" ] ~doc:"Print every state of the execution with its line.") in
+  let seed =
+    Arg.(value & opt (some int) None & info [ "seed" ] ~docv:"N" ~doc:"The seed of the arbitrary values (printed at the start), to repeat a run.")
+  in
   Cmd.v
     (Cmd.info "run"
        ~doc:
          "Run a procedure of a Repeat_arr program on a concrete input (Table 1 of [1]) and print the memory of its frame \
-          at the return. The parameters of extern procedures are 0 at their return.")
-    Term.(ret (const run $ file $ proc $ inputs $ steps $ trace))
+          at the return. The values of $(i,PROC) at its entry are the input, and 0 elsewhere; the other values are \
+          arbitrary (between -100 and 100), as in the semantics: the locals at the entry of a called frame, the \
+          parameters of extern procedures at their return.")
+    Term.(ret (const (fun f a -> run (f :: a)) $ file $ args $ steps $ trace $ seed))
