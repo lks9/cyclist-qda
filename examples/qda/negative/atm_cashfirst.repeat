@@ -1,0 +1,56 @@
+// NEGATIVE: atm.repeat as a cash machine that pays out before it ejects
+// the card.
+
+extern READ_CARD(card)
+extern READ_PIN(pin)
+extern CHECK_PIN(card, pin, ok)
+extern READ_AMOUNT(amount)
+extern READ_BALANCE(card, balance)
+extern DISPENSE(amount, done)
+extern DEBIT(card, amount)
+extern RETAIN_CARD()
+extern EJECT_CARD()
+
+// one customer per iteration
+fn ATM()
+  0 call READ_CARD(ref card)
+  1 tries = 0
+  2 ok = 0
+  3 call AUTHENTICATE(card, ref tries, ref ok)
+  4 call RETAIN_CHECK(ok)
+  5 call WITHDRAW_CHECKED(card, ok, ref cash)
+  6 repeat
+
+// at most three attempts; ok = 1 after a valid PIN
+fn AUTHENTICATE(card, tries, ok)
+  0 if 3 <= tries return
+  1 call READ_PIN(ref pin)
+  2 call CHECK_PIN(card, pin, ref ok)
+  3 tries = tries + 1
+  4 if ok == 1 return
+  5 repeat
+
+// the card is retained without a valid PIN
+fn RETAIN_CHECK(ok)
+  0 if ok == 1 return
+  1 call RETAIN_CARD()
+
+// with a valid PIN: eject the card first, then pay out (as the balance of
+// the account of the card and the cash allow)
+fn WITHDRAW_CHECKED(card, ok, cash)
+  0 if ok != 1 return
+  1 call READ_AMOUNT(ref amount)
+  2 call READ_BALANCE(card, ref balance)
+  3 call PAY_CHECKED(card, amount, balance, ref cash)
+  4 call EJECT_CARD()
+
+// the amount only if it is positive and covered by the balance and the
+// cash; the bank debits it from the account of the card if the machine
+// paid it out (done = 1), and the cash decreases by it
+fn PAY_CHECKED(card, amount, balance, cash)
+  0 if amount <= 0 || balance < amount || cash < amount return
+  1 done = 0
+  2 call DISPENSE(amount, ref done)
+  3 if done != 1 return
+  4 call DEBIT(card, amount)
+  5 cash = cash - amount

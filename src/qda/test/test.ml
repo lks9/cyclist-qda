@@ -160,10 +160,13 @@ let () =
   rejects "tar-norm: h.# and h.3 are not related without tar(h)" (fun () -> K.tar_norm (Seq.mk [ mkQ (h +/ L 3); mkQ (h +/ Hash) ] []));
   (* in-any* (extension): below a state below h is below h *)
   let below = Mem (x, h, RStar (RLet (L 3))) and yx = Mem (h2, x, RStar RAny) in
-  accepts "in-any*: x in h.3*, y in x.(any*) give y in h.(any*)" (fun () -> K.mem_any_star (Seq.mk [ below; yx ] [ Mem (h2, h, RStar RAny) ]));
+  accepts "in-any*: x in h.3*, y in x.(any*) give y in h.(any*)" (fun () ->
+      let a = K.mem_any_star (Seq.mk [ below; yx; mkQ h2 ] []) below yx in
+      match a.prems with [ (p, _, _) ] when FS.mem (Mem (h2, h, RStar RAny)) p.ante -> () | _ -> K.fail "not added");
   rejects "in-any*: not from y in x.3* (the relation of y must be any*)" (fun () ->
-      K.mem_any_star (Seq.mk [ below; Mem (h2, x, RStar (RLet (L 3))) ] [ Mem (h2, h, RStar RAny) ]));
-  rejects "in-any*: not without x below h" (fun () -> K.mem_any_star (Seq.mk [ yx ] [ Mem (h2, h, RStar RAny) ]));
+      let y3 = Mem (h2, x, RStar (RLet (L 3))) in
+      K.mem_any_star (Seq.mk [ below; y3; mkQ h2 ] []) below y3);
+  rejects "in-any*: not without Q(y)" (fun () -> K.mem_any_star (Seq.mk [ below; yx ] []) below yx);
   (* nom (Fig. 3 of [1]): @h x is x in h.eps *)
   accepts "nom: @h x in the succedent is x in h.eps" (fun () ->
       let f = Lab (h, Nom x) in

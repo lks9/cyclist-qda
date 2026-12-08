@@ -684,7 +684,11 @@ let at tau f = norm_sf (Lab (tau, f))
 
 (** X(x) = @x(tar = G /\ @x.0 chi) for the iteration x, chi with the frame
     z: a rigid formula. *)
-let chi_x (r : Plan.record) zst x = at x (And (Cmp (Eq, Tar, Num r.g.id), At (x +/ L 0, chi_at r zst)))
+let chi_x (r : Plan.record) zst x =
+  (* X(x): at the entry x.0 of an iteration, or at its frame x (Lemma 8.1
+     with chi := tar = G /\ psi) *)
+  if r.frame then at x (And (Cmp (Eq, Tar, Num r.g.id), chi_at r zst))
+  else at x (And (Cmp (Eq, Tar, Num r.g.id), At (x +/ L 0, chi_at r zst)))
 
 (** The rely hypotheses of the assertion at the frame x: conditions on the
     frame where the assertion holds, which every frame inside it inherits
@@ -2223,8 +2227,14 @@ let run (recs : Plan.record list) (goals : Parse.goal list) ~(report : Parse.goa
         | _ -> max_int)
     | _ -> max_int
   in
+  (* an invariant of the frames of the iterations (Plan.record.frame)
+     follows from the contracts of its procedure: its record comes after
+     the other assertions of the procedure, and the assertion it comes from
+     after it *)
+  let frame_rec (g : Parse.goal) = List.exists (fun (r : Plan.record) -> r.frame && r.rname = g.gname) recs in
   let items =
-    List.map (fun (r : Plan.record) -> ((lvl r.g, 0), `Rec r)) recs @ List.map (fun g -> ((goal_level g, if is_variant g then -1 else 1), `Goal g)) goals
+    List.map (fun (r : Plan.record) -> ((lvl r.g, if r.frame then 2 else 0), `Rec r)) recs
+    @ List.map (fun g -> ((goal_level g, if is_variant g then -1 else if frame_rec g then 3 else 1), `Goal g)) goals
   in
   List.iter
     (fun (_, it) ->

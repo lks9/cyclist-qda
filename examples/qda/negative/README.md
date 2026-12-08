@@ -16,6 +16,13 @@ expected results).
 | `sel_weak_invariant.qda` | invariant `selSort` without `Part(a, i, len)`: not inductive |
 | `twice_wrong.qda` | `twice.qda` with two wrong assertions: `old` instead of `mid` (sorting twice is not the identity) and `mid` bound to line 0 |
 | `qsort_loop.qda` / `qsort_loop.repeat` | QSORT calls itself with the same bounds (non-terminating recursion) |
+| `atm_fourtries.qda` / `atm_fourtries.repeat` | four attempts at the PIN: `threeTries` and `authRet` fail |
+| `atm_overdraft.qda` / `atm_overdraft.repeat` | PAY_CHECKED does not check the balance: `covered` fails |
+| `atm_nocash.qda` / `atm_nocash.repeat` | PAY_CHECKED does not check the cash in the machine: `cashStock`, `fillLimit` and the contracts about the cash fail |
+| `atm_nopin.qda` / `atm_nopin.repeat` | WITHDRAW_CHECKED does not check the PIN: `noPinNoMoney`, `retainWithoutPin` and `nextCustomer` fail |
+| `atm_wrongdebit.qda` / `atm_wrongdebit.repeat` | PAY_CHECKED debits the balance instead of the amount paid: `booked` fails |
+| `atm_cashfirst.qda` / `atm_cashfirst.repeat` | the money before the card (lines 3 and 4 of WITHDRAW_CHECKED swapped): `cardFirst` fails, and the properties at the paths that moved |
+| `atm_debitalways.qda` / `atm_debitalways.repeat` | PAY_CHECKED debits also when nothing was paid out: `noCashNoDebit` fails |
 | `cmp_wrongcmp.qda` / `cmp_wrongcmp.repeat` | CMP compares the wrong way round (`a[i] <= a[i-1]`): its contract does not hold and the array is not sorted |
 | `adt_wrongcmp.qda` (uses `../adt_sort_desc.repeat`, `../adt_sort.qda`) | a client of adt_sort with `Le` ascending but CMP descending: the contract of CMP does not hold, so the rely of `asortBody` is not known; only the axioms of `Le` are proved |
 | `adt_wrongrely.qda` (uses `../adt_sort.repeat`) | the rely of `asortBody` the wrong way round (`c == 1` iff `Le(a[j], a[i])`): ASORT does not sort in `Le` |

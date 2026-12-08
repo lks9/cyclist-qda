@@ -105,6 +105,16 @@ the procedures of the call lines. It records
   same name (`post SORT` for `SORT_LOOP`, Sect. 8.3 of [1]); for a loop,
   `I` and the exit condition when the loop exits only in line 0.
 
+An invariant may also be about the frames of the iterations instead of
+their entries, `... [w.$*] psi`: Lemma 8.1 of [1] with `chi := tar = G /\
+psi`. Then `X(x) := @x(&tar == G && psi)`. It is for a property of what
+happens in the frame (below `x`, not below its entry `x.0`) that depends
+on the iterations before, such as a bound by the cash at the start
+(`fillLimit` in `examples/qda/atm.qda`); its step uses the contracts of
+`G` at the next iteration, so such a record is prepared after the other
+assertions about `G`, and its assertion after it. No variant is needed,
+also for a loop without end.
+
 In the record, the entry `e` of the frame is `_z.0` for a free frame `_z`.
 The invariant and the exit assertion used are
 

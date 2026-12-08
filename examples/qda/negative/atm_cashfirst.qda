@@ -1,0 +1,88 @@
+// NEGATIVE: atm.qda for a cash machine that pays out before it ejects the
+// card (atm_cashfirst.repeat).
+
+program "atm_cashfirst.repeat";
+
+// --- the loop of the PIN ---------------------------------------------------
+
+// if it returns (the bank need not), then with a valid PIN or after three
+// attempts
+assert_helper authRet: &tar == AUTHENTICATE && <0>(0 <= tries && tries <= 3 && ok != 1)
+  -> [#](tries <= 3 && (ok == 1 || tries == 3));
+
+// a valid PIN at the end was accepted by the bank in some iteration (in
+// its line 3, after the check)
+assert_helper authOk: &tar == AUTHENTICATE && <0>(0 <= tries && tries <= 3 && ok != 1)
+  -> (<#>(ok == 1) -> <$*.3>(ok == 1));
+
+// the card does not change in the loop
+assert_helper authCard: &tar == AUTHENTICATE -> exists<0> entry. [$*.0](card == @entry card);
+
+// --- the properties of a customer --------------------------------------------
+
+// (1) the bank checks the PIN and gives the balance for the card that
+// was read
+assert sameCard: &tar == ATM -> forall[0.#] inserted.
+  ([3.$*.2](&tar == CHECK_PIN -> <0>(card == @inserted card))
+   && [5.2](&tar == READ_BALANCE -> <0>(card == @inserted card)));
+
+// (2) no money without a valid PIN for the card: if DISPENSE is
+// called, the bank accepted a PIN with that card
+assert noPinNoMoney: &tar == ATM -> forall[0.#] inserted.
+  (<5.4.2>(&tar == DISPENSE) -> <3.$*.3>(ok == 1 && card == @inserted card));
+
+// (3) at most three attempts: there is no fourth check of a PIN
+assert threeTries: &tar == ATM -> [3.$.$.$.2]FALSE;
+
+// (4) without a valid PIN the card is retained and nothing is paid
+assert retainWithoutPin: &tar == ATM
+  -> (<3.#>(ok != 1) -> (<4.1>(&tar == RETAIN_CARD) && [5.4.2]FALSE));
+
+// (5) no overdraft: the amount paid is positive and covered by the
+// balance that the bank gave
+assert covered: &tar == ATM -> forall[5.2.#] queried.
+  [5.4.2](&tar == DISPENSE -> <0>(0 < amount && amount <= @queried balance));
+
+// (6) the card first: money only after the card was ejected (line 3 of
+// WITHDRAW_CHECKED, before the payment in line 4)
+assert cardFirst: &tar == ATM -> (<5.4.2>(&tar == DISPENSE) -> <5.3>(&tar == EJECT_CARD));
+
+// (7) the amount paid out is debited from the account of the card
+assert booked: &tar == ATM -> forall[0.#] inserted. forall[5.4.2.0] dispensed.
+  (<5.4.2.#>(done == 1) -> <5.4.4>(&tar == DEBIT && <0>(card == @inserted card && amount == @dispensed amount)));
+
+// (8) no debit without money paid out: if DISPENSE reports none (done
+// != 1 after it), DEBIT is not called
+assert noCashNoDebit: &tar == ATM -> (<5.4.3>(done != 1) -> [5.4.4]FALSE);
+
+// (9) the cash in the machine never becomes negative, for no customer:
+// an invariant of the iterations (Lemma 8.1 of [1]), which needs no
+// variant, as the machine serves without end
+assert_helper payCash: &tar == PAY_CHECKED && <0>(0 <= cash) -> [#](0 <= cash);
+assert_helper withdrawCash: &tar == WITHDRAW_CHECKED && <0>(0 <= cash) -> [#](0 <= cash);
+assert cashStock: &tar == ATM && <0>(0 <= cash) -> [$*.0](0 <= cash);
+
+// a payment does not increase the cash and pays at most the cash
+assert_helper payDown: &tar == PAY_CHECKED -> exists<0> e.
+  ([#](cash <= @e cash) && [2](&tar == DISPENSE -> <0>(amount <= @e cash)));
+assert_helper withdrawDown: &tar == WITHDRAW_CHECKED -> exists<0> e. [#](cash <= @e cash);
+
+// a customer does not increase the cash, and gets at most the cash at the
+// entry of the iteration
+assert_helper sessionDown: &tar == ATM -> exists<0> e. [6](cash <= @e cash);
+assert_helper sessionPay: &tar == ATM -> exists<0> e.
+  (<5.4.2>(&tar == DISPENSE) -> <5.4.2.0>(amount <= @e cash));
+
+// the cash at the entry of every customer is at most the cash loaded at
+// the start (start, the entry of the first)
+assert_helper cashBound: &tar == ATM -> exists<0> start. [$*](<0>(cash <= @start cash));
+
+// no customer gets more than the cash loaded at the start: an invariant
+// of the frames of the iterations, as the payment is in the frame, not
+// at its entry
+assert fillLimit: &tar == ATM -> exists<0> start.
+  [$*](<5.4.2>(&tar == DISPENSE) -> <5.4.2.0>(amount <= @start cash));
+
+// (10) the next customer comes only after the card was either retained or
+// ejected
+assert nextCustomer: &tar == ATM -> (<6>TRUE -> (<4.1>(&tar == RETAIN_CARD) <-> !<5.3>(&tar == EJECT_CARD)));

@@ -46,6 +46,9 @@ type record = {
           frame (L 0 for its entry). Only a state of this shape can be a
           useful value of the parameter. *)
   variants : term list;
+  frame : bool;
+      (** the invariant is about the frames of the iterations ([w.$*] psi):
+          chi at the frame x, not at its entry x.0 *)
   rely : form list;
       (** the rely hypotheses [any*] phi of the antecedent of the assertion:
           conditions on the frame where it holds, which every frame inside
@@ -212,7 +215,7 @@ type found = {
   entry : string option;
   binders : (string * (int * letter)) list;  (** the binders passed on the way *)
   fpath : item list;
-  what : [ `Inv of rel * form | `Ret of form ];
+  what : [ `Inv of rel * form | `InvF of rel * form | `Ret of form ];
 }
 
 (** Walk the conclusion of an assertion through the frames. [bs] collects
@@ -232,6 +235,10 @@ let rec walk ?(bs = []) prog (p : proc) entry path (f : form) acc =
             match its with
             | [ IStar a; I (RLet (L 0)) ] when is_step p a ->
                 { key = string_of_items path; fproc = p; entry; binders = bs; fpath = path; what = `Inv (a, b) } :: acc
+            (* an invariant of the frames of the iterations (Lemma 8.1 with
+               chi := tar = G /\ psi) *)
+            | [ IStar a ] when is_step p a && iterates p ->
+                { key = string_of_items path; fproc = p; entry; binders = bs; fpath = path; what = `InvF (a, b) } :: acc
             | [ I RHash ] -> { key = string_of_items path; fproc = p; entry; binders = bs; fpath = path; what = `Ret b } :: acc
             | [] -> walk prog p entry path b acc
             | I (RLet (L i)) :: rest -> (
@@ -325,6 +332,12 @@ let records (prog : program) (goals : Parse.goal list) : record list =
     (fun (name, prefix, rely, x) ->
       match x.what with
       | `Ret _ -> None
+      | `InvF (step, psi) ->
+          let g = x.fproc in
+          let chi = entry_subst x.entry psi in
+          let params = List.filter (fun v -> v <> zv) (fst (fv_form chi)) |> List.sort_uniq compare in
+          let shapes = List.filter_map (fun v -> Option.map (fun sh -> (v, sh)) (List.assoc_opt v x.binders)) params in
+          Some { rname = name; g; step; inv = chi; chi; ret = None; ret_name = None; params; shapes; variants = candidates prog goals g; frame = true; rely }
       | `Inv (step, i) ->
           let g = x.fproc in
           let inv = entry_subst x.entry i in
@@ -379,5 +392,5 @@ let records (prog : program) (goals : Parse.goal list) : record list =
             |> List.sort_uniq compare
           in
           let shapes = List.filter_map (fun v -> Option.map (fun sh -> (v, sh)) (List.assoc_opt v x.binders)) params in
-          Some { rname = name; g; step; inv; chi; ret; ret_name; params; shapes; variants = candidates prog goals g; rely })
+          Some { rname = name; g; step; inv; chi; ret; ret_name; params; shapes; variants = candidates prog goals g; frame = false; rely })
     found

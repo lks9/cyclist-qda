@@ -65,20 +65,25 @@ The rules `parent`, `free`, `free-eps` and `cancel` of Fig. 3 of [1]
 for a fresh `mu`), `Kernel.free` (an axiom for `tau.a in tau'.b.eps` with
 numbers `a != b`, and for `tau.a in eps.eps`) and `Kernel.cancel`.
 
-**`in-any*` (extension).** `Kernel.mem_any_star` is an axiom not in
-[1]:
+**`in-any*` (extension).** `Kernel.mem_any_star` is a rule not in [1]:
 
-    Gamma, tau' in tau.alpha, sigma in tau'.(any* ) => sigma in tau.(any* ), Delta
+    Gamma, tau' in tau.alpha, sigma in tau'.(any* ), sigma in tau.(any* ) => Delta
+    ---------------------------------------------------------------------- in-any*  (Q(sigma) in Gamma)
+    Gamma, tau' in tau.alpha, sigma in tau'.(any* ) => Delta
 
-for every relation `alpha`. It is sound: `tau' = tau.w` for a word `w`
-of `alpha` and `sigma = tau'.v`, so `sigma = tau.w.v`, and every word is
-in `any*`. It has no premises, so it adds no thread. It is admissible in
-the cyclic calculus: the left membership rules decompose `tau' in
-tau.alpha` (for a star, `in-*-L` with a back-link from `mu in tau.a`,
-`tau' in mu.a*` to the conclusion at `mu`), and the right rules give
-`sigma in tau.(any* )` from `sigma in mu.(any* )` and `mu in tau.a`
-(`in-*-R`, `in-any-R`). The rule only spares these cycles, which a finite
-schema of a derived rule cannot hold (`Kernel.make_schema` has no buds, and a
+for every relation `alpha`: a state below a state below `tau` is below
+`tau`. It is sound: memberships are about words; `tau' = tau.w` for a
+word `w` of `alpha` and `sigma = tau'.v`, so `sigma = tau.w.v`, and
+every word is in `any*`. It is admissible in the cyclic calculus: with
+`Q(sigma)`, `Q(tau')` follows (`prefix`), and the left membership rules
+decompose `tau' in tau.alpha` by the structure of `alpha` (`in-eps-L`,
+`in-empty-L`, `in-a-L`, `in-o-L`, `in-.-L`, `in-u-L`; for a star,
+`in-*-L` with a back-link from `mu in tau.beta`, `tau' in mu.beta*` to the
+conclusion at `mu`), each case giving `tau' in tau.(any* )` by the right
+rules (`in-any-R`, `in-*-R`); then `sigma in tau.(any* )` by `in-.-R`
+with `tau'` and `in-*-R` (the transitivity of `any*`, again a cycle over
+`in-*-L`). The rule only spares these cycles, which a finite schema of a
+derived rule cannot hold (`Kernel.make_schema` has no buds, and a
 back-link by `subst` is not sound under the context of an instance). The
 provers use it where a frame inside a frame inherits a hypothesis
 `[any*] phi` (doc/strategy.md, "Relies").

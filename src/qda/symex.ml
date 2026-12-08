@@ -125,17 +125,19 @@ let goal_states (s : Seq.t) =
     let bases = List.sort_uniq compare (List.map (fun (t : st) -> t.base) sts) in
     List.map (fun b -> List.fold_left (fun m (t : st) -> if t.base = b && st_cmp t m > 0 then t else m) (List.find (fun (t : st) -> t.base = b) sts) sts) bases
   in
-  FS.fold
-    (fun f acc ->
-      match f with
-      | Lab (tau, Dia (r, _)) -> (
-          match cword s tau r with Some w -> st_append tau w :: tau :: acc | None -> tau :: acc)
-      | Lab (tau, ExB (r, _, _)) -> (
-          match cword s tau r with Some w -> st_append tau w :: tau :: acc | None -> tau :: acc)
-      | Lab (_, _) when is_rigid_sf f -> maxima (st_occ_sf f) @ acc
-      | Lab (tau, _) -> tau :: acc
-      | Mem _ -> acc)
-    s.succ []
+  let rec of_sf f acc =
+    match f with
+    (* a conjunction: the targets of its conjuncts *)
+    | Lab (tau, And (a, b)) when not (is_rigid_sf f) -> of_sf (Lab (tau, a)) (of_sf (Lab (tau, b)) acc)
+    | Lab (tau, Dia (r, _)) -> (
+        match cword s tau r with Some w -> st_append tau w :: tau :: acc | None -> tau :: acc)
+    | Lab (tau, ExB (r, _, _)) -> (
+        match cword s tau r with Some w -> st_append tau w :: tau :: acc | None -> tau :: acc)
+    | Lab (_, _) when is_rigid_sf f -> maxima (st_occ_sf f) @ acc
+    | Lab (tau, _) -> tau :: acc
+    | Mem _ -> acc
+  in
+  FS.fold of_sf s.succ []
 
 let is_prefix (p : st) (x : st) = st_suffix ~prefix:p x <> None
 
@@ -283,13 +285,13 @@ and inherit_rely (s : Seq.t) f (k : Seq.t -> D.t option) =
                 let at_r p h = match try_ (fun () -> K.witness_l p h r) with Some a2 -> all_prems p a2 k | None -> None in
                 let via_atom h =
                   match h with
-                  | Lab (w, _) when FS.exists (function Mem (y', w', _) -> y' = y && w' = w | _ -> false) p.ante -> (
-                      match try_ (fun () -> K.cut p (Mem (r, w, RStar RAny))) with
-                      | Some ({ prems = [ (p1, _, _); (p2, _, _) ]; _ } as c) -> (
-                          match try_ (fun () -> K.mem_any_star p1) with
-                          | Some ax -> Option.map (fun d2 -> D.rule p c [ D.axiom p1 ax; d2 ]) (at_r p2 h)
-                          | None -> None)
-                      | _ -> None)
+                  | Lab (w, _) -> (
+                      match FS.elements p.ante |> List.find_opt (function Mem (y', w', _) -> y' = y && w' = w | _ -> false) with
+                      | Some f -> (
+                          match try_ (fun () -> K.mem_any_star p f (Mem (r, y, RStar RAny))) with
+                          | Some ({ prems = [ (p2, _, _) ]; _ } as c) -> Option.map (fun d2 -> D.rule p c [ d2 ]) (at_r p2 h)
+                          | _ -> None)
+                      | None -> None)
                   | _ -> None
                 in
                 let d = List.find_map (fun h -> match at_r p h with Some d -> Some d | None -> via_atom h) around in

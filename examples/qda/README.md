@@ -92,6 +92,22 @@ reads the example by `assume_file` gets only its other assertions.
   among the given ones, CONNECT is called with it, in some iteration of
   the loop (a diamond over the iterations, proved as a contract of the
   loop)
+* `atm.qda` (`atm.repeat`): a cash machine that serves one customer per
+  iteration without end: it reads the card, the bank (unknown code)
+  checks the PIN with the card at most three times, the card is retained
+  without a valid PIN or ejected before the money, the amount is paid
+  out if the balance and the cash in the machine cover it and debited if
+  paid out. Properties of the calls of unknown code and their order,
+  with no contract of it assumed, for every customer (a frame of ATM):
+  the bank checks the card, no money without a valid PIN for it, at most
+  three attempts, no overdraft, the card first, the booking and no debit
+  without money, the card out before the next customer; and over all
+  customers, by induction over the iterations without a variant: the
+  cash never becomes negative (an invariant at the entry of the
+  iterations) and no customer gets more than the cash at the start (an
+  invariant at their frames)
+* `atm_live.qda` (`atm.repeat`): the machine serves the next customer if
+  the unknown code returns (assumed): every iteration reaches its repeat
 * `dice.qda` (`dice.repeat`): a dice game (as in [2], the assertions
   (8)-(10), and (6.8) of [3]): the prize is won iff some iteration of
   the loop rolled a 6, without a ghost array and without a loop

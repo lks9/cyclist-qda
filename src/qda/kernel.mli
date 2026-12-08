@@ -62,7 +62,7 @@ val mem_empty_l : Seq.t -> app
 
 val nom : Seq.t -> Ast.sf -> app
 
-val mem_any_star : Seq.t -> app
+val mem_any_star : Seq.t -> Ast.sf -> Ast.sf -> app
 
 val arith :
   ?hyps:Ast.form list -> ?goals:Ast.form list -> Seq.t -> app
@@ -121,6 +121,8 @@ val tar_of : Seq.t -> Ast.st -> int option
 val cur_proc : Seq.t -> Ast.st -> Program.proc option
 
 val tar_eq : Ast.st -> int -> Ast.sf
+
+
 
 val cond_at : Ast.st -> int -> Ast.form -> Ast.sf
 
