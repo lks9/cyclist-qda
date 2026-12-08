@@ -60,6 +60,8 @@ val id : Seq.t -> app
 
 val mem_empty_l : Seq.t -> app
 
+val nom : Seq.t -> Ast.sf -> app
+
 val mem_any_star : Seq.t -> app
 
 val arith :

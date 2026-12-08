@@ -80,7 +80,7 @@ and vars_d acc = function
 
 and vars_f acc = function
   | Cmp (_, a, b) -> vars_t (vars_t acc a) b
-  | Tru | Fls -> acc
+  | Tru | Fls | Nom _ -> acc
   | Not g | At (_, g) | ExB (_, _, g) | AllB (_, _, g) | ExI (_, g) | AllI (_, g)
   | Dia (_, g) | Box (_, g) ->
       vars_f acc g

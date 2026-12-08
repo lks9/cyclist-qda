@@ -304,6 +304,7 @@ let invertible (s : Seq.t) : K.app option =
            match f with
            | Lab (_, (And _ | Iff _)) -> try_ (fun () -> K.prop_l s f)
            | Lab (_, Not _) when K.nonrigid f -> try_ (fun () -> K.prop_l s f)
+           | Lab (_, Nom _) -> try_ (fun () -> K.nom s f)
            | Lab (_, ExB (REps, _, Tru)) -> None
            | Lab (_, (ExB _ | Dia _)) -> try_ (fun () -> K.binder_l ~fresh:(fresh s "r") s f)
            | Lab (_, ExI _) when K.nonrigid f -> try_ (fun () -> K.binder_l ~fresh:(fresh s "k") s f)
@@ -326,6 +327,7 @@ let invertible (s : Seq.t) : K.app option =
              match f with
              | Lab (_, Imp _) when K.nonrigid f -> try_ (fun () -> K.imp_r s f)
              | Lab (_, (Or _ | Not _)) when K.nonrigid f -> try_ (fun () -> K.prop_r s f)
+             | Lab (_, Nom _) -> try_ (fun () -> K.nom s f)
              | Lab (_, (Box _ | AllB _)) -> try_ (fun () -> K.binder_r ~fresh:(fresh s "r") s f)
              | Lab (_, AllI _) when K.nonrigid f -> try_ (fun () -> K.binder_r ~fresh:(fresh s "k") s f)
              | Lab (tau, ExB (r, _, _)) when not (isQ f) -> (

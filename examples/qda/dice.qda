@@ -19,6 +19,10 @@ assert_helper onceRange: &tar == ROLL_ONCE -> <#>(1 <= dice && dice <= 6);
 // the next iteration or the return
 assert_helper loopInv: &tar == ROLL_MULT && <0>(seen[6] == 1) -> <# | $.0>(seen[6] == 1);
 
+// an iteration rolls once: a frame of ROLL_ONCE below it is the call in
+// its line 1 (roll, a nominal)
+assert_helper oneRoll: &tar == ROLL_MULT -> forall[1] roll. [any](&tar == ROLL_ONCE -> roll);
+
 // the loop ends for every count (the variant count)
 assert_helper loopEnd: &tar == ROLL_MULT -> <#>TRUE;
 

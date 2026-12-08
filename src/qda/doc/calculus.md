@@ -55,6 +55,10 @@ adds `tau' in tau.alpha` and `@tau' phi` for the fresh `tau'`, and `Q-var`
 adds `Q(sigma)` for a state variable `sigma` (the derived binder rules
 apply it after `exists-alpha-L`).
 
+The nominal `sigma` (a state variable as a formula) is `Nom` in `Ast`;
+the rewrite rule `nom` of Fig. 3 of [1], `@tau tau' ~> tau' in tau.eps`, is
+`Kernel.nom`, on either side of a sequent.
+
 The rules `parent`, `free`, `free-eps` and `cancel` of Fig. 3 of [1]
 (states are words, and every state other than `eps` has a parent) are
 `Kernel.parent` (premises `tau in eps.eps`, and `Q(mu), tau in mu.any`

@@ -70,6 +70,8 @@ ASCII syntax of formulas (precedence from weak to strong):
 | `φ ∨ ψ`, `φ ∧ ψ`, `¬φ`    | `phi \|\| psi`, `phi && psi`, `!phi` |
 | `∃k. φ`, `∀k. φ`          | `exists k. phi`, `forall k. phi`   |
 | `∃⟨α⟩σ. φ`, `∀[α]σ. φ`    | `exists<alpha> s. phi`, `forall[alpha] s. phi` |
+| `↓σ φ`                    | `here s. phi`                      |
+| `σ` (nominal)             | `s` (a bound state variable as a formula) |
 | `⟨α⟩φ`, `[α]φ`            | `<alpha>phi`, `[alpha]phi`         |
 | `@σ φ`, `@σ t`            | `@s phi`, `@s t`                   |
 | `t ≤ t'`, `<`, `=`, ...   | `t <= t'`, `<`, `==`, `!=`, `>=`, `>` |

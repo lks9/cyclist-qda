@@ -167,7 +167,7 @@ and p_ratom p =
   | INT n -> advance p; RLet (L n)
   | SYM "$" -> advance p; RDollar
   | SYM "#" -> advance p; RHash
-  | ID ("any" | "_") -> advance p; RAny
+  | ID "any" -> advance p; RAny
   | ID "eps" -> advance p; REps
   | ID "empty" -> advance p; REmpty
   | SYM "(" -> advance p; let r = p_rel p in expect p ")"; r
@@ -325,6 +325,7 @@ type env = {
   in_program : bool;
   file : string;
   rels : (string * int) list;  (** relation symbols and their arities *)
+  svars : string list;  (** the bound state variables: as a formula, a nominal *)
 }
 
 let cerr env msg = raise (Parse_error (env.file ^ ": " ^ msg))
@@ -452,7 +453,7 @@ and to_form env e : form =
       if q = "exists" then ExI (k, b') else AllI (k, b')
   | EBind (q, r, s, b) ->
       if env.in_program then cerr env "binders may not occur in programs";
-      let b' = to_form env b in
+      let b' = to_form { env with svars = s :: env.svars } b in
       if q = "exists" then ExB (r, s, b') else AllB (r, s, b')
   | EDia (r, b) -> Dia (r, tf b)
   | EBox (r, b) -> Box (r, tf b)
@@ -463,6 +464,7 @@ and to_form env e : form =
           match expand env f args with
           | Some b' -> tf (EAt (s, b'))
           | None -> cerr env ("unknown macro " ^ f))
+      | EId x when List.mem x env.svars -> At (st_of_stx s, Nom (sv x))
       | EId x when Hashtbl.mem env.macros x -> (
           match expand env x [] with Some b' -> tf (EAt (s, b')) | None -> assert false)
       | EId _ -> cerr env "a term is used where a formula is expected"
@@ -485,6 +487,8 @@ and to_form env e : form =
       match expand env f args with
       | Some e' -> tf e'
       | None -> cerr env ("unknown macro " ^ f))
+  (* a bound state variable as a formula: the nominal *)
+  | EId x when List.mem x env.svars -> Nom (sv x)
   | EId x when Hashtbl.mem env.macros x -> (
       match expand env x [] with Some e' -> tf e' | None -> assert false)
   | _ -> cerr env "a term is used where a formula (condition) is expected"
@@ -537,7 +541,6 @@ let p_proc p =
         body := PRepeat :: !body;
         ignore (accept p ";");
         if not (at_end ()) then fail p ("repeat must be the last line of " ^ name)
-    | ID "done" -> fail p "done is not a statement: a body returns at its end (Def. 2.2 of [1])"
     | ID "call" ->
         advance p;
         let target = match peek p with ID x -> advance p; x | _ -> fail p "expected a procedure name as call target" in
@@ -598,7 +601,7 @@ and build_program file pre ext : program =
   (* Proc: the procedures (fn), then the extern ones, numbered in this order *)
   let ids = List.mapi (fun i x -> (x, i + 1)) (List.map (fun pp -> pp.pname) pre @ List.map fst ext) in
   let is_proc x = List.mem_assoc x ids in
-  let env = { procs = ids; macros = Hashtbl.create 1; lvars = []; in_program = true; file; rels = [] } in
+  let env = { procs = ids; macros = Hashtbl.create 1; lvars = []; svars = []; in_program = true; file; rels = [] } in
   let conv pp =
     check_dup file pp.pparams ("parameter in " ^ pp.pname ^ ":");
     List.iter
@@ -872,7 +875,7 @@ let rec read_assumed ~(prog : program) ~seen ~from gf : (pre_item * string) list
                 | _ -> None)
               sub
           in
-          let menv = { procs = prog.names; macros = Hashtbl.create 16; lvars = []; in_program = false; file = gf; rels = [] } in
+          let menv = { procs = prog.names; macros = Hashtbl.create 16; lvars = []; svars = []; in_program = false; file = gf; rels = [] } in
           List.iter (function IDefine (n, ps, b), _ -> Hashtbl.replace menv.macros n { mparams = ps; mbody = b } | _ -> ()) (sub @ List.map (fun i -> (i, gf)) items);
           List.filter_map
             (fun (it', o) ->
@@ -900,7 +903,7 @@ let parse_input_file ?program (f : string) : input =
     | None, Some pf -> parse_program_file pf
     | None, None -> raise (Parse_error (f ^ ": no program given"))
   in
-  let env = ref { procs = prog.names; macros = Hashtbl.create 16; lvars = []; in_program = false; file = f; rels = [] } in
+  let env = ref { procs = prog.names; macros = Hashtbl.create 16; lvars = []; svars = []; in_program = false; file = f; rels = [] } in
   let goals = ref [] and defs = ref [] and axioms = ref [] in
   (* abbreviations that replace relations of a file read by assume_file:
      registered there, wherever they stand *)
@@ -934,7 +937,7 @@ let parse_input_file ?program (f : string) : input =
              here (then its axioms about them are assertions here) *)
           let gf = if Filename.is_relative g then Filename.concat (Filename.dirname f) g else g in
           let gitems = read_assumed ~prog ~seen ~from:f gf in
-          let ge = ref { procs = prog.names; macros = Hashtbl.create 16; lvars = []; in_program = false; file = gf; rels = [] } in
+          let ge = ref { procs = prog.names; macros = Hashtbl.create 16; lvars = []; svars = []; in_program = false; file = gf; rels = [] } in
           let inst = ref [] in
           let declared n = List.exists (fun g -> g.gname = n) !goals || List.mem_assoc n !axioms in
           (* the abbreviations first: one of a file may replace a relation

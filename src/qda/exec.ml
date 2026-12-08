@@ -259,6 +259,7 @@ and ev_f ex env u f =
       else
         let sorted d = List.sort compare (List.init (h - l) (fun i -> arr d (l + i))) in
         sorted a = sorted b
+  | Nom s -> state_of ex env s = u
   | Pred (r, _) -> failwith ("exec: the relation " ^ r ^ " is uninterpreted")
   | Meta (n, _, _) -> failwith ("exec: metavariable " ^ n)
 

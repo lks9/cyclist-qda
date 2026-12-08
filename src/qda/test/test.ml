@@ -164,6 +164,11 @@ let () =
   rejects "in-any*: not from y in x.3* (the relation of y must be any*)" (fun () ->
       K.mem_any_star (Seq.mk [ below; Mem (h2, x, RStar (RLet (L 3))) ] [ Mem (h2, h, RStar RAny) ]));
   rejects "in-any*: not without x below h" (fun () -> K.mem_any_star (Seq.mk [ yx ] [ Mem (h2, h, RStar RAny) ]));
+  (* nom (Fig. 3 of [1]): @h x is x in h.eps *)
+  accepts "nom: @h x in the succedent is x in h.eps" (fun () ->
+      let f = Lab (h, Nom x) in
+      let a = K.nom (Seq.mk [] [ f ]) f in
+      match a.prems with [ (p, _, _) ] when FS.mem (Mem (x, h, REps)) p.succ -> () | _ -> K.fail "not rewritten");
   rejects "free: h.# and h.3 are not distinct without tar(h)" (fun () -> K.free (Seq.mk [ Mem (h +/ Hash, h +/ L 3, REps) ] []));
   (* tau.# denotes a word for every tau: a cut may bring it in *)
   let pxr = Lab (x +/ Hash, Cmp (Le, Var ("i", Num 0), Num 0)) in

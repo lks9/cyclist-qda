@@ -92,6 +92,7 @@ and form =
   | Dia of rel * form
   | Box of rel * form
   | Perm of des * des * term * term
+  | Nom of st  (** the nominal sigma: it holds exactly at the state sigma (Def. 3.1 of [1]) *)
   | Pred of string * term list
       (** R(t1, ..., tn) for a relation symbol R declared in the input
           (relation R/n): uninterpreted, constrained only by the axioms *)
@@ -309,6 +310,7 @@ and pf prec f =
       "Perm(" ^ string_of_des a ^ ", " ^ string_of_des b ^ ", " ^ pt 0 l ^ ", "
       ^ pt 0 h ^ ")"
   | Pred (r, ts) -> r ^ "(" ^ String.concat ", " (List.map (pt 0) ts) ^ ")"
+  | Nom s -> string_of_st s
   | Meta (n, [], []) -> n
   | Meta (n, ss, ts) -> n ^ "(" ^ String.concat ", " (List.map string_of_st ss @ List.map (pt 0) ts) ^ ")"
 
@@ -394,6 +396,7 @@ and map_f ~fs ~fl (bs, bl) f =
       let md = map_d ~fs ~fl (bs, bl) in
       Perm (md a, md b, mt l, mt h)
   | Pred (r, ts) -> Pred (r, List.map mt ts)
+  | Nom s -> Nom (fs bs s)
   | Meta (n, ss, ts) -> Meta (n, List.map (fs bs) ss, List.map mt ts)
 
 (** Substitution [rho/sigma] for free occurrences of state variables. *)
@@ -475,6 +478,8 @@ let rec binder_free = function
   | ExB _ | AllB _ | Dia _ | Box _ | Meta _ -> false
   | Perm (_, _, l, h) -> bf_t l && bf_t h
   | Pred (_, ts) -> List.for_all bf_t ts
+  (* a nominal depends on the state: it is not distributed (norm_sf) *)
+  | Nom _ -> false
 
 and bf_t = function
   | Num _ | LV _ | Tar | LocTar _ -> true
@@ -527,7 +532,7 @@ and dist_f tau = function
   | AllI (k, g) -> AllI (k, dist_f tau g)
   | Perm (a, b, l, h) -> Perm (dist_d tau a, dist_d tau b, dist_t tau l, dist_t tau h)
   | Pred (r, ts) -> Pred (r, List.map (dist_t tau) ts)
-  | ExB _ | AllB _ | Dia _ | Box _ | Meta _ -> raise Not_rigid
+  | ExB _ | AllB _ | Dia _ | Box _ | Nom _ | Meta _ -> raise Not_rigid
 
 (** A distributed formula is rigid: it contains no Var/Tar/AtT/At/DCur and no
     binders. *)
@@ -642,6 +647,7 @@ and simp_f f =
   | Box (r, g) -> Box (r, simp_f g)
   | Perm (a, b, l, h) -> Perm (simp_d a, simp_d b, simp_t l, simp_t h)
   | Pred (r, ts) -> Pred (r, List.map simp_t ts)
+  | Nom _ -> f
   | Meta (n, ss, ts) -> Meta (n, ss, List.map simp_t ts)
 
 (** Canonical names for bound variables: the variable bound at nesting depth d
@@ -675,6 +681,7 @@ let canon_f ?(prefix = "_b") f =
     | Box (r, g) -> Box (r, cf d env_s env_l g)
     | Perm (a, b, l, h) -> Perm (cdd d env_s env_l a, cdd d env_s env_l b, ct l, ct h)
     | Pred (r, ts) -> Pred (r, List.map ct ts)
+    | Nom s -> Nom (cs s)
     | Meta (n, ss, ts) -> Meta (n, List.map cs ss, List.map ct ts)
   and cdd d env_s env_l = function
     | DCur x -> DCur x

@@ -160,6 +160,17 @@ let mem_any_star (s : Seq.t) =
   let below y t = FS.exists (function Mem (y', x, RStar RAny) when y' = y -> FS.exists (function Mem (x', t', _) -> x' = x && t' = t | _ -> false) s.ante | _ -> false) s.ante in
   if FS.exists (function Mem (y, t, RStar RAny) -> below y t | _ -> false) s.succ then axiom s "in-any*" else fail "in-any*"
 
+(** nom (Fig. 3 of [1]): the nominal @tau tau' is the membership tau' in
+    tau.eps (tau' is tau), in the antecedent or the succedent. *)
+let nom (s : Seq.t) f =
+  match f with
+  | Lab (tau, Nom t') ->
+      let m = Mem (t', tau, REps) in
+      if FS.mem f s.ante then mk_app s "nom" [ Seq.add_ante [ m ] (Seq.rem_ante f s) ]
+      else if FS.mem f s.succ then mk_app s "nom" [ Seq.add_succ [ m ] (Seq.rem_succ f s) ]
+      else fail "nom: not in the sequent"
+  | _ -> fail "nom"
+
 (** arith: the rigid formulas of the sequent are arithmetically valid. [hyps]
     and [goals] may restrict the formulas sent (weakening). *)
 let arith ?hyps ?goals (s : Seq.t) =
@@ -940,7 +951,7 @@ let keep_normaliser (s : Seq.t) : form -> form =
     | AllI (k, g) -> AllI (k, kf g)
     | Perm (a, b, l, h) -> Perm (kd a, kd b, kt l, kt h)
     | Pred (r, ts) -> Pred (r, List.map kt ts)
-    | At _ | ExB _ | AllB _ | Dia _ | Box _ | Meta _ -> f
+    | At _ | ExB _ | AllB _ | Dia _ | Box _ | Nom _ | Meta _ -> f
   in
   fun g ->
     budget := 20000;
@@ -1042,7 +1053,7 @@ let rec rel_metas acc = function
 let rec form_metas acc = function
   | Meta (n, _, ts) -> List.fold_left term_metas (n :: acc) ts
   | Cmp (_, a, b) -> term_metas (term_metas acc a) b
-  | Tru | Fls -> acc
+  | Tru | Fls | Nom _ -> acc
   | Not g | At (_, g) | ExI (_, g) | AllI (_, g) -> form_metas acc g
   | And (a, b) | Or (a, b) | Imp (a, b) | Iff (a, b) -> form_metas (form_metas acc a) b
   | ExB (r, _, g) | AllB (r, _, g) | Dia (r, g) | Box (r, g) -> form_metas (rel_metas acc r) g
@@ -1124,7 +1135,7 @@ let rec inst_meta e f =
       | Some (ps, ks, body) when List.length ps = List.length ss && List.length ks = List.length ts ->
           subst_form ~st:(List.combine ps ss) ~lv:(List.combine ks ts) (canon_f ~prefix:"_z" body)
       | _ -> fail "instance: formula %s" n)
-  | Cmp _ | Tru | Fls | Perm _ | Pred _ -> f
+  | Cmp _ | Tru | Fls | Perm _ | Pred _ | Nom _ -> f
   | Not g -> Not (im g)
   | And (a, b) -> And (im a, im b)
   | Or (a, b) -> Or (im a, im b)
