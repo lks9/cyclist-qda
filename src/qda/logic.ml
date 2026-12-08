@@ -1605,8 +1605,8 @@ let prove_recursive_terms ?(others = []) ?(through = []) name (p : Program.proc)
       let vt = List.fold_left Plan.cur_vars_t [] ts' in
       let rec scalar_t = function
         | Var (_, Num 0) | Num _ | LV _ -> true
-        | Add (a, b) | Sub (a, b) | Mul (a, b) -> scalar_t a && scalar_t b
-        | Neg a -> scalar_t a
+        | Add (a, b) | Sub (a, b) | Mul (a, b) | Div (a, b) | Mod (a, b) -> scalar_t a && scalar_t b
+        | Neg a | Abs a -> scalar_t a
         | AtT (_, a) -> scalar_t a
         | _ -> false
       in

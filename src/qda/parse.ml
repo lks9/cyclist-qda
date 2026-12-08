@@ -30,7 +30,7 @@ let symbols =
   (* longest first *)
   [ "<->"; "&tar"; "->"; "<="; ">="; "=="; "!="; "&&"; "||"; ":=";
     "("; ")"; "["; "]"; "{"; "}"; ","; ";"; ":"; "."; "@"; "="; "<"; ">";
-    "+"; "-"; "*"; "/"; "!"; "$"; "#"; "|" ]
+    "+"; "-"; "*"; "/"; "%"; "!"; "$"; "#"; "|"; "?" ]
 
 let lex (file : string) (s : string) : token array =
   let n = String.length s in
@@ -137,6 +137,7 @@ type ex =
   | EApp of string * ex list
   | EAt of stx * ex
   | EBin of string * ex * ex
+  | ETern of ex * ex * ex  (** c ? t : t' *)
   | ENeg of ex
   | ENot of ex
   | EQuant of string * string * ex
@@ -181,7 +182,14 @@ let p_stx p =
     fail p "expected a state variable after @";
   b
 
-let rec p_expr p = p_iff p
+(* c ? t : t' (a term), weaker than every other operator *)
+let rec p_expr p =
+  let c = p_iff p in
+  if accept p "?" then (
+    let t = p_expr p in
+    expect p ":";
+    ETern (c, t, p_expr p))
+  else c
 
 and p_iff p =
   let a = p_imp p in
@@ -256,7 +264,12 @@ and p_sum p =
 
 and p_prod p =
   let a = ref (p_unary p) in
-  while accept p "*" do a := EBin ("*", !a, p_unary p) done;
+  let continue = ref true in
+  while !continue do
+    match peek p with
+    | SYM (("*" | "/" | "%") as op) -> advance p; a := EBin (op, !a, p_unary p)
+    | _ -> continue := false
+  done;
   !a
 
 and p_unary p =
@@ -354,6 +367,7 @@ let rec subst_ex (m : (string * ex) list) e =
       EBind (q, r, sv', subst_ex ((sv, EId sv') :: m) b)
   | EDia (r, b) -> EDia (r, s b)
   | EBox (r, b) -> EBox (r, s b)
+  | ETern (c, a, b) -> ETern (s c, s a, s b)
 
 let expand env name args =
   match Hashtbl.find_opt env.macros name with
@@ -389,15 +403,17 @@ let rec to_term env e : term =
       AtT (st_of_stx s, to_term env e)
   | EBin ("+", a, b) -> Add (to_term env a, to_term env b)
   | EBin ("-", a, b) -> Sub (to_term env a, to_term env b)
-  | EBin ("*", a, b) ->
-      if env.in_program then cerr env "multiplication may not occur in programs";
-      Mul (to_term env a, to_term env b)
+  | EBin ("*", a, b) -> Mul (to_term env a, to_term env b)
+  | EBin ("/", a, b) -> Div (to_term env a, to_term env b)
+  | EBin ("%", a, b) -> Mod (to_term env a, to_term env b)
   | ENeg a -> Neg (to_term env a)
+  | ETern (c, a, b) -> Ite (to_form env c, to_term env a, to_term env b)
   | EApp (f, args) -> (
       match expand env f args with
       | Some e' -> to_term env e'
       | None ->
           if f = "Perm" then Cond (to_form env e)
+          else if f = "abs" then match args with [ a ] -> Abs (to_term env a) | _ -> cerr env "abs takes one argument"
           else cerr env ("unknown macro " ^ f))
   | ETrue -> Cond tru_c
   | EFalse -> Cond (Cmp (Le, Num 1, Num 0))
@@ -816,6 +832,7 @@ let rec mentions env names seen e =
   | EId x -> List.mem x names || through x
   | EIdx (_, a) | EAt (_, a) | ENeg a | ENot a | EQuant (_, _, a) | EBind (_, _, _, a) | EDia (_, a) | EBox (_, a) -> m a
   | EBin (_, a, b) -> m a || m b
+  | ETern (c, a, b) -> m c || m a || m b
   | EInt _ | ETar | ETrue | EFalse -> false
 
 (* The items of the file gf as a file that reads it by assume_file sees
@@ -898,6 +915,7 @@ let parse_input_file ?program (f : string) : input =
       | IProgram _ -> ()
       | IDefine (n, ps, body) ->
           if n = "Perm" then cerr e "Perm is built in (Def. C.1 of [1])";
+          if n = "abs" then cerr e "abs is built in (SMT-LIB)";
           if List.mem_assoc n e.rels then cerr e (n ^ " is a relation");
           if List.mem n !early then early := List.filter (( <> ) n) !early
           else if Hashtbl.mem e.macros n then cerr e (n ^ " is defined twice");

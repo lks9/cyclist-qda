@@ -9,8 +9,8 @@ type arg = ByVal of string | ByRef of string
 let arg_var = function ByVal y | ByRef y -> y
 
 (** Statements. Program expressions and conditions are represented by QDA
-    terms/formulas that use only Num, Var, Add, Sub, Neg, Cond and boolean
-    combinations of comparisons. *)
+    terms/formulas that use only Num, Var, Add, Sub, Mul, Div, Mod, Neg,
+    Abs, Cond, Ite and boolean combinations of comparisons. *)
 type stmt =
   | Call of int * arg list  (** call G(a1..am), G the number of a procedure (names) *)
   | Assign of string * term * term  (** x[e1] = e2 *)
@@ -67,10 +67,11 @@ let find_proc prog id =
 let rec vars_t acc = function
   | Var (x, i) -> vars_t (if List.mem x acc then acc else x :: acc) i
   | Num _ | LV _ | Tar | LocTar _ -> acc
-  | AtT (_, t) | Neg t -> vars_t acc t
+  | AtT (_, t) | Neg t | Abs t -> vars_t acc t
   | Loc (_, x, i) -> vars_t (if List.mem x acc then acc else x :: acc) i
-  | Add (a, b) | Sub (a, b) | Mul (a, b) -> vars_t (vars_t acc a) b
+  | Add (a, b) | Sub (a, b) | Mul (a, b) | Div (a, b) | Mod (a, b) -> vars_t (vars_t acc a) b
   | Cond f -> vars_f acc f
+  | Ite (f, a, b) -> vars_t (vars_t (vars_f acc f) a) b
   | Sel (d, i) -> vars_t (vars_d acc d) i
 
 and vars_d acc = function

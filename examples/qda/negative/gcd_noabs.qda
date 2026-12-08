@@ -1,0 +1,9 @@
+// NEGATIVE: gcd_mod.qda for a program without abs (gcd_noabs.repeat):
+// a negative argument stays negative, so gcdRet does not hold; the
+// loop is unchanged (euclidRet).
+
+program "gcd_noabs.repeat";
+
+assert_helper euclidRet: &tar == EUCLID && <0>(0 <= a && 0 <= b) -> <#>(0 <= a && b == 0);
+
+assert gcdRet: &tar == GCD -> <#>(0 <= a && b == 0);

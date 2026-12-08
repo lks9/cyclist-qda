@@ -58,8 +58,12 @@ let rec eval_e m = function
   | Add (a, b) -> eval_e m a + eval_e m b
   | Sub (a, b) -> eval_e m a - eval_e m b
   | Mul (a, b) -> eval_e m a * eval_e m b
+  | Div (a, b) -> let y = eval_e m b in if y = 0 then 0 else ediv (eval_e m a) y
+  | Mod (a, b) -> let y = eval_e m b in if y = 0 then 0 else emod (eval_e m a) y
+  | Abs a -> abs (eval_e m a)
   | Neg a -> -eval_e m a
   | Cond c -> if eval_c m c then 1 else 0
+  | Ite (c, a, b) -> if eval_c m c then eval_e m a else eval_e m b
   | t -> failwith ("not a program expression: " ^ string_of_term t)
 
 and eval_c m = function
@@ -205,8 +209,12 @@ let rec ev_t ex env u t =
   | Add (a, b) -> ev_t ex env u a + ev_t ex env u b
   | Sub (a, b) -> ev_t ex env u a - ev_t ex env u b
   | Mul (a, b) -> ev_t ex env u a * ev_t ex env u b
+  | Div (a, b) -> let y = ev_t ex env u b in if y = 0 then 0 else ediv (ev_t ex env u a) y
+  | Mod (a, b) -> let y = ev_t ex env u b in if y = 0 then 0 else emod (ev_t ex env u a) y
+  | Abs a -> abs (ev_t ex env u a)
   | Neg a -> -ev_t ex env u a
   | Cond f -> if ev_f ex env u f then 1 else 0
+  | Ite (f, a, b) -> if ev_f ex env u f then ev_t ex env u a else ev_t ex env u b
   | Sel (d, i) -> ev_d ex env u d (ev_t ex env u i)
 
 and ev_d ex env u d =

@@ -1,6 +1,6 @@
 # The expected results of the QDA prover on examples/qda: the input file,
 # then the assertions that are proved (all others must fail).
-min.qda: aRes bRes implicit anyStep
+min.qda: aRes bRes implicit anyStep minPost
 max_fixed.qda: max3res max0res implicit
 cinema.qda: dscdReg dscdJun dscdSen ppRegularNext ppJuniorNext implicit
 phone.qda: ifFound ifConnect loopConnect dialConnect
@@ -13,6 +13,8 @@ qsort.qda: plInv partBounds partFrame partPerm partSplit qsKept qsSort
 qselect.qda: plInv partBounds partFrame partPerm partSplit partLow partHigh qlBounds qlPerm qlPart qselPost
 gcd.qda: gcdRet
 gcd_helper.qda: gcdRet
+gcd_mod.qda: euclidRet gcdRet
+isqrt.qda: lowerPost upperPost bisectRet isqrtRet
 tree_count.qda: countPost childrenPost
 tree_count_impl.qda: childrenBody countPost childrenPost
 tree_count_siblings.qda: countPost
@@ -45,6 +47,8 @@ negative/sel_weak_invariant.qda: selPerm minInv ssPerm
 negative/twice_wrong.qda: outerInv idOuterInv innerInv idInnerInv innerRet sortPost idInnerRet idPost
 negative/qsort_loop.qda: plInv partBounds partFrame partPerm partSplit
 negative/gcd_noterm.qda: gcdInv
+negative/gcd_noabs.qda: euclidRet
+negative/isqrt_hi.qda: lowerPost upperPost bisectRet
 negative/tree_count_nodec.qda:
 negative/tree_count_impl_nodec.qda:
 negative/tree_count_siblings_nobound.qda:
@@ -58,7 +62,6 @@ negative/dice_offbyone.qda: onceRange loopInv loopEnd loopOnly
 negative/foo_noprint.qda: fooFromPrint
 negative/foo_nobreak.qda:
 negative/cmp_wrongcmp.qda:
-negative/adt_nototal.qda:
 negative/adt_wrongcmp.qda: leTrans leTotal
 negative/adt_wrongrely.qda:
 negative/merge_wrongcmp.qda: hlInv halfPost

@@ -22,5 +22,9 @@ assert implicit: ((&tar == MIN && <#>(res == a)) || (&tar == MIN && <#>(res == b
 // to a or to b
 assert anyStep: &tar == MIN -> exists<0> o. [any](res == @o res || res == @o a || res == @o b);
 
+// the contract of min (not in [3]): aRes and bRes in one, by a
+// conditional term (c ? t : t')
+assert minPost: &tar == MIN -> exists<0> o. <#>(res == (@o a <= @o b ? @o a : @o b));
+
 // false: in the states 3 and # (when a > b), res is b
 assert anyWrong: &tar == MIN -> exists<0> o. [any](res == @o res || res == @o a);

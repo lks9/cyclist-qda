@@ -61,8 +61,12 @@ type term =
   | Add of term * term
   | Sub of term * term
   | Mul of term * term
+  | Div of term * term  (** t div t' (SMT-LIB): Euclidean, a = b * (a div b) + a mod b, 0 <= a mod b < |b| *)
+  | Mod of term * term  (** t mod t' (SMT-LIB); for t' = 0, div and mod are some function of t *)
+  | Abs of term
   | Neg of term
   | Cond of form  (** a condition used as a term: 1 if it holds, else 0 *)
+  | Ite of form * term * term  (** c ? t : t' (ite of SMT-LIB) *)
   | Sel of des * term
       (** f[t] for an update term f (Sect. 6.1 of [1]); [Sel (DAt (tau, x), t)] is
           not used, that is [Loc (tau, x, t)] *)
@@ -243,8 +247,12 @@ let rec pt prec t =
   | Add (a, b) -> paren 7 (pt 7 a ^ " + " ^ pt 8 b)
   | Sub (a, b) -> paren 7 (pt 7 a ^ " - " ^ pt 8 b)
   | Mul (a, b) -> paren 8 (pt 8 a ^ u " * " " \xc2\xb7 " ^ pt 9 b)
+  | Div (a, b) -> paren 8 (pt 8 a ^ " / " ^ pt 9 b)
+  | Mod (a, b) -> paren 8 (pt 8 a ^ " % " ^ pt 9 b)
+  | Abs a -> "abs(" ^ pt 0 a ^ ")"
   | Neg a -> paren 9 ("-" ^ pt 9 a)
   | Cond f -> "(" ^ pf 0 f ^ ")"
+  | Ite (f, a, b) -> "(" ^ pf 0 f ^ " ? " ^ pt 0 a ^ " : " ^ pt 0 b ^ ")"
   | Sel (d, i) -> string_of_des d ^ "[" ^ pt 0 i ^ "]"
 
 and pf prec f =
@@ -350,8 +358,12 @@ let rec map_t ~(fs : string list -> st -> st) ~(fl : string list -> string -> te
   | Add (a, b) -> Add (mt a, mt b)
   | Sub (a, b) -> Sub (mt a, mt b)
   | Mul (a, b) -> Mul (mt a, mt b)
+  | Div (a, b) -> Div (mt a, mt b)
+  | Mod (a, b) -> Mod (mt a, mt b)
   | Neg a -> Neg (mt a)
+  | Abs a -> Abs (mt a)
   | Cond f -> Cond (map_f ~fs ~fl (bs, bl) f)
+  | Ite (f, a, b) -> Ite (map_f ~fs ~fl (bs, bl) f, mt a, mt b)
   | Sel (d, i) -> Sel (map_d ~fs ~fl (bs, bl) d, mt i)
 
 and map_d ~fs ~fl (bs, bl) = function
@@ -466,9 +478,10 @@ let rec binder_free = function
 
 and bf_t = function
   | Num _ | LV _ | Tar | LocTar _ -> true
-  | Var (_, t) | AtT (_, t) | Loc (_, _, t) | Neg t -> bf_t t
-  | Add (a, b) | Sub (a, b) | Mul (a, b) -> bf_t a && bf_t b
+  | Var (_, t) | AtT (_, t) | Loc (_, _, t) | Neg t | Abs t -> bf_t t
+  | Add (a, b) | Sub (a, b) | Mul (a, b) | Div (a, b) | Mod (a, b) -> bf_t a && bf_t b
   | Cond f -> binder_free f
+  | Ite (f, a, b) -> binder_free f && bf_t a && bf_t b
   | Sel (d, i) -> bf_d d && bf_t i
 
 and bf_d = function DCur _ | DAt _ -> true | DUpd (d, i, v) -> bf_d d && bf_t i && bf_t v
@@ -488,8 +501,12 @@ let rec dist_t tau = function
   | Add (a, b) -> Add (dist_t tau a, dist_t tau b)
   | Sub (a, b) -> Sub (dist_t tau a, dist_t tau b)
   | Mul (a, b) -> Mul (dist_t tau a, dist_t tau b)
+  | Div (a, b) -> Div (dist_t tau a, dist_t tau b)
+  | Mod (a, b) -> Mod (dist_t tau a, dist_t tau b)
   | Neg a -> Neg (dist_t tau a)
+  | Abs a -> Abs (dist_t tau a)
   | Cond f -> Cond (dist_f tau f)
+  | Ite (f, a, b) -> Ite (dist_f tau f, dist_t tau a, dist_t tau b)
   | Sel (d, i) -> Sel (dist_d tau d, dist_t tau i)
 
 and dist_d tau = function
@@ -514,6 +531,11 @@ and dist_f tau = function
 
 (** A distributed formula is rigid: it contains no Var/Tar/AtT/At/DCur and no
     binders. *)
+
+(** Euclidean division and remainder (SMT-LIB div, mod), for b <> 0. *)
+let emod a b = ((a mod b) + abs b) mod abs b
+let ediv a b = (a - emod a b) / b
+
 let rec is_dist_rigid_f = function
   | Cmp (_, a, b) -> rt a && rt b
   | Tru | Fls -> true
@@ -528,9 +550,10 @@ and rd = function DCur _ -> false | DAt _ -> true | DUpd (d, i, v) -> rd d && rt
 
 and rt = function
   | Num _ | LV _ | LocTar _ -> true
-  | Loc (_, _, i) | Neg i -> rt i
-  | Add (a, b) | Sub (a, b) | Mul (a, b) -> rt a && rt b
+  | Loc (_, _, i) | Neg i | Abs i -> rt i
+  | Add (a, b) | Sub (a, b) | Mul (a, b) | Div (a, b) | Mod (a, b) -> rt a && rt b
   | Cond f -> is_dist_rigid_f f
+  | Ite (f, a, b) -> is_dist_rigid_f f && rt a && rt b
   | Sel (d, i) -> rd d && rt i
   | Var _ | Tar | AtT _ -> false
 
@@ -559,8 +582,12 @@ let rec simp_t t =
       match (simp_t a, simp_t b) with
       | Num x, Num y -> Num (x * y)
       | a, b -> Mul (a, b))
+  | Div (a, b) -> ( match (simp_t a, simp_t b) with Num x, Num y when y <> 0 -> Num (ediv x y) | a, b -> Div (a, b))
+  | Mod (a, b) -> ( match (simp_t a, simp_t b) with Num x, Num y when y <> 0 -> Num (emod x y) | a, b -> Mod (a, b))
+  | Abs a -> ( match simp_t a with Num x -> Num (abs x) | a -> Abs a)
   | Neg a -> ( match simp_t a with Num x -> Num (-x) | a -> Neg a)
   | Cond f -> ( match simp_f f with Tru -> Num 1 | Fls -> Num 0 | f -> Cond f)
+  | Ite (f, a, b) -> ( match simp_f f with Tru -> simp_t a | Fls -> simp_t b | f -> Ite (f, simp_t a, simp_t b))
   | Sel (d, i) -> mk_sel (simp_d d) (simp_t i)
 
 and simp_d = function
@@ -672,8 +699,12 @@ let canon_f ?(prefix = "_b") f =
     | Add (a, b) -> Add (ct' a, ct' b)
     | Sub (a, b) -> Sub (ct' a, ct' b)
     | Mul (a, b) -> Mul (ct' a, ct' b)
+    | Div (a, b) -> Div (ct' a, ct' b)
+    | Mod (a, b) -> Mod (ct' a, ct' b)
     | Neg a -> Neg (ct' a)
+    | Abs a -> Abs (ct' a)
     | Cond g -> Cond (cf d env_s env_l g)
+    | Ite (g, a, b) -> Ite (cf d env_s env_l g, ct' a, ct' b)
     | Sel (a, i) -> Sel (cdd d env_s env_l a, ct' i)
   in
   cf 0 [] [] f

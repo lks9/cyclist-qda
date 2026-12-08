@@ -1,0 +1,14 @@
+// Euclid's algorithm by remainders, for integers of any sign: a % b is
+// the remainder of SMT-LIB (0 <= a % b < |b|), abs the absolute value.
+
+fn GCD(a, b)
+  0 a = abs(a)
+  1 b = abs(b)
+  2 call EUCLID(ref a, ref b)
+
+fn EUCLID(a, b)
+  0 if b == 0 return
+  1 t = a % b
+  2 a = b
+  3 b = t
+  4 repeat

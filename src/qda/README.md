@@ -75,6 +75,9 @@ ASCII syntax of formulas (precedence from weak to strong):
 | `t ≤ t'`, `<`, `=`, ...   | `t <= t'`, `<`, `==`, `!=`, `>=`, `>` |
 | `tar = F`, `tar ≠ F`      | `&tar == F`, `&tar != F` (`F` a procedure) |
 | `x[t]`, `x`               | `x[t]`, `x` (= `x[0]`)             |
+| `t + t'`, `-`, `·`        | `t + t'`, `t - t'`, `t * t'`, `-t` |
+| `t div t'`, `t mod t'`, `\|t\|` | `t / t'`, `t % t'`, `abs(t)` (SMT-LIB, see [doc/calculus.md](doc/calculus.md#integer-operations-extension)) |
+| `ite(φ, t, t')`           | `phi ? t : t'` (weakest, as in C)  |
 | `Perm(A, B, l, h)`        | `Perm(a, @s a, l, h)`              |
 | `TRUE`, `FALSE`           | `TRUE`, `FALSE`                    |
 
@@ -97,7 +100,8 @@ After the last line `n - 1` of a body comes `end` at line `n` (as in
 [1]; see [doc/calculus.md](doc/calculus.md#the-repeat-statement-extension)):
 it starts the next iteration of the procedure with all values, and
 returns them when the iteration returns. The last line may not be an
-`if`. The target of a call is a procedure, declared by `fn` or by
+`if`. Expressions in programs are the terms above without `@` and
+`&tar`, also with `*`, `/`, `%`, `abs` and `?:`. The target of a call is a procedure, declared by `fn` or by
 `extern`; a call has one argument per parameter.
 
 Unknown code is a procedure declared by `extern F(p1, ..., pm)`: its

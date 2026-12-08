@@ -106,9 +106,10 @@ let kept_params (p : proc) =
 (* the program variables of the current state (not under @) *)
 let rec cur_vars_t acc = function
   | Var (x, i) -> cur_vars_t (if List.mem x acc then acc else x :: acc) i
-  | Add (a, b) | Sub (a, b) | Mul (a, b) -> cur_vars_t (cur_vars_t acc a) b
-  | Neg a -> cur_vars_t acc a
+  | Add (a, b) | Sub (a, b) | Mul (a, b) | Div (a, b) | Mod (a, b) -> cur_vars_t (cur_vars_t acc a) b
+  | Neg a | Abs a -> cur_vars_t acc a
   | Cond f -> cur_vars_f acc f
+  | Ite (f, a, b) -> cur_vars_t (cur_vars_t (cur_vars_f acc f) a) b
   | Sel (d, i) -> cur_vars_t (cur_vars_d acc d) i
   | _ -> acc
 
@@ -132,8 +133,12 @@ let rec subst_var_t x e = function
   | Add (a, b) -> Add (subst_var_t x e a, subst_var_t x e b)
   | Sub (a, b) -> Sub (subst_var_t x e a, subst_var_t x e b)
   | Mul (a, b) -> Mul (subst_var_t x e a, subst_var_t x e b)
+  | Div (a, b) -> Div (subst_var_t x e a, subst_var_t x e b)
+  | Mod (a, b) -> Mod (subst_var_t x e a, subst_var_t x e b)
   | Neg a -> Neg (subst_var_t x e a)
+  | Abs a -> Abs (subst_var_t x e a)
   | Cond c -> Cond (subst_var_f x e c)
+  | Ite (c, a, b) -> Ite (subst_var_f x e c, subst_var_t x e a, subst_var_t x e b)
   | t -> t
 
 and subst_var_f x e = function
@@ -245,8 +250,8 @@ and walk_b bs = walk ~bs
 let strip_tar f =
   let rec mentions_tar_t = function
     | Tar | LocTar _ -> true
-    | Add (a, b) | Sub (a, b) | Mul (a, b) -> mentions_tar_t a || mentions_tar_t b
-    | Neg a -> mentions_tar_t a
+    | Add (a, b) | Sub (a, b) | Mul (a, b) | Div (a, b) | Mod (a, b) -> mentions_tar_t a || mentions_tar_t b
+    | Neg a | Abs a -> mentions_tar_t a
     | _ -> false
   in
   let keep = function Cmp (_, a, b) -> not (mentions_tar_t a || mentions_tar_t b) | _ -> true in

@@ -15,3 +15,6 @@ assert bRes: aGb -> (&tar == MIN && <#>(res == b));
 
 // the implicit assertion with its PDNF assumption (step 4 of Example 9 of [3])
 assert implicit: ((&tar == MIN && <#>(res == a)) || (&tar == MIN && <#>(res == b))) -> (&tar == MIN && <#>TRUE);
+
+// the contract of min with the branches swapped: the maximum
+assert minPost: &tar == MIN -> exists<0> o. <#>(res == (@o a <= @o b ? @o b : @o a));

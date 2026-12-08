@@ -136,8 +136,12 @@ let rec tr_t d bound t =
   | Add (a, b) -> Printf.sprintf "(+ %s %s)" (tr_t d bound a) (tr_t d bound b)
   | Sub (a, b) -> Printf.sprintf "(- %s %s)" (tr_t d bound a) (tr_t d bound b)
   | Mul (a, b) -> Printf.sprintf "(* %s %s)" (tr_t d bound a) (tr_t d bound b)
+  | Div (a, b) -> Printf.sprintf "(div %s %s)" (tr_t d bound a) (tr_t d bound b)
+  | Mod (a, b) -> Printf.sprintf "(mod %s %s)" (tr_t d bound a) (tr_t d bound b)
+  | Abs a -> Printf.sprintf "(abs %s)" (tr_t d bound a)
   | Neg a -> Printf.sprintf "(- %s)" (tr_t d bound a)
   | Cond f -> Printf.sprintf "(ite %s 1 0)" (tr_f d bound f)
+  | Ite (f, a, b) -> Printf.sprintf "(ite %s %s %s)" (tr_f d bound f) (tr_t d bound a) (tr_t d bound b)
   | Sel (a, i) ->
       let a = tr_d d bound a in
       let is = tr_t d bound i in

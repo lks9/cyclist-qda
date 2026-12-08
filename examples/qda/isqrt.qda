@@ -1,0 +1,15 @@
+// The integer square root by binary search (isqrt.repeat): the loop
+// keeps lo * lo <= n < hi * hi and lo < hi, and ends with hi = lo + 1, as
+// hi - lo decreases; n does not change.
+
+program "isqrt.repeat";
+
+assert_helper lowerPost: &tar == LOWER -> exists<0> e.
+  <#>((@e (mid * mid) <= @e n -> lo == @e mid) && (@e n < @e (mid * mid) -> lo == @e lo));
+assert_helper upperPost: &tar == UPPER -> exists<0> e.
+  <#>((@e n < @e (mid * mid) -> hi == @e mid) && (@e (mid * mid) <= @e n -> hi == @e hi));
+
+assert_helper bisectRet: &tar == BISECT && <0>(lo < hi && lo * lo <= n && n < hi * hi)
+  -> exists<0> e. <#>(n == @e n && lo * lo <= n && n < (lo + 1) * (lo + 1));
+
+assert isqrtRet: &tar == ISQRT && <0>(0 <= n) -> <#>(lo * lo <= n && n < (lo + 1) * (lo + 1));

@@ -185,6 +185,19 @@ Notes on the rows:
   `@tau.# y` by `@tau.i y` if `Q(tau.i)` and `Q(tau.#)` are in `Gamma` and `Q(tau.(i+1))` is in `Delta`; `re-ifnext` replaces
   `@tau.(i+1) y` by `@tau.i y`.
 
+## Integer operations (extension)
+
+Terms, in formulas and in programs, may use `t * t'`, `t / t'`, `t % t'`,
+`abs(t)` and `phi ? t : t'`, an extension of the language of [1] with no
+new rule: they are the operations `*`, `div`, `mod`, `abs` and `ite` of
+the SMT-LIB theory of integers, which the arithmetic oracle (`Smt`, the
+rule `arith`) gets unchanged. Division is Euclidean: `t = t' * (t / t') + t % t'` and
+`0 <= t % t' < |t'|` for `t' != 0`; for `t' = 0`, `t / t'` and `t % t'`
+are some function of `t` (unspecified, so a sequent is valid if it holds
+for every such function). `Exec` takes 0 for them. Products of variables
+make the queries nonlinear, which the solver may not decide within its
+limit (`--rlimit`).
+
 ## The repeat statement (extension)
 
 A body may end with `repeat` (only as its last line, `F[n-1]`). This is

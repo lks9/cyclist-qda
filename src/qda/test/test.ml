@@ -174,6 +174,13 @@ let () =
       let a = K.mem_o_l (Seq.mk [ K.tar_eq h 1; f ] []) f in
       if a.prems <> [] then K.fail "a premise");
 
+  (* / and % as in SMT-LIB: Euclidean, 0 <= a % b < |b| *)
+  report
+    (List.for_all
+       (fun (a, b, q, r) -> Ast.ediv a b = q && Ast.emod a b = r)
+       [ (7, 2, 3, 1); (-7, 2, -4, 1); (7, -2, -3, 1); (-7, -2, 4, 1); (6, 3, 2, 0) ])
+    "div and mod are Euclidean" "";
+
   (* assume_file: each file once (no cycle, no two ways to a file) *)
   let dir = Filename.concat (Filename.get_temp_dir_name ()) (Printf.sprintf "qda-test-%d" (Unix.getpid ())) in
   (try Unix.mkdir dir 0o700 with Unix.Unix_error (Unix.EEXIST, _, _) -> ());

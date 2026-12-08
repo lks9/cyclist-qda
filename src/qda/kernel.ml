@@ -906,8 +906,12 @@ let keep_normaliser (s : Seq.t) : form -> form =
     | Add (a, b) -> Add (kt a, kt b)
     | Sub (a, b) -> Sub (kt a, kt b)
     | Mul (a, b) -> Mul (kt a, kt b)
+    | Div (a, b) -> Div (kt a, kt b)
+    | Mod (a, b) -> Mod (kt a, kt b)
     | Neg a -> Neg (kt a)
+    | Abs a -> Abs (kt a)
     | Cond f -> Cond (kf f)
+    | Ite (f, a, b) -> Ite (kf f, kt a, kt b)
   and kd d =
     match d with
     | DCur _ -> d
@@ -1047,9 +1051,10 @@ let rec form_metas acc = function
 
 and term_metas acc = function
   | Num _ | LV _ | Tar | LocTar _ -> acc
-  | Var (_, i) | AtT (_, i) | Loc (_, _, i) | Neg i -> term_metas acc i
-  | Add (a, b) | Sub (a, b) | Mul (a, b) -> term_metas (term_metas acc a) b
+  | Var (_, i) | AtT (_, i) | Loc (_, _, i) | Neg i | Abs i -> term_metas acc i
+  | Add (a, b) | Sub (a, b) | Mul (a, b) | Div (a, b) | Mod (a, b) -> term_metas (term_metas acc a) b
   | Cond f -> form_metas acc f
+  | Ite (f, a, b) -> term_metas (term_metas (form_metas acc f) a) b
   | Sel (d, i) -> term_metas (des_metas acc d) i
 
 and des_metas acc = function DCur _ | DAt _ -> acc | DUpd (d, i, v) -> term_metas (term_metas (des_metas acc d) i) v

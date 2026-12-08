@@ -49,6 +49,10 @@ reads the example by `assume_file` gets only its other assertions.
   is given: per path through the loop body `a` or `b` decreases
 * `gcd_helper.qda` (`gcd_helper.repeat`): the same as a recursion through
   a helper procedure without an assertion, which the search passes through
+* `gcd_mod.qda` (`gcd_mod.repeat`): Euclid's algorithm by remainders
+  (`a % b`) for integers of any sign (`abs`)
+* `isqrt.qda` (`isqrt.repeat`): the integer square root by binary search,
+  with `mid = (lo + hi) / 2` and products in the program
 * `tree_count.qda` (`tree_count.repeat`): counting the nodes of a tree, a
   recursion through unknown code: the extern procedure CHILDREN may call
   COUNT back for the children of a node, as its body specification says
@@ -78,7 +82,8 @@ reads the example by `assume_file` gets only its other assertions.
   change the array (the binder `mid` names the state between the calls)
 * `min.qda` (`min.repeat`): Example 9 of [3], and an assertion about every
   state after the entry of MIN (`[any]`), by the branching rule `in-any-L`;
-  a wrong variant of it is not proved
+  a wrong variant of it is not proved; the contract of MIN by a
+  conditional term (`c ? t : t'`)
 * `max.qda` (`max.repeat`), `max_fixed.qda` (`max_fixed.repeat`): Example
   10 of [3], the buggy and the corrected program
 * `cinema.qda` (`cinema.repeat`): Example 11 of [3]; input and output are
