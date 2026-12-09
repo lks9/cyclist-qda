@@ -436,3 +436,210 @@ let records (prog : program) (goals : Parse.goal list) : record list =
           let shapes = List.filter_map (fun v -> Option.map (fun sh -> (v, sh)) (List.assoc_opt v x.binders)) params in
           Some { rname = name; g; step; inv; chi; ret; ret_name; params; shapes; variants = candidates prog goals g; frame = false; hyps = hyps_at fhs x.fpath })
     found
+
+(* ------------------------------------------------------------------------- *)
+(* The order of the proofs                                                   *)
+(* ------------------------------------------------------------------------- *)
+
+(** Body specifications: an assertion or assumption
+      &tar == F /\ <0>pre /\ R_1 /\ ... /\ R_k -> psi,
+      R_j = exists<0> e. [any*](&tar == G_j /\ <0>c_j -> psi_j)
+    is the body (D) of the recursion scheme for F (Sect. 8.2 of [1]) with
+    hypotheses at the frames inside: a frame of F keeps the contract
+    &tar == F /\ <0>pre -> psi if every frame of G_j inside it that c_j
+    admits (c_j is about the entry e of the frame of F) keeps its own. For
+    unknown code (extern F) it is all that is known of the body; F may then
+    call G_j back. *)
+type rely = { rg : int; re : string; rr : rel; rga : form; rc : form; rpsi : form }
+
+type body_spec = { bproc : int; bform : form; bpre : form; bpsi : form; brelies : rely list }
+
+let body_spec_of (prog : program) (f : form) : body_spec option =
+  match f with
+  | Imp (a, psi) -> (
+      let rec conjs = function And (x, y) -> conjs x @ conjs y | g -> [ g ] in
+      let plain = function Dia (RLet (L 0), _) | Cmp (Eq, (Tar | Num _), (Tar | Num _)) -> true | _ -> false in
+      (* R_j over all frames below (any* ), or, for a procedure without a
+         body (unknown code), over its calls of G_j by a path (as
+         [1.$*.1], examples/qda/libraries/fold_range.qda) *)
+      let unknown = match pre_proc a with Some fid -> not (Program.declared prog fid) | None -> false in
+      let rely = function
+        | ExB (RLet (L 0), e, Box (r, Imp (ga, rpsi))) when r = RStar RAny || unknown -> (
+            match pre_proc ga with
+            | Some g when List.for_all plain (conjs ga) ->
+                let cs = List.filter_map (function Dia (RLet (L 0), c) -> Some c | _ -> None) (conjs ga) in
+                Some { rg = g; re = e; rr = r; rga = ga; rc = conj cs; rpsi }
+            | _ -> None)
+        | Box (r, Imp (ga, rpsi)) when r <> RStar RAny && unknown -> (
+            match pre_proc ga with
+            | Some g when List.for_all plain (conjs ga) ->
+                let cs = List.filter_map (function Dia (RLet (L 0), c) -> Some c | _ -> None) (conjs ga) in
+                Some { rg = g; re = "_no_entry"; rr = r; rga = ga; rc = conj cs; rpsi }
+            | _ -> None)
+        | _ -> None
+      in
+      let cs = conjs a in
+      let relies = List.filter_map rely cs in
+      let pres = List.filter_map (function Dia (RLet (L 0), b) -> Some b | _ -> None) cs in
+      match pre_proc a with
+      | Some fid when relies <> [] && List.for_all (fun c -> plain c || rely c <> None) cs ->
+          Some { bproc = fid; bform = f; bpre = conj pres; bpsi = psi; brelies = relies }
+      | _ -> None)
+  | _ -> None
+
+(** The edges of the call graph through unknown code: the procedures that
+    the body specifications of the input let their procedure call. *)
+let rely_edges (prog : program) (goals : Parse.goal list) : (int * int) list =
+  List.concat_map
+    (fun (g : Parse.goal) -> match body_spec_of prog g.gform with Some b -> List.map (fun r -> (b.bproc, r.rg)) b.brelies | None -> [])
+    goals
+
+(** The procedures called by [p] (declared ones; a repeat is a call of p
+    itself, unless [repeat] is false). *)
+let callees ?(repeat = true) (prog : program) (edges : (int * int) list) (p : Program.proc) =
+  List.concat_map
+    (fun i ->
+      match Program.stmt_at p i with
+      | Some (Program.Call (h, _)) when Program.declared prog h || List.mem_assoc h edges -> [ h ]
+      | Some Program.Repeat when repeat -> [ p.id ]
+      | _ -> [])
+    (List.init (Program.n_of p) Fun.id)
+  @ List.filter_map (fun (f, g) -> if f = p.id then Some g else None) edges
+
+(** The procedures reachable from [fid] by calls. *)
+let reachable ?repeat (prog : program) (edges : (int * int) list) fid =
+  let rec go seen = function
+    | [] -> seen
+    | h :: rest -> if List.mem h seen then go seen rest else go (h :: seen) (callees ?repeat prog edges (Program.find_proc prog h) @ rest)
+  in
+  go [] (callees ?repeat prog edges (Program.find_proc prog fid))
+
+(** Does [f] speak about all iterations or repeated calls (a box over a
+    relation with a star, as in [$*.0] chi)? A diamond over such a
+    relation (some iteration reaches a state) is a contract. *)
+let rec about_iterations (f : form) =
+  (* any* is about all frames below, a contract (doc/strategy.md, "Frames
+     below a frame"), not about the iterations *)
+  let rec star = function RStar RAny -> false | RStar _ -> true | RSeq (a, b) | RAlt (a, b) -> star a || star b | _ -> false in
+  match f with
+  | Box (r, g) | AllB (r, _, g) -> star r || about_iterations g
+  | Dia (_, g) | ExB (_, _, g) -> about_iterations g
+  | Not g | At (_, g) | ExI (_, g) | AllI (_, g) -> about_iterations g
+  | And (a, b) | Or (a, b) | Imp (a, b) | Iff (a, b) -> about_iterations a || about_iterations b
+  | _ -> false
+
+(** The level of a procedure in the call graph: a procedure comes after the
+    procedures it calls (through loop-free procedures; recursion ignored). *)
+let level_of (prog : program) (edges : (int * int) list) =
+  let reach (p : Program.proc) =
+    List.filter_map
+      (fun i ->
+        match callee prog p i with
+        | Some (q : Program.proc) -> Some q.id
+        | None -> (
+            (* a call of unknown code with a body specification *)
+            match Program.stmt_at p i with Some (Program.Call (h, _)) when List.mem_assoc h edges -> Some h | _ -> None))
+      (List.init (Program.n_of p) Fun.id)
+    (* the procedures that it may call back *)
+    @ List.filter_map (fun (f, g) -> if f = p.id then Some g else None) edges
+  in
+  (* the strongly connected components of the call graph (Tarjan): a
+     component (a recursion) has the level 1 + the highest level of the
+     components it calls, 0 without calls; within a component the
+     procedures come in the order in which the depth-first search finishes
+     them (a callee before its caller, the back edge of the cycle
+     ignored) *)
+  let index = Hashtbl.create 8 and low = Hashtbl.create 8 and on_stack = Hashtbl.create 8 and fin = Hashtbl.create 8 in
+  let stack = ref [] and counter = ref 0 and finished = ref 0 and comp = Hashtbl.create 8 and ncomp = ref 0 in
+  let rec strong (p : Program.proc) =
+    Hashtbl.replace index p.id !counter;
+    Hashtbl.replace low p.id !counter;
+    incr counter;
+    stack := p.id :: !stack;
+    Hashtbl.replace on_stack p.id ();
+    List.iter
+      (fun h ->
+        if not (Hashtbl.mem index h) then (
+          strong (Program.find_proc prog h);
+          Hashtbl.replace low p.id (min (Hashtbl.find low p.id) (Hashtbl.find low h)))
+        else if Hashtbl.mem on_stack h then Hashtbl.replace low p.id (min (Hashtbl.find low p.id) (Hashtbl.find index h)))
+      (reach p);
+    Hashtbl.replace fin p.id !finished;
+    incr finished;
+    if Hashtbl.find low p.id = Hashtbl.find index p.id then (
+      let rec pop () =
+        match !stack with
+        | h :: rest ->
+            stack := rest;
+            Hashtbl.remove on_stack h;
+            Hashtbl.replace comp h !ncomp;
+            if h <> p.id then pop ()
+        | [] -> ()
+      in
+      pop ();
+      incr ncomp)
+  in
+  let clevel = Hashtbl.create 8 in
+  (* the components are a DAG: this ends *)
+  let rec level_c c =
+    match Hashtbl.find_opt clevel c with
+    | Some l -> l
+    | None ->
+        let members = Hashtbl.fold (fun h c' acc -> if c' = c then h :: acc else acc) comp [] in
+        let l =
+          1
+          + List.fold_left
+              (fun acc h ->
+                List.fold_left
+                  (fun a h' -> match Hashtbl.find_opt comp h' with Some c' when c' <> c -> max a (level_c c') | _ -> a)
+                  acc
+                  (reach (Program.find_proc prog h)))
+              (-1) members
+        in
+        Hashtbl.replace clevel c l;
+        l
+  in
+  fun (p : Program.proc) ->
+    if not (Hashtbl.mem index p.id) then strong p;
+    (level_c (Hashtbl.find comp p.id), Hashtbl.find fin p.id)
+
+
+(** The order of the proofs: the loop records and the assertions (not the
+    assumptions), each after the procedures it calls (by the levels of the
+    call graph, [edges] the calls through unknown code), the variant
+    assertions of a procedure first, body specifications before the other
+    assertions about the procedures on a cycle with them. *)
+let schedule (prog : program) (edges : (int * int) list) (recs : record list) (goals : Parse.goal list) =
+  let lvl = level_of prog edges in
+  let is_variant (g : Parse.goal) = variant_of prog g.gform <> None in
+  (* a body specification is proved before the other assertions about the
+     procedures on a cycle with its procedure: they use it *)
+  let specified = List.filter_map (fun (g : Parse.goal) -> Option.map (fun b -> b.bproc) (body_spec_of prog g.gform)) goals in
+  let on_cycle_with f h = h = f || (List.mem h (reachable prog edges f) && List.mem f (reachable prog edges h)) in
+  let goal_level (g : Parse.goal) =
+    match g.gform with
+    | Imp (a, _) -> (
+        match pre_proc a with
+        | Some f when Program.declared prog f || List.mem_assoc f edges ->
+            let l = lvl (Program.find_proc prog f) in
+            (* the assertions about a procedure with a body specification
+               on a cycle last: they may need no recursion once the others
+               are proved *)
+            let on_cycle = List.exists (fun h -> h <> f && List.mem f (reachable prog edges h)) (reachable prog edges f) in
+            if body_spec_of prog g.gform <> None then (0, l)
+            else if List.mem_assoc f edges && on_cycle then (2, l)
+            else if List.exists (on_cycle_with f) specified then (1, l)
+            else (0, l)
+        | _ -> (3, (0, 0)))
+    | _ -> (3, (0, 0))
+  in
+  (* an invariant of the frames of the iterations (record.frame)
+     follows from the contracts of its procedure: its record comes after
+     the other assertions of the procedure, and the assertion it comes from
+     after it *)
+  let frame_rec (g : Parse.goal) = List.exists (fun (r : record) -> r.frame && r.rname = g.gname) recs in
+  let items =
+    List.map (fun (r : record) -> (((0, lvl r.g), if r.frame then 2 else 0), `Rec r)) recs
+    @ List.map (fun g -> ((goal_level g, if is_variant g then -1 else if frame_rec g then 3 else 1), `Goal g)) goals
+  in
+  List.map snd (List.stable_sort (fun (a, _) (b, _) -> compare a b) items)
