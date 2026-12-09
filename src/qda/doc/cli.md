@@ -66,7 +66,11 @@ When running `cyclist qda prove FILE`, Cyclist prints results in four stages:
    * `VERIFIED CONDITIONALLY (2 proved | assuming: cardRet, pinRet, ...)` —
      Proved under the listed unproved assumptions.
    * `FAILURE (3 proved, 1 failed, 1 timeout)` — Verification failed (zero
-     counts are omitted).
+     counts are omitted). A failed or timed-out assertion is not shown to be
+     false and there are bounds limiting the proof search
+     (see [When a Proof Fails](#when-a-proof-fails)). Soundness implies
+     FAILURE when hitting e.g. the loop unroll bound without closing the
+     proof, *unlike* in bounded model checking.
    * `FAILURE (4 proved | adt_sort.qda unverified)` — A file read is not
      proved.
 

@@ -710,3 +710,10 @@ letters in a state) and does not enter a recursive call that no hypothesis is
 about. A basic dependent assertion is given up after `--symex-nodes` (2000)
 search nodes (an unrolled loop branches at every `if`); rule applications per
 branch are bounded by `--symex-fuel`, and solver queries by `--rlimit`.
+
+> **Note:** The bounds limit the proof search, not the executions: this is
+> not bounded model checking, which ignores longer executions (unsound for
+> them). A branch beyond `--unroll` is not proved, so the attempt fails; a
+> proof covers every execution, loops and recursion by induction. The
+> prover is sound but not complete: a failure does not mean that the
+> assertion is false.
