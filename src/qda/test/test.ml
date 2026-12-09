@@ -230,7 +230,26 @@ let () =
   report
     (match Parse.parse_input_file (Filename.concat dir "d.qda") with i -> List.exists (fun (g : Parse.goal) -> g.gname = "t" && g.gassume) i.goals | exception _ -> false)
     "use_proved: a chain" "";
-  List.iter (fun n -> Sys.remove (Filename.concat dir n)) [ "p.repeat"; "a.qda"; "b.qda"; "c.qda"; "d.qda"; "e.qda" ];
+  (* c ? t : t' between -> and ||: equal formulas parse equally, and the
+     printed formula parses to itself *)
+  write "q.repeat" "fn F(x, y)\n";
+  write "q.qda"
+    ("program \"q.repeat\";\n"
+    ^ "assert a1: x == 1 -> y == 1 ? 1 : 0;\nassert a2: x == 1 -> (y == 1 ? 1 : 0);\n"
+    ^ "assert a3: (x == 1 -> y == 1) ? 1 : 0;\n"
+    ^ "assert b1: x == 1 || y == 1 ? x : y;\nassert b2: (x == 1 || y == 1) ? x : y;\n"
+    ^ "assert c1: x == 1 ? 1 : y == 1 ? 2 : 0;\nassert c2: x == 1 ? 1 : (y == 1 ? 2 : 0);\n");
+  let forms n = List.map (fun (g : Parse.goal) -> (g.gname, g.gform)) (Parse.parse_input_file (Filename.concat dir n)).goals in
+  let fs = forms "q.qda" in
+  let f n = List.assoc n fs in
+  report (f "a1" = f "a2" && f "a1" <> f "a3") "?: binds stronger than ->" (Ast.string_of_form (f "a1"));
+  report (f "b1" = f "b2") "?: binds weaker than ||" (Ast.string_of_form (f "b1"));
+  report (f "c1" = f "c2") "?: is right-associative" (Ast.string_of_form (f "c1"));
+  write "r.qda"
+    ("program \"q.repeat\";\n"
+    ^ String.concat "" (List.map (fun (n, g) -> "assert " ^ n ^ ": " ^ Ast.string_of_form g ^ ";\n") fs));
+  report (forms "r.qda" = fs) "?: printed and parsed again" "";
+  List.iter (fun n -> Sys.remove (Filename.concat dir n)) [ "p.repeat"; "a.qda"; "b.qda"; "c.qda"; "d.qda"; "e.qda"; "q.repeat"; "q.qda"; "r.qda" ];
   Unix.rmdir dir;
 
   if !failures > 0 then (

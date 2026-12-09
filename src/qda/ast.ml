@@ -30,7 +30,7 @@ type st = { base : sbase; path : letter list }
 type rel =
   | RLet of letter
   | RAny
-  | RNum  (** num : the lines 0, ..., n_F - 2 of the frame u: any but # and $ (extension) *)
+  | RNum  (** num : the lines 0, ..., n_F - 2 of the frame u: any but # and $ (∘ in the paper) *)
   | RHash  (** # : the return state u.n_F of the frame u (Def. 3.2 of [1]) *)
   | RDollar  (** $ : the last line u.(n_F - 1) of the frame u *)
   | REmpty
@@ -234,7 +234,9 @@ and string_of_cmp = function
   | Lt -> "<"
   | Eq -> u "==" "="
 
-(* precedence levels: 1 <->, 2 ->, 3 ||, 4 &&, 5 !, 6 cmp, 7 + -, 8 *, 9 unary *)
+(* precedence levels: 1 <->, 2 ->, 3 ||, 4 &&, 5 !, 6 cmp, 7 + -, 8 *, 9 unary;
+   c ? t : t' (between -> and ||) is printed in parentheses, its condition
+   at level 3 *)
 let rec pt prec t =
   let paren p s = if prec > p then "(" ^ s ^ ")" else s in
   match t with
@@ -255,7 +257,7 @@ let rec pt prec t =
   | Abs a -> "abs(" ^ pt 0 a ^ ")"
   | Neg a -> paren 9 ("-" ^ pt 9 a)
   | Cond f -> "(" ^ pf 0 f ^ ")"
-  | Ite (f, a, b) -> "(" ^ pf 0 f ^ " ? " ^ pt 0 a ^ " : " ^ pt 0 b ^ ")"
+  | Ite (f, a, b) -> "(" ^ pf 3 f ^ " ? " ^ pt 0 a ^ " : " ^ pt 0 b ^ ")"
   | Sel (d, i) -> string_of_des d ^ "[" ^ pt 0 i ^ "]"
 
 and pf prec f =

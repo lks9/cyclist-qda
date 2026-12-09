@@ -672,7 +672,7 @@ let mem_any_l (s : Seq.t) f =
       | None -> fail "in-any-L: procedure of %s unknown" (string_of_st t))
   | _ -> fail "in-any-L"
 
-(** in-num-L (extension, doc/calculus.md): with tar(t) = F in the
+(** in-num-L (doc/calculus.md): with tar(t) = F in the
     antecedent, t' in t.num splits into t' in t.i for the lines
     i in {0, ..., n_F - 2} (no premise if n_F < 2). *)
 let mem_num_l (s : Seq.t) f =
@@ -687,7 +687,7 @@ let mem_num_l (s : Seq.t) f =
       | None -> fail "in-num-L: procedure of %s unknown" (string_of_st t))
   | _ -> fail "in-num-L"
 
-(** in-num-R (extension, doc/calculus.md): with tar(t) = F in the
+(** in-num-R (doc/calculus.md): with tar(t) = F in the
     antecedent, t' in t.num follows from t' in t.i for a line
     i < n_F - 1. *)
 let mem_num_r (s : Seq.t) f i =

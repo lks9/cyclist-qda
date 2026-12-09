@@ -35,7 +35,7 @@ cyclist qda run examples/qda/sorting/quick.repeat QSORT 'a=[3,1,2]' lo=0 hi=3
   `.verified` checksums, what to do when a proof fails, resource budgets, and
   search-bound flags.
 * **[Proof Calculus](doc/calculus.md)** — Primitive rules, machine-checked
-  derived rule schemas, and extensions (`repeat`, integer ops, `num`).
+  derived rule schemas, and extensions (`repeat`, integer ops).
 * **[Proof Search Strategy](doc/strategy.md)** — How `Plan`, `Logic`, and
   `Symex` decompose specifications into lemmas and basic dependent assertions.
 * **[Future Work](doc/future.md)** — Known gaps and planned improvements.

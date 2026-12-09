@@ -11,7 +11,8 @@ names follow [1].
 * [Rule Kinds & Layer Separation](#rule-kinds--layer-separation)
 * [Primitive Rules (`Kernel`)](#primitive-rules-kernel)
   * [Core Logical & Membership Rules](#core-logical--membership-rules)
-  * [Calculus Extensions (`in-any*`, `num`, `use_proved`)](#calculus-extensions-in-any-num-use_proved)
+  * [The Relation `∘` (`num`)](#the-relation--num)
+  * [Calculus Extensions (`in-any*`, `use_proved`)](#calculus-extensions-in-any-use_proved)
 * [Program Rules](#program-rules)
   * [The Letters `#` and `$` (Extension)](#the-letters--and--extension)
   * [Rule Mapping (Fig. 4 of [1])](#rule-mapping-fig-4-of-1)
@@ -109,7 +110,35 @@ forall k. A  :=  !exists k. !A
 
 ---
 
-### Calculus Extensions (`in-any*`, `num`, `use_proved`)
+### The Relation `∘` (`num`)
+
+For a frame `u` with `tar(u) = F`, `u.num` denotes `{u.0, ..., u.(n_F - 2)}`—all
+letters of `any` except `#` (`n_F`) and `$` (`n_F - 1`), i.e., steps into
+lines of the frame rather than out of the frame or into the next iteration.
+Its rules are `Kernel.mem_num_l` and `Kernel.mem_num_r`, given
+`@tau &tar == F` in `Gamma` (read from the program, as the side conditions of
+the program rules):
+
+```text
+Gamma, tau' in tau.0 => Delta   ...   Gamma, tau' in tau.(n_F - 2) => Delta
+--------------------------------------------------------------------------- in-num-L
+Gamma, tau' in tau.num => Delta
+
+Gamma => tau' in tau.i, Delta
+-------------------------------- in-num-R  (0 <= i < n_F - 1)
+Gamma => tau' in tau.num, Delta
+```
+
+* `in-num-L` has zero premises when `n_F < 2`.
+* **Soundness:** By the semantics of `num`. At a frame of `F`, `num` is the
+  relation `0 | ... | (n_F - 2)`, and the rules are those of this relation
+  (`in-u-L`, `in-u-R`).
+* Like `any`, `num` gives one formula for the frames of every procedure
+  (used by `oneDispense` in `examples/qda/interactive/atm.qda`).
+
+---
+
+### Calculus Extensions (`in-any*`, `use_proved`)
 
 #### Transitivity of `any*` (`in-any*`)
 
@@ -139,32 +168,6 @@ Gamma, tau' in tau.alpha, sigma in tau'.(any*) => Delta
 * **Use:** Currently unused by the provers, as hypotheses about the frames
   below are derived at frames that are words below (see
   [strategy.md](strategy.md#hypotheses-about-the-frames-below)).
-
-#### Frame Line Relation (`num` / `∘`)
-
-For a frame `u` with `tar(u) = F`, `u.num` denotes `{u.0, ..., u.(n_F - 2)}`—all
-letters of `any` except `#` (`n_F`) and `$` (`n_F - 1`), i.e., steps into
-lines of the frame rather than out of the frame or into the next iteration.
-Its rules are `Kernel.mem_num_l` and `Kernel.mem_num_r`, given
-`@tau &tar == F` in `Gamma` (read from the program, as the side conditions of
-the program rules):
-
-```text
-Gamma, tau' in tau.0 => Delta   ...   Gamma, tau' in tau.(n_F - 2) => Delta
---------------------------------------------------------------------------- in-num-L
-Gamma, tau' in tau.num => Delta
-
-Gamma => tau' in tau.i, Delta
--------------------------------- in-num-R  (0 <= i < n_F - 1)
-Gamma => tau' in tau.num, Delta
-```
-
-* `in-num-L` has zero premises when `n_F < 2`.
-* **Soundness:** By the semantics of `num`. At a frame of `F`, `num` is the
-  relation `0 | ... | (n_F - 2)`, and the rules are those of this relation
-  (`in-u-L`, `in-u-R`).
-* Like `any`, `num` gives one formula for the frames of every procedure
-  (used by `oneDispense` in `examples/qda/interactive/atm.qda`).
 
 #### Modular Composition (`use_proved`)
 
@@ -275,7 +278,7 @@ returns (App. K of [1]):
 | `pred-call` | Symbolic execution | `pred_call` (`Q(tau.i.#)`) |
 | `if` | Branching | `if_` (`Q(tau.#)` in the first premise) |
 | `in-any-L` (`∈•L`) | Branching | `mem_any_l` (letters `0, ..., n_F - 1, #`) |
-| `in-num-L` (`∈∘L`, ext.) | Branching | `mem_num_l` (letters `0, ..., n_F - 2`) |
+| `in-num-L` (`∈∘L`) | Branching | `mem_num_l` (letters `0, ..., n_F - 2`) |
 | `tar-norm` (ext.) | Symbolic execution | `tar_norm` |
 | `pred-return` | Branching | `pred_return` |
 | `in-o-tar` (`∈otar`) | Branching | `mem_o_tar` |

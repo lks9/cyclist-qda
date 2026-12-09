@@ -184,21 +184,25 @@ let p_stx p =
   b
 
 (* c ? t : t' (a term), weaker than every other operator *)
-let rec p_expr p =
-  let c = p_iff p in
-  if accept p "?" then (
-    let t = p_expr p in
-    expect p ":";
-    ETern (c, t, p_expr p))
-  else c
+let rec p_expr p = p_iff p
 
 and p_iff p =
   let a = p_imp p in
   if accept p "<->" then EBin ("<->", a, p_iff p) else a
 
 and p_imp p =
-  let a = p_or p in
+  let a = p_tern p in
   if accept p "->" then EBin ("->", a, p_imp p) else a
+
+(* c ? t : t', between -> and || (as in C, which has no -> and <->):
+   a -> c ? t : t' is a -> (c ? t : t'); right-associative *)
+and p_tern p =
+  let c = p_or p in
+  if accept p "?" then (
+    let t = p_expr p in
+    expect p ":";
+    ETern (c, t, p_tern p))
+  else c
 
 and p_or p =
   let a = ref (p_and p) in

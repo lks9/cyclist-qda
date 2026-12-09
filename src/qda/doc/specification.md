@@ -123,39 +123,51 @@ Listed from **weakest** to **strongest** precedence:
 
 | QDA Notation [1] | ASCII Syntax | Notes |
 | :--- | :--- | :--- |
-| `φ ↔ ψ`, `φ → ψ` | `phi <-> psi`, `phi -> psi` | Logical equivalence and implication |
-| `φ ∨ ψ`, `φ ∧ ψ`, `¬φ` | `phi \|\| psi`, `phi && psi`, `!phi` | Disjunction, conjunction, negation |
+| `φ ↔ ψ`, `φ → ψ` | `phi <-> psi`, `phi -> psi` | Logical equivalence and implication (right-associative) |
+| | `phi ? t : t'` | Conditional term (right-associative, as in C) |
+| `φ ∨ ψ`, `φ ∧ ψ` | `phi \|\| psi`, `phi && psi` | Disjunction, conjunction (`&&` binds stronger) |
+| `¬φ` | `!phi` | Negation |
 | `∃k. φ`, `∀k. φ` | `exists k. phi`, `forall k. phi` | First-order integer quantification |
 | `∃⟨α⟩σ. φ`, `∀[α]σ. φ` | `exists<alpha> s. phi`, `forall[alpha] s. phi` | State-binding modalities |
 | `↓σ φ` | `here s. phi` | Nominal binder (binds current state to `s`) |
-| `σ` (nominal) | `s` | Bound state variable used as a formula |
 | `⟨α⟩φ`, `[α]φ` | `<alpha>phi`, `[alpha]phi` | Diamond and box modalities |
-| `@σ φ`, `@σ t` | `@s phi`, `@s t` | Evaluate formula or term at state `s` |
-| `t ≤ t'`, `<`, `=`, ... | `t <= t'`, `<`, `==`, `!=`, `>=`, `>` | Arithmetic comparisons |
+| `t ≤ t'`, `<`, `=`, ... | `t <= t'`, `<`, `==`, `!=`, `>=`, `>` | Arithmetic comparisons (not associative) |
 | `tar = F`, `tar ≠ F` | `&tar == F`, `&tar != F` | Procedure of the current frame (`F` a procedure) |
 | `@σ tar = F` | `@s &tar == F`, `@s &tar != F` | Procedure of the frame `s` |
+| `t + t'`, `-` | `t + t'`, `t - t'`, `t * t'`, `-t` | Standard arithmetic (`*` binds stronger, unary `-` strongest) |
+| | `t / t'`, `t % t'`, `abs(t)` | SMT-LIB integer ops ([calculus.md](calculus.md#integer-operations-extension)) |
 | `x[t]`, `x` | `x[t]`, `x` (`= x[0]`) | Array element access |
-| `t + t'`, `-`, `·` | `t + t'`, `t - t'`, `t * t'`, `-t` | Standard arithmetic |
-| `t div t'`, `t mod t'`, `\|t\|` | `t / t'`, `t % t'`, `abs(t)` | SMT-LIB integer ops ([calculus.md](calculus.md#integer-operations-extension)) |
-| `ite(φ, t, t')` | `phi ? t : t'` | Conditional term (weakest precedence, as in C) |
-| `t ≠ 0`, `ite(φ, 1, 0)` | `t` (as formula), `phi` (as term) | Implicit C-style bool/int coercion |
+| `@σ φ`, `@σ t` | `@s phi`, `@s t` | Evaluate formula or term at state `s` |
+| `σ` (nominal) | `s` | Bound state variable used as a formula |
 | `Perm(A, B, l, h)` | `Perm(a, @s a, l, h)` | Array permutation over `[l, h)` |
 | `TRUE`, `FALSE` | `TRUE`, `FALSE` | Boolean constants |
+| | `t` (as formula), `phi` (as term) | Implicit C-style bool/int coercion |
+
+* **Prefix operators:** `!`, `<alpha>` and `[alpha]` apply to what follows up
+  to the next `&&`, `||`, `->`, `<->` or `?`: `<0>x == 1 && y` is
+  `(<0>(x == 1)) && y`. The body of a binder (`exists`, `forall`, `here`)
+  after its `.` extends as far right as possible: `forall k. A -> B` is
+  `forall k. (A -> B)`.
+* **`@s`** applies to an atom: `@s x + 1` is `(@s x) + 1`, and
+  `@s &tar == F` is `(@s &tar) == F`. A compound formula or term needs
+  parentheses: `@s (x < y)`, `@s (x + 1)` (`@s a[i]` is `@s (a[i])`).
 
 ### Path Relations
 
-| Syntax | Meaning |
-| :--- | :--- |
-| `0`, `1`, ... | Program line numbers |
-| `$` | Next iteration (the last line: a `repeat` or a tail call) |
-| `#` | Procedure return |
-| `any` | Any letter (rendered as `•` in Unicode output) |
-| `num` | Any letter except `#` and `$`—i.e., line `0 .. n_F - 2` of the frame (rendered as `∘`; an extension, see [calculus.md](calculus.md)) |
-| `eps` | Empty path; as a state, the root |
-| `empty` | Empty relation |
-| `alpha.beta` | Sequential composition |
-| `alpha \| beta` | Choice / union |
-| `alpha*` | Kleene star (zero or more steps) |
+Listed from **strongest** to **weakest** precedence of the operators:
+
+| QDA Notation [1] | ASCII Syntax | Meaning |
+| :--- | :--- | :--- |
+| `0`, `1`, ... | `0`, `1`, ... | Program line numbers |
+| `$` | `$` | Next iteration (the last line: a `repeat` or a tail call) |
+| `#` | `#` | Procedure return |
+| `•` | `any` | Any letter |
+| `∘` | `num` | Any letter except `#` and `$`—i.e., line `0 .. n_F - 2` of the frame (see [calculus.md](calculus.md#the-relation--num)) |
+| `ε` | `eps` | Empty path; as a state, the root |
+| `∅` | `empty` | Empty relation |
+| `α*` | `alpha*` | Kleene star (zero or more steps) |
+| `α.β` | `alpha.beta` | Sequential composition |
+| `α ∪ β` | `alpha \| beta` | Choice / union |
 
 Relations may be grouped with parentheses.
 
