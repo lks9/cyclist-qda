@@ -53,15 +53,16 @@ Verifying a program against a QDA specification happens in three steps:
                      │
                      ▼
         ┌─────────────────────────┐
-        │   1. Planning (Plan)    │  Extracts loops, invariants,
-        └────────────┬────────────┘  exit conditions, and variants
-                     │
+        │   1. Planning           │  Extracts loops, invariants,
+        │      (Plan)             │  exit conditions, and variants
+        └────────────┬────────────┘
+                     │  formulas & terms of the lemmas
                      ▼
         ┌─────────────────────────┐
         │  2. Cyclic Prover       │  Orders assertions bottom-up;
         │     (Logic / Cyclist)   │  handles induction & recursion
         └────────────┬────────────┘
-                     │  leaves = loop-free proof obligations
+                     │  loop-free proof obligations
                      ▼
         ┌─────────────────────────┐
         │  3. Symbolic Execution  │  Steps through program lines
@@ -70,19 +71,26 @@ Verifying a program against a QDA specification happens in three steps:
 ```
 
 1. **Planning (`Plan`):** The planner reads your assertions to identify loops,
-   loop invariants, exit conditions, and termination measures.
+   loop invariants, exit conditions, and termination measures. It generates
+   the formulas and terms the later steps work with: for each loop or
+   recursion the invariant with the frame equations, the exit assertion,
+   the hypotheses about the frames below, the candidate termination terms,
+   and the parameters of the lemmas.
 2. **Cyclic Reasoning (`Logic`):** Assertions are ordered from bottom to top
    along the call graph so helper procedures are verified before their
    callers. Instead of reasoning about code and induction at the same time,
    the cyclic prover handles all high-level logic—such as loop induction,
    recursion, and termination—on its own. Whenever it reaches a point that
-   depends on actual program statements (like checking that a loop invariant
+   depends on the actual program code (like checking that a loop invariant
    holds across one iteration), it leaves that check as a small, cycle-free
-   subgoal called a *basic dependent assertion* [2].
-3. **Symbolic Execution (`Symex`):** Each basic dependent assertion is handed
-   to the symbolic execution engine, which steps through the concrete lines of
-   the `Repeat_arr` program, explores branches, and uses the Z3 SMT solver to
-   verify array and arithmetic facts.
+   subgoal called a *basic dependent assertion* [2]. It builds these sequents
+   from the formulas and terms of `Plan`, with the frames, labels and
+   hypotheses they need.
+3. **Symbolic Execution (`Symex`):** Each basic dependent assertion is
+   handled by forward symbolic execution, which steps through program states
+   and explores branches. Expressions are evaluated backward along
+   execution states. SMT solver calls handle array theory and arithmetic.
+   The symex prover does not use cyclic reasoning or induction.
 
 This split keeps the rules for program statements out of the cyclic proofs,
 while Cyclist's soundness checker guarantees that every inductive cycle is
