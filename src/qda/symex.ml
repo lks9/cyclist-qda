@@ -159,9 +159,6 @@ let rec entry_antecedent = function
     just adds facts. *)
 let rec has_dia = function
   | Dia _ -> true
-  (* [any*] summarises all frames below (doc/strategy.md, "Frames below a
-     frame") *)
-  | Box (RStar RAny, _) | AllB (RStar RAny, _, _) -> true
   | And (a, b) | Or (a, b) | Imp (a, b) | Iff (a, b) -> has_dia a || has_dia b
   | Not a | ExI (_, a) | AllI (_, a) | At (_, a) -> has_dia a
   | ExB (_, _, a) | AllB (_, _, a) | Box (_, a) -> has_dia a

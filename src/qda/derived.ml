@@ -54,6 +54,11 @@ let defn = function
 
 let schemas : (string, schema) Hashtbl.t = Hashtbl.create 64
 
+(** The key of a word in the key of a schema: with the parentheses of the
+    sequences, since the schema of [a.(b.c)] is not one of [(a.b).c]
+    (string_of_rel prints both as a.b.c) *)
+let rec word_key = function RSeq (a, b) -> "(" ^ word_key a ^ "." ^ word_key b ^ ")" | r -> string_of_rel r
+
 (** The schema [key], made by [build] on first use. *)
 let schema key (build : unit -> string * Seq.t * Seq.t list * tac) =
   match Hashtbl.find_opt schemas key with
@@ -455,7 +460,7 @@ let elim_word x t r (k : tac) : tac =
    ?r) and their specialisations to a word r *)
 let binder_l_schema kind r =
   let word = word_of r in
-  let key = kind ^ (match word with Some _ -> " " ^ string_of_rel r | None -> "") in
+  let key = kind ^ (match word with Some _ -> " " ^ word_key r | None -> "") in
   schema key (fun () ->
       let r' = match word with Some _ -> r | None -> rr in
       let fin x = match word with Some w -> st_word t_ w | None -> x in
@@ -505,7 +510,7 @@ let binder_l ?fresh (s : Seq.t) f =
    forall-k-R, and their specialisations to a word r *)
 let binder_r_schema kind r =
   let word = match kind with "forall-k-R" -> None | _ -> word_of r in
-  let key = kind ^ (match word with Some _ -> " " ^ string_of_rel r | None -> "") in
+  let key = kind ^ (match word with Some _ -> " " ^ word_key r | None -> "") in
   schema key (fun () ->
       let r' = match word with Some _ -> r | None -> rr in
       let fin x = match word with Some w -> st_word t_ w | None -> x in

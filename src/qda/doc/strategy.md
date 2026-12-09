@@ -412,8 +412,10 @@ steps make this work, both one level deep:
   recursion) gives `[any*] psi` at `t.i`; `[alpha]L` instantiates it at
   the states below `t.i` (`x in t.i.(any*)`, also below a state of such
   an atom: matching the member derives the atom). A hypothesis with
-  `[any*]` summarises its frame, as one with a diamond: the body is not
-  executed.
+  `[any*]` only adds facts: it does not summarise its frame (only a
+  diamond does), and the body is executed, since a contract about all
+  frames below (as "no payout") says nothing about the calls that other
+  assertions are about.
 
 In the cyclic prover, a goal `[any*] psi` of the recursion's own contract
 stays whole (it is what the body *body* and the hypotheses at the calls
