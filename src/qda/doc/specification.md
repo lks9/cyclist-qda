@@ -351,7 +351,7 @@ proves its `CMP` correct (`cmpPost`), and with it the contract of `SORT`
   `fold.qda`).
 * **Checksum verification:** Every imported file must be verified (tracked by
   its `.verified` checksum record; see
-  [cli.md](cli.md#verified-records--proof-inspection)). The final verdict lists any
+  [cli.md](cli.md#when-a-proof-fails)). The final verdict lists any
   assumptions from imported files that are not proved here.
 
 ### Instantiating Abstract Relations & `extern` Procedures

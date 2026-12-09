@@ -8,7 +8,7 @@ References `[n]` refer to [../README.md](../README.md#references).
 
 * [Commands](#commands)
 * [Verdicts & Output Format](#verdicts--output-format)
-* [`.verified` Records & Proof Inspection](#verified-records--proof-inspection)
+* [Proof Inspection](#proof-inspection)
 * [When a Proof Fails](#when-a-proof-fails)
 * [Options (`cyclist qda prove`)](#options-cyclist-qda-prove)
   * [Output](#output)
@@ -65,8 +65,8 @@ When running `cyclist qda prove FILE`, Cyclist prints results in four stages:
      relations that satisfies them).
    * `VERIFIED CONDITIONALLY (2 proved | assuming: cardRet, pinRet, ...)` —
      Proved under the listed unproved assumptions.
-   * `FAILURE (3 proved, 1 failed, 1 timeout)` — Verification failed (zero
-     counts are omitted). A failed or timed-out assertion is not shown to be
+   * `FAILURE (3 proved, 1 failed, 1 timeout)` — Verification failed.
+     A failed or timed-out assertion is not shown to be
      false and there are bounds limiting the proof search
      (see [When a Proof Fails](#when-a-proof-fails)). Soundness implies
      FAILURE when hitting e.g. the loop unroll bound without closing the
@@ -80,12 +80,8 @@ When running `cyclist qda prove FILE`, Cyclist prints results in four stages:
 
 ---
 
-## `.verified` Records & Proof Inspection
+## Proof Inspection
 
-* **Checksum records (`FILE.verified`):** An imported file counts as proved
-  if its `FILE.verified` record matches the checksum of its current contents,
-  its `.repeat` program, and the files it reads. A run that verifies a file
-  automatically writes this record.
 * **Recursive verification (`--recursive`):** Proves the files read by
   `use_proved` first, each by a run of its own with the same options.
   Without it, a file read must be proved already; otherwise the verdict is
@@ -137,8 +133,13 @@ have been too small, or the prover may need a helper assertion. In order:
      if the proof needs a fact about `G` that no assertion states;
    * a variant assertion, if termination is not found
      ([specification.md](specification.md#termination-variants)).
-5. **Imported file unverified:** For `FAILURE (… | FILE unverified)`, prove
-   `FILE` first, or pass `--recursive`.
+5. **Imported file unverified:** For `FAILURE (… | FILE.qda unverified)`, prove
+   the `FILE.qda` first, or pass `--recursive`. It got imported by
+   `use_proved "FILE.qda";` and counts as proved if its checksum file
+   `FILE.qda.verified` matches the current checksum. The
+   checksum comes from `FILE.qda`, and all programs and all specifications
+   it depends on. A run that verifies a file automatically writes this
+   record.
 
 The negative examples (`examples/qda/*/negative/`) show typical failures,
 each with the reason in its header comment.
