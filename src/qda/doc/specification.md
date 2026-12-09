@@ -14,6 +14,7 @@ execution of the program (see `examples/qda/`).
 * [Input File Structure](#input-file-structure)
 * [States & Paths](#states--paths)
 * [Formulas & Path Relations](#formulas--path-relations)
+* [Contracts & Invariants](#contracts--invariants)
 * [Termination Variants](#termination-variants)
 * [Relations, Axioms & Assumptions](#relations-axioms--assumptions)
 * [File-Level Search Options](#file-level-search-options)
@@ -36,8 +37,7 @@ assert sortPost: sortPre -> exists<0> old.
   relative to the `.qda` file).
 * **`define`:** Introduces abbreviations for formulas or terms, expanded with
   fresh bound names wherever used.
-* **`assert`:** States a QDA formula to verify. Every QDA formula is
-  accepted, and nothing else is accepted.
+* **`assert`:** States a QDA formula to verify.
 
 ---
 
@@ -170,6 +170,50 @@ Listed from **strongest** to **weakest** precedence of the operators:
 | `α ∪ β` | `alpha \| beta` | Choice / union |
 
 Relations may be grouped with parentheses.
+
+---
+
+## Contracts & Invariants
+
+Any QDA formula may be asserted, but the prover is built for two shapes:
+
+| Shape | Form | Meaning |
+| :--- | :--- | :--- |
+| **Contract** of `F` | `&tar == F && <0>pre -> exists<0> old. <#>post` | Every frame of `F` entered with `pre` returns, with `post` at its return; `@old x` is the value of `x` at the entry. |
+| **Invariant** of a loop | `&tar == F && <0>pre -> [i.$*.0] I` | `I` holds at the entry of every iteration of the loop called at line `i` of `F`. |
+
+For the program `isqrt.repeat` of [States & Paths](#states--paths), where
+`ISQRT` calls the loop `BISECT` at line 2:
+
+```qda
+assert_helper bisectInv: &tar == ISQRT && <0>(0 <= n)
+  -> [2.$*.0](lo < hi && lo * lo <= n && n < hi * hi);
+assert isqrtRet: &tar == ISQRT && <0>(0 <= n)
+  -> <#>(lo * lo <= n && n < (lo + 1) * (lo + 1));
+```
+
+The prover proves `bisectInv` by induction over the iterations (Lemma 8.1
+of [1]); at the exit of the loop (`hi <= lo + 1`), the invariant gives the
+contract `isqrtRet`. (`examples/qda/arith/isqrt.qda` states a contract of
+`BISECT` instead, which serves the same purpose.)
+
+* **`<#>` and `[#]`:** `<#>post` includes termination; `[#]post` only says
+  that `post` holds if the frame returns.
+* **Use:** Once proved, a contract is used at every call of `F` instead of
+  executing `F`. Assertions are proved bottom-up along the call graph:
+  those about a callee before those about its callers.
+* **Helpers:** Invariants and other intermediate assertions are usually
+  `assert_helper`: they are proved and used like assertions, but not
+  exported by [`use_proved`](#modular-verification-use_proved).
+* **More forms**
+  ([strategy.md](strategy.md#extracting-invariants--exit-assertions)): an
+  invariant at the loop's own frame (`&tar == G -> exists<0> e. [$*.0] I`),
+  invariants of nested loops (`examples/qda/sorting/insertion_sort.qda`),
+  the return of a loop (`[i.#] R`), and the iterations' frames as a whole
+  (`[$*] psi`, which needs no variant, e.g., for a loop that never ends).
+
+A contract of a loop or recursion also needs a termination variant: found
+automatically or stated as below.
 
 ---
 
