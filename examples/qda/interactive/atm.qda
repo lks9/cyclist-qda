@@ -9,10 +9,6 @@
 
 program "atm.repeat";
 
-// (8b) branches more than the default budget of symbolic execution
-// allows: the contracts of AUTHENTICATE split every path at its return
-options --symex-nodes 5000;
-
 // --- the loop of the PIN ---------------------------------------------------
 
 // if AUTHENTICATE returns (the bank need not), then with a valid PIN or with no
@@ -72,34 +68,25 @@ assert_helper oneDispense: &tar == PAY_CHECKED
 
 // (8b) one payout at most per customer, if the unknown code never pays
 // out itself (rely): no frame below a call of the input, the bank or the
-// hardware calls DISPENSE, other than the frame of DISPENSE itself; each
-// assertion relies on this for the procedures it reaches
+// hardware calls DISPENSE, other than the frame of DISPENSE itself (the
+// frames below it: any.any*). The rely is a box by the paths of these
+// calls; a procedure relies on those of its own frame.
 define NoPay := &tar != DISPENSE;
-define RCard := [any*](&tar == READ_CARD -> [any*]NoPay);
-define RPin := [any*](&tar == READ_PIN -> [any*]NoPay);
-define RCheck := [any*](&tar == CHECK_PIN -> [any*]NoPay);
-define RRetain := [any*](&tar == RETAIN_CARD -> [any*]NoPay);
-define RAmount := [any*](&tar == READ_AMOUNT -> [any*]NoPay);
-define RBalance := [any*](&tar == READ_BALANCE -> [any*]NoPay);
-define REject := [any*](&tar == EJECT_CARD -> [any*]NoPay);
-define RDispense := [any*](&tar == DISPENSE -> [any.any*]NoPay);
-define RDebit := [any*](&tar == DEBIT -> [any*]NoPay);
 
 // no payout in the procedures that do not pay ...
-assert_helper authNoPay: &tar == AUTHENTICATE && RPin && RCheck -> [any*]NoPay;
-assert_helper retainNoPay: &tar == RETAIN_CHECK && RRetain -> [any*]NoPay;
+assert_helper authNoPay: &tar == AUTHENTICATE && [$*.(1 | 2).any*]NoPay -> [any*]NoPay;
+assert_helper retainNoPay: &tar == RETAIN_CHECK && [1.any*]NoPay -> [any*]NoPay;
 
 // ... one at most in those that do: every call of DISPENSE below is the
 // call s ...
 define OnePay := forall[any*] s. (@s &tar == DISPENSE -> [any*](&tar == DISPENSE -> s));
 
-assert_helper payOnce: &tar == PAY_CHECKED && RDispense && RDebit -> OnePay;
-assert_helper withdrawOnce: &tar == WITHDRAW_CHECKED && RAmount && RBalance && REject && RDispense && RDebit
-  -> OnePay;
+assert_helper payOnce: &tar == PAY_CHECKED && [(1.any | 3).any*]NoPay -> OnePay;
+assert_helper withdrawOnce: &tar == WITHDRAW_CHECKED && [(1 | 2 | 3 | 4.(1.any | 3)).any*]NoPay -> OnePay;
 
 // ... and so in an iteration of ATM (its lines, not the next iteration at
-// $)
-assert onceEach: &tar == ATM && RCard && RPin && RCheck && RRetain && RAmount && RBalance && REject && RDispense && RDebit
+// $), with the rely for all calls of unknown code (DISPENSE at $*.4.4.1)
+assert onceEach: &tar == ATM && [$*.(0 | 2.$*.(1 | 2) | 3.1 | 4.(1 | 2 | 3 | 4.(1.any | 3))).any*]NoPay
   -> forall[num.any*] s. (@s &tar == DISPENSE -> [num.any*](&tar == DISPENSE -> s));
 
 // (9) the cash in the machine never becomes negative, for no customer:
