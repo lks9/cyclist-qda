@@ -7,7 +7,7 @@
 // under the assumption cmpSpec that CMP is a comparison. It holds for every
 // interpretation of Ord that satisfies the axioms and every implementation
 // of CMP that satisfies cmpSpec; adt_sort_asc.qda and adt_sort_desc.qda
-// read it (assume_file) for an implementation of CMP each: there cmpSpec
+// read it (use_proved) for an implementation of CMP each: there cmpSpec
 // is a proof obligation, and adtSortBody holds where the frames of CMP below
 // satisfy it.
 

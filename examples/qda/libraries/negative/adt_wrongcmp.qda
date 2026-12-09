@@ -6,7 +6,7 @@
 
 program "../adt_sort_desc.repeat";
 
-assume_file "../adt_sort.qda";
+use_proved "../adt_sort.qda";
 
 define Ord(x, y) := x <= y;
 

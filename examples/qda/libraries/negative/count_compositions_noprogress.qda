@@ -4,7 +4,7 @@
 
 program "count_compositions_noprogress.repeat";
 
-assume_file "../fold_range.qda";
+use_proved "../fold_range.qda";
 
 assert stepPost: StepPre -> StepPost;
 assert countPost: &tar == COUNT_COMPOSITIONS -> <#>(1 <= count && n <= count);

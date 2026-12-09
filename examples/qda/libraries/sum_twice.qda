@@ -1,10 +1,10 @@
 // The contract of SUM (sumPost) is read from sum.qda, which proves it from
-// the body specification of FOLD that it reads from fold.qda: assume_file
+// the body specification of FOLD that it reads from fold.qda: use_proved
 // reads both (the assertions of sum.qda, and as its assumption foldBody).
 // The result of TWICE follows from sumPost at its two calls.
 
 program "sum_twice.repeat";
 
-assume_file "sum.qda";
+use_proved "sum.qda";
 
 assert twicePost: &tar == TWICE -> <#>(0 <= acc);

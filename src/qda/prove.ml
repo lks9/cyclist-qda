@@ -224,7 +224,7 @@ let cmd =
       value & flag
       & info [ "recursive" ]
           ~doc:
-            "Prove the files read by $(b,assume_file) first, each by a run of its own with the same options. Without \
+            "Prove the files read by $(b,use_proved) first, each by a run of its own with the same options. Without \
              it, a file read must be proved already: its record $(i,FILE).verified, written by a run that verifies \
              it, must have the checksum of its present contents (with its program and the files it reads); \
              otherwise the verdict is $(b,FAILURE).")

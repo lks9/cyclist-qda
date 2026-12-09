@@ -157,7 +157,7 @@ let max_assignments = ref assignments_default
 (** The assertions of the input (for the groups of mutual recursion). *)
 let all_goals : Parse.goal list ref = ref []
 
-(** The assumptions of the input (also those read by assume_file). *)
+(** The assumptions of the input (also those read by use_proved). *)
 let assumed_goals : Parse.goal list ref = ref []
 
 (* ------------------------------------------------------------------------- *)

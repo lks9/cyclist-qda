@@ -210,26 +210,26 @@ let () =
        [ (7, 2, 3, 1); (-7, 2, -4, 1); (7, -2, -3, 1); (-7, -2, 4, 1); (6, 3, 2, 0) ])
     "div and mod are Euclidean" "";
 
-  (* assume_file: each file once (no cycle, no two ways to a file) *)
+  (* use_proved: each file once (no cycle, no two ways to a file) *)
   let dir = Filename.concat (Filename.get_temp_dir_name ()) (Printf.sprintf "qda-test-%d" (Unix.getpid ())) in
   (try Unix.mkdir dir 0o700 with Unix.Unix_error (Unix.EEXIST, _, _) -> ());
   let write n s = let oc = open_out (Filename.concat dir n) in output_string oc s; close_out oc in
   write "p.repeat" "fn F()\n";
-  write "a.qda" "program \"p.repeat\";\nassume_file \"b.qda\";\n";
-  write "b.qda" "program \"p.repeat\";\nassume_file \"a.qda\";\n";
-  write "c.qda" "program \"p.repeat\";\nassume_file \"d.qda\";\nassume_file \"e.qda\";\n";
-  write "d.qda" "program \"p.repeat\";\nassume_file \"e.qda\";\n";
+  write "a.qda" "program \"p.repeat\";\nuse_proved \"b.qda\";\n";
+  write "b.qda" "program \"p.repeat\";\nuse_proved \"a.qda\";\n";
+  write "c.qda" "program \"p.repeat\";\nuse_proved \"d.qda\";\nuse_proved \"e.qda\";\n";
+  write "d.qda" "program \"p.repeat\";\nuse_proved \"e.qda\";\n";
   write "e.qda" "program \"p.repeat\";\nassert t: &tar == F -> TRUE;\n";
   let parse_fails what n =
     match Parse.parse_input_file (Filename.concat dir n) with
     | _ -> report false what "accepted"
     | exception Parse.Parse_error m -> report true what ("rejected (" ^ m ^ ")")
   in
-  parse_fails "assume_file: a cycle" "a.qda";
-  parse_fails "assume_file: two ways to a file" "c.qda";
+  parse_fails "use_proved: a cycle" "a.qda";
+  parse_fails "use_proved: two ways to a file" "c.qda";
   report
     (match Parse.parse_input_file (Filename.concat dir "d.qda") with i -> List.exists (fun (g : Parse.goal) -> g.gname = "t" && g.gassume) i.goals | exception _ -> false)
-    "assume_file: a chain" "";
+    "use_proved: a chain" "";
   List.iter (fun n -> Sys.remove (Filename.concat dir n)) [ "p.repeat"; "a.qda"; "b.qda"; "c.qda"; "d.qda"; "e.qda" ];
   Unix.rmdir dir;
 

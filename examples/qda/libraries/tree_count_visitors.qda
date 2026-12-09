@@ -5,10 +5,10 @@
 
 //
 // The body specifications are read from tree_count_visitors_impl.qda, which proves them for an
-// implementation (assume_file).
+// implementation (use_proved).
 program "tree_count_visitors.repeat";
 
-assume_file "tree_count_visitors_impl.qda";
+use_proved "tree_count_visitors_impl.qda";
 
 
 assert countPost: &tar == COUNT -> <#>(0 <= count && (0 < height -> 1 <= count));

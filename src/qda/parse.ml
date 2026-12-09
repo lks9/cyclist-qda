@@ -774,9 +774,10 @@ let parse_program_files (fs : string list) : program =
      define Name := phi;                an abbreviation (formula or term)
      define Name(x, y) := phi;          ... with parameters
      assert name: phi;                  a QDA formula phi, to prove |=QDA phi
-     assert_helper name: phi;           ... not read by assume_file
+     assert_helper name: phi;           ... not read by use_proved
      assume name: phi;                  a QDA formula, trusted
-     assume_file "file.qda";            the assertions of another file, trusted
+     use_proved "file.qda";             the assertions of another file, proved
+                                        there (its .verified record)
      relation R/n; axiom name: phi;     relation symbols and axioms about them
 
    An abbreviation is expanded where it is used. There are no other items:
@@ -788,7 +789,7 @@ type goal = {
   gform : form;
   gline : int;
   gassume : bool;  (** assume name: phi (not proved, trusted) *)
-  gfile : string option;  (** read by assume_file "gfile" (as written there) *)
+  gfile : string option;  (** read by use_proved "gfile" (as written there) *)
 }
 
 type input = {
@@ -798,8 +799,8 @@ type input = {
   defs : (string * form) list;  (** formula abbreviations without parameters *)
   relations : (string * int) list;  (** relation R/n *)
   axioms : (string * form) list;  (** axiom name: phi (closed rigid formulas, trusted) *)
-  axioms_read : string list;  (** the axioms read by assume_file *)
-  files_read : string list;  (** the files of assume_file in the input file (as written there) *)
+  axioms_read : string list;  (** the axioms read by use_proved *)
+  files_read : string list;  (** the files of use_proved in the input file (as written there) *)
   assumptions_read : string list;
       (** the assumptions of the files read that are assumptions here (not
           proof obligations) *)
@@ -812,7 +813,7 @@ type pre_item =
   | IRelation of string * int
   | IAxiom of string * ex
   | IAssume of string * ex * int
-  | IAssumeFile of string
+  | IUseProved of string
 
 let p_items p =
   let items = ref [] in
@@ -844,10 +845,10 @@ let p_items p =
         let e = p_expr p in
         expect p ";";
         items := (if kw = "assume" then IAssume (name, e, line) else IAssert (name, e, line, kw = "assert_helper")) :: !items
-    | ID "assume_file" -> (
+    | ID "use_proved" -> (
         advance p;
         match peek p with
-        | STR s -> advance p; expect p ";"; items := IAssumeFile s :: !items
+        | STR s -> advance p; expect p ";"; items := IUseProved s :: !items
         | _ -> fail p "expected a file name in double quotes")
     | ID "relation" ->
         advance p;
@@ -863,7 +864,7 @@ let p_items p =
         let e = p_expr p in
         expect p ";";
         items := IAxiom (name, e) :: !items
-    | _ -> fail p "expected 'program', 'define', 'relation', 'axiom', 'assert', 'assert_helper', 'assume' or 'assume_file'");
+    | _ -> fail p "expected 'program', 'define', 'relation', 'axiom', 'assert', 'assert_helper', 'assume' or 'use_proved'");
     ()
   done;
   List.rev !items
@@ -902,7 +903,7 @@ let rec mentions env names seen e =
   | ETern (c, a, b) -> m c || m a || m b
   | EInt _ | ETar | ETrue | EFalse -> false
 
-(* The items of the file gf as a file that reads it by assume_file sees
+(* The items of the file gf as a file that reads it by use_proved sees
    them, each with the file it comes from: its assertions as assumptions
    (without the helpers), its assumptions, abbreviations, relations and
    axioms, and those of the files it reads itself (recursively). A
@@ -911,12 +912,12 @@ let rec mentions env names seen e =
    holds the files read for the input file (and the input file), so a
    file read twice, by a cycle or by two ways (a diamond), is an error.
    The program of each file must be compatible with [prog]. *)
-(* the extern procedures of the program of each file read by assume_file *)
+(* the extern procedures of the program of each file read by use_proved *)
 let file_externs : (string, string list) Hashtbl.t = Hashtbl.create 8
 
 let rec read_assumed ~(prog : program) ~seen ~from gf : (pre_item * string) list =
   let canon = try Unix.realpath gf with Unix.Unix_error _ -> gf in
-  if List.mem canon !seen then raise (Parse_error (from ^ ": " ^ gf ^ " is read twice by assume_file (a cycle or two ways to it)"));
+  if List.mem canon !seen then raise (Parse_error (from ^ ": " ^ gf ^ " is read twice by use_proved (a cycle or two ways to it)"));
   seen := canon :: !seen;
   let items = p_items { toks = lex gf (fst (split_options (read_file gf))); pos = 0; file = gf } in
   let rel_to g = if Filename.is_relative g then Filename.concat (Filename.dirname gf) g else g in
@@ -932,7 +933,7 @@ let rec read_assumed ~(prog : program) ~seen ~from gf : (pre_item * string) list
       match it with
       | IProgram _ | IAssert (_, _, _, true) -> []
       | IAssert (n, ex, l, false) -> [ (IAssert (n, ex, l, false), gf) ]
-      | IAssumeFile h ->
+      | IUseProved h ->
           let sub = read_assumed ~prog ~seen ~from:gf (rel_to h) in
           let inst =
             List.filter_map
@@ -984,11 +985,11 @@ let parse_input_file ?program (f : string) : input =
   in
   let env = ref { procs = prog.names; macros = Hashtbl.create 16; lvars = []; svars = []; in_program = false; file = f; rels = [] } in
   let goals = ref [] and defs = ref [] and axioms = ref [] in
-  (* abbreviations that replace relations of a file read by assume_file:
+  (* abbreviations that replace relations of a file read by use_proved:
      registered there, wherever they stand *)
   let early = ref [] in
   let axioms_read = ref [] and files_read = ref [] and assumptions_read = ref [] in
-  (* the files read by assume_file, each once *)
+  (* the files read by use_proved, each once *)
   let seen = ref [ (try Unix.realpath f with Unix.Unix_error _ -> f) ] in
   List.iter
     (fun it ->
@@ -1008,7 +1009,7 @@ let parse_input_file ?program (f : string) : input =
           if List.exists (fun g -> g.gname = n) !goals || List.mem_assoc n !axioms then cerr e (n ^ " is declared twice");
           let gassume = match it with IAssume _ -> true | _ -> false in
           goals := { gname = n; gform = to_form e ex; gline = line; gassume; gfile = None } :: !goals
-      | IAssumeFile g ->
+      | IUseProved g ->
           let g0 = g (* the file as written here; g below is where an item comes from *) in
           files_read := g0 :: !files_read;
           (* the assertions of g (not the helpers) and its assumptions, as
@@ -1040,7 +1041,7 @@ let parse_input_file ?program (f : string) : input =
             (fun (it, g) ->
               let g_e = { !ge with file = g } in
               match it with
-              | IProgram _ | IAssumeFile _ | IAssert (_, _, _, true) | IDefine _ -> () (* not in what read_assumed gives; abbreviations above *)
+              | IProgram _ | IUseProved _ | IAssert (_, _, _, true) | IDefine _ -> () (* not in what read_assumed gives; abbreviations above *)
               | IRelation (n, k) -> (
                   (* an abbreviation of this file defined further down *)
                   (if not (Hashtbl.mem e.macros n) then
@@ -1074,7 +1075,7 @@ let parse_input_file ?program (f : string) : input =
                      code there and has a body here is an assertion here
                      (a proof obligation), and a hypothesis of the
                      assertions of g at the frames below theirs
-                     (src/qda/doc/calculus.md, "assume_file") *)
+                     (src/qda/doc/calculus.md, "use_proved") *)
                   match tar_proc a with
                   | Some id when List.exists (fun (q : proc) -> q.id = id) prog.procs
                                  && List.mem (proc_name prog id) (try Hashtbl.find file_externs g with Not_found -> []) ->
@@ -1136,7 +1137,7 @@ let rec program_text (f : string) : string =
 (** The checksum of a proved input file (MD5, hex): of the file, the
     program it names (with the programs it includes) and the checksums of
     the files it reads by
-    assume_file (computed from their contents), so that a change to any of
+    use_proved (computed from their contents), so that a change to any of
     them changes it. *)
 let rec file_sum (f : string) : string =
   (* the whole text, its options included *)
@@ -1144,7 +1145,7 @@ let rec file_sum (f : string) : string =
   let items = p_items { toks = lex f (fst (split_options text)); pos = 0; file = f } in
   let rel g = if Filename.is_relative g then Filename.concat (Filename.dirname f) g else g in
   let prog = List.filter_map (function IProgram s -> Some (program_text (rel s)) | _ -> None) items in
-  let reads = List.filter_map (function IAssumeFile g -> Some (file_sum (rel g)) | _ -> None) items in
+  let reads = List.filter_map (function IUseProved g -> Some (file_sum (rel g)) | _ -> None) items in
   Digest.to_hex (Digest.string (String.concat "\000" ((text :: prog) @ reads)))
 
 (** The file that records that an input file is proved: its checksum. *)

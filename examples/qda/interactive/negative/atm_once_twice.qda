@@ -6,6 +6,6 @@
 
 program "atm_dispensetwice.repeat";
 
-assume_file "../atm.qda";
+use_proved "../atm.qda";
 
 assert_helper payOnce: &tar == PAY_CHECKED_BUG && [(1 | 3).any.any*]NoPay -> OnePay;

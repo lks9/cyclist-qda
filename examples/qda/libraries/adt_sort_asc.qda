@@ -1,6 +1,6 @@
 // The client of adt_sort.qda (ascending order): SORT is unknown code
 // here, known only by the body specification adtSortBody that adt_sort.qda
-// proves for every order Ord with its axioms (assume_file). The order Ord
+// proves for every order Ord with its axioms (use_proved). The order Ord
 // is defined; then the axioms of adt_sort.qda about it (ordTrans,
 // ordTotal) are assertions here. cmpSpec, the hypothesis of adtSortBody
 // about the frames of CMP inside SORT, is proved from the code of CMP
@@ -9,7 +9,7 @@
 
 program "adt_sort_asc.repeat";
 
-assume_file "adt_sort.qda";
+use_proved "adt_sort.qda";
 
 define Ord(x, y) := x <= y;
 assert cmpPost: cmpSpec;
