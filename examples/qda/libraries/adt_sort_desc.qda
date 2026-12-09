@@ -1,11 +1,11 @@
-// The client of adt_sort.qda (descending order): ASORT is unknown code
-// here, known only by the body specification asortBody that adt_sort.qda
-// proves for every order Le with its axioms (assume_file). The order Le is
-// defined; then the axioms of adt_sort.qda about it (leTrans, leTotal)
-// are assertions here, and so is its assumption cmpSpec about CMP, which
-// has a body here: it is proved from the code of CMP, and from both the
-// result of ASORT (aSortPost): every frame of CMP inside ASORT satisfies
-// cmpSpec, the hypothesis of asortBody here.
+// The client of adt_sort.qda (descending order): SORT is unknown code
+// here, known only by the body specification adtSortBody that adt_sort.qda
+// proves for every order Ord with its axioms (assume_file). The order Ord
+// is defined; then the axioms of adt_sort.qda about it (ordTrans,
+// ordTotal) are assertions here. cmpSpec, the hypothesis of adtSortBody
+// about the frames of CMP inside SORT, is proved from the code of CMP
+// (cmpPost); with it, the result of SORT (adtSortPost) follows from
+// adtSortBody without executing SORT.
 
 program "adt_sort_desc.repeat";
 
@@ -13,4 +13,4 @@ assume_file "adt_sort.qda";
 
 define Ord(x, y) := y <= x;
 assert cmpPost: cmpSpec;
-assert aSortPost: asortSpec;
+assert adtSortPost: adtSortSpec;

@@ -29,9 +29,9 @@ libraries/fold_range.qda: loopPost loopKeep loopBound rangePost rangeBound
 libraries/count_compositions.qda: stepPost countPost
 libraries/sum_twice.qda: twicePost
 sorting/cmp_sort.qda: cmpSpec cOuterInv cInnerInv cInnerRet cSortPost
-libraries/adt_sort.qda: aOuterInv aInnerInv aInnerRet asortBody
-libraries/adt_sort_asc.qda: ordTrans ordTotal cmpPost aSortPost
-libraries/adt_sort_desc.qda: ordTrans ordTotal cmpPost aSortPost
+libraries/adt_sort.qda: aOuterInv aInnerInv aInnerRet adtSortBody
+libraries/adt_sort_asc.qda: ordTrans ordTotal cmpPost adtSortPost
+libraries/adt_sort_desc.qda: ordTrans ordTotal cmpPost adtSortPost
 basics/mutual.qda: fDouble gDouble
 arith/ackermann.qda: ackGt acknGt
 sorting/bubble_sort.qda: passInv passPerm bubInv bubPerm bsSorted bsPerm

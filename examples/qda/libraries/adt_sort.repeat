@@ -3,21 +3,21 @@
 // unknown code with known parameters (the elements may be values of any
 // type, e.g. of an algebraic data type, represented by integers). What it
 // does is only known from what adt_sort.qda assumes of it, which names
-// its parameters: a library procedure ASORT and the comparison of its caller.
+// its parameters: a library procedure SORT and the comparison of its caller.
 
 extern CMP(a, i, j, c)
 
-fn ASORT(a, len)
+fn SORT(a, len)
   0 pos = 1
-  1 call ASORT_LOOP(ref a, len, pos)
+  1 call SORT_LOOP(ref a, len, pos)
 
-fn ASORT_LOOP(a, len, pos)
+fn SORT_LOOP(a, len, pos)
   0 if len <= pos return
-  1 call AINSERT(ref a, pos)
+  1 call INSERT(ref a, pos)
   2 pos = pos + 1
   3 repeat
 
-fn AINSERT(a, pos)
+fn INSERT(a, pos)
   0 j = pos - 1
   1 call CMP(a, j, pos, ref c)
   2 if c == 1 return

@@ -1,5 +1,5 @@
 // NEGATIVE: adt_sort.qda with cmpSpec the wrong way round: c = 1 iff
-// a[j] is not above a[i]. Then CMP says 1 where ASORT must swap; the array
+// a[j] is not above a[i]. Then CMP says 1 where SORT must swap; the array
 // is not sorted in Ord.
 
 program "../adt_sort.repeat";
@@ -20,26 +20,26 @@ define Sorted(A, l, h) := forall k. (l < k && k < h -> Ord(A[k-1], A[k]));
 // above a[j] in the order Ord
 define cmpSpec := &tar == CMP -> exists<0> old. <#>(c == 1 <-> Ord(@old (a[j]), @old (a[i])));
 
-// the contract of a sort ASORT(a, len)
+// the contract of a sort SORT(a, len)
 define SortSpec := exists<0> old. <#>(Sorted(a, 0, @old len) && Perm(a, @old a, 0, @old len));
 
 // CMP is a comparison (unknown code here; a proof obligation of a client
 // that implements CMP)
-define asortPre := &tar == ASORT && [1.$*.1.$*.1] cmpSpec;
+define adtSortPre := &tar == SORT && [1.$*.1.$*.1] cmpSpec;
 
-assert_helper aOuterInv: asortPre -> exists<0> old.
+assert_helper aOuterInv: adtSortPre -> exists<0> old.
   [1.$*.0](1 <= pos && len == @old len && Sorted(a, 0, pos) && Perm(a, @old a, 0, len));
 
-assert_helper aInnerInv: asortPre -> exists<0> old. [1.$*.1] exists<0> e.
+assert_helper aInnerInv: adtSortPre -> exists<0> old. [1.$*.1] exists<0> e.
   [$*.0](1 <= pos && pos <= @e pos && @e pos < @old len
          && Sorted(a, 0, pos) && Sorted(a, pos, @e pos + 1)
          && (pos < @e pos -> Ord(a[pos-1], a[pos+1]))
          && Perm(a, @old a, 0, @old len)
          && forall k. (@e pos < k -> a[k] == @e (a[k])));
 
-assert_helper aInnerRet: asortPre -> exists<0> old. [1.$*.1] exists<0> e.
+assert_helper aInnerRet: adtSortPre -> exists<0> old. [1.$*.1] exists<0> e.
   [#](Sorted(a, 0, @e pos + 1) && Perm(a, @old a, 0, @old len)
       && forall k. (@e pos < k -> a[k] == @e (a[k])));
 
 // depends on cmpSpec
-assert asortBody: asortPre -> SortSpec;
+assert adtSortBody: adtSortPre -> SortSpec;

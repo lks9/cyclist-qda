@@ -1,8 +1,8 @@
-// A program that uses the library procedure ASORT of adt_sort.repeat,
-// with its own comparison CMP: c = 1 iff a[i] <= a[j], so ASORT sorts in
+// A program that uses the library procedure SORT of adt_sort.repeat,
+// with its own comparison CMP: c = 1 iff a[i] <= a[j], so SORT sorts in
 // ascending order.
 
-extern ASORT(a, len)
+extern SORT(a, len)
 
 fn CMP(a, i, j, c)
   0 c = 1

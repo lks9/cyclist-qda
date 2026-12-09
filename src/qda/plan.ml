@@ -53,7 +53,7 @@ type record = {
       (** the hypotheses about the frames below of the assertion's
           antecedent ([alpha] phi), at the frame of G: [beta] phi with beta
           the derivative of alpha by the path to it (as [$*.1] at the frame
-          of AINSERT from [1.$*.1.$*.1] at ASORT, examples/qda/libraries/adt_sort.qda) *)
+          of INSERT from [1.$*.1.$*.1] at SORT, examples/qda/libraries/adt_sort.qda) *)
 }
 
 let zv = "_z"
