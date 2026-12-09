@@ -168,11 +168,11 @@ and p_ratom p =
   | SYM "$" -> advance p; RDollar
   | SYM "#" -> advance p; RHash
   | ID "any" -> advance p; RAny
-  | ID "num" -> advance p; RNum
+  | ID "inner" -> advance p; RInner
   | ID "eps" -> advance p; REps
   | ID "empty" -> advance p; REmpty
   | SYM "(" -> advance p; let r = p_rel p in expect p ")"; r
-  | _ -> fail p "expected a relation (letter, $, #, any, num, eps, empty or '(')"
+  | _ -> fail p "expected a relation (letter, $, #, any, inner, eps, empty or '(')"
 
 (* after '@': a state variable (Def. 3.1 of [1]); state terms with a
    base eps or a path occur only in sequents *)
@@ -183,7 +183,7 @@ let p_stx p =
     fail p "expected a state variable after @";
   b
 
-(* c ? t : t' (a term), weaker than every other operator *)
+(* expressions, from the weakest operator (<->) to the atoms *)
 let rec p_expr p = p_iff p
 
 and p_iff p =

@@ -358,7 +358,7 @@ let invertible (s : Seq.t) : K.app option =
            (* a step x in t.any to a letter of the frame t (in-any-L), then
               x in t.a.eps (in-a-L), then x replaced by t.a (in-eps-L) *)
            | Mem (_, _, RAny) -> try_ (fun () -> K.mem_any_l s f)
-           | Mem (_, _, RNum) -> try_ (fun () -> K.mem_num_l s f)
+           | Mem (_, _, RInner) -> try_ (fun () -> K.mem_inner_l s f)
            (* a return state or last line: in-o-L, then in-eps-L *)
            | Mem ({ base = SV _; path = [] }, _, (RHash | RDollar)) -> try_ (fun () -> K.mem_o_l s f)
            | Mem ({ base = SV _; path = [] }, _, RLet _) -> try_ (fun () -> K.mem_l s f)

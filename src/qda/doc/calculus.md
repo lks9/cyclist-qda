@@ -11,7 +11,7 @@ names follow [1].
 * [Rule Kinds & Layer Separation](#rule-kinds--layer-separation)
 * [Primitive Rules (`Kernel`)](#primitive-rules-kernel)
   * [Core Logical & Membership Rules](#core-logical--membership-rules)
-  * [The Relation `∘` (`num`)](#the-relation--num)
+  * [The Relation `∘` (`inner`)](#the-relation--inner)
   * [Calculus Extensions (`in-any*`, `use_proved`)](#calculus-extensions-in-any-use_proved)
 * [Program Rules](#program-rules)
   * [The Letters `#` and `$` (Extension)](#the-letters--and--extension)
@@ -110,30 +110,30 @@ forall k. A  :=  !exists k. !A
 
 ---
 
-### The Relation `∘` (`num`)
+### The Relation `∘` (`inner`)
 
-For a frame `u` with `tar(u) = F`, `u.num` denotes `{u.0, ..., u.(n_F - 2)}`—all
+For a frame `u` with `tar(u) = F`, `u.inner` denotes `{u.0, ..., u.(n_F - 2)}`—all
 letters of `any` except `#` (`n_F`) and `$` (`n_F - 1`), i.e., steps into
 lines of the frame rather than out of the frame or into the next iteration.
-Its rules are `Kernel.mem_num_l` and `Kernel.mem_num_r`, given
+Its rules are `Kernel.mem_inner_l` and `Kernel.mem_inner_r`, given
 `@tau &tar == F` in `Gamma` (read from the program, as the side conditions of
 the program rules):
 
 ```text
 Gamma, tau' in tau.0 => Delta   ...   Gamma, tau' in tau.(n_F - 2) => Delta
---------------------------------------------------------------------------- in-num-L
-Gamma, tau' in tau.num => Delta
+--------------------------------------------------------------------------- in-inner-L
+Gamma, tau' in tau.inner => Delta
 
 Gamma => tau' in tau.i, Delta
--------------------------------- in-num-R  (0 <= i < n_F - 1)
-Gamma => tau' in tau.num, Delta
+-------------------------------- in-inner-R  (0 <= i < n_F - 1)
+Gamma => tau' in tau.inner, Delta
 ```
 
-* `in-num-L` has zero premises when `n_F < 2`.
-* **Soundness:** By the semantics of `num`. At a frame of `F`, `num` is the
+* `in-inner-L` has zero premises when `n_F < 2`.
+* **Soundness:** By the semantics of `inner`. At a frame of `F`, `inner` is the
   relation `0 | ... | (n_F - 2)`, and the rules are those of this relation
   (`in-u-L`, `in-u-R`).
-* Like `any`, `num` gives one formula for the frames of every procedure
+* Like `any`, `inner` gives one formula for the frames of every procedure
   (used by `oneDispense` in `examples/qda/interactive/atm.qda`).
 
 ---
@@ -278,7 +278,7 @@ returns (App. K of [1]):
 | `pred-call` | Symbolic execution | `pred_call` (`Q(tau.i.#)`) |
 | `if` | Branching | `if_` (`Q(tau.#)` in the first premise) |
 | `in-any-L` (`∈•L`) | Branching | `mem_any_l` (letters `0, ..., n_F - 1, #`) |
-| `in-num-L` (`∈∘L`) | Branching | `mem_num_l` (letters `0, ..., n_F - 2`) |
+| `in-inner-L` (`∈∘L`) | Branching | `mem_inner_l` (letters `0, ..., n_F - 2`) |
 | `tar-norm` (ext.) | Symbolic execution | `tar_norm` |
 | `pred-return` | Branching | `pred_return` |
 | `in-o-tar` (`∈otar`) | Branching | `mem_o_tar` |
@@ -303,7 +303,7 @@ returns (App. K of [1]):
 * **`no-child`, `no-call`, `no-line`:** Besides the forms of Fig. 4 of [1]
   (`Q(tau'), tau' in rho.any` with `rho = tau.#` for `no-child`, resp.
   `rho = tau.i` with a line that is not a call for `no-call`; also with
-  `rho.num`, a subset of `rho.any`), they accept the syntactic forms
+  `rho.inner`, a subset of `rho.any`), they accept the syntactic forms
   `Q(rho.a)` and `Q(tau.i.a)`, since `rho.a in rho.any` follows by
   `in-any-R`, `in-a-R`, and `tau in tau` (deviation (4) of App. K of [1]).
   `no-line` closes `Theta_F(tau.i), Q(tau.(i+1))` when `i >= n_F` (there is
@@ -434,8 +434,8 @@ sequent-formula metavariables.
   `tau' in tau.v` (a leaf closed by the membership axioms) and `prefix`.
 * **Membership axioms:** An atom `tau' in tau.alpha` of `Delta` derived from
   atoms of `Gamma` by `in-eps`, `in-a-R`, `in-.-R`, `in-u-R`, `in-*-R`,
-  `in-any-R`, and, for `#`, `$`, and `num` with the `@tau &tar == F` they
-  need, `in-o-R` and `in-num-R` (one schema per goal and atoms used, with the
+  `in-any-R`, and, for `#`, `$`, and `inner` with the `@tau &tar == F` they
+  need, `in-o-R` and `in-inner-R` (one schema per goal and atoms used, with the
   state variables renamed to schema variables).
 * **Lemma rule:** For a proved lemma `G => D1, ..., Dn` and a substitution
   `eta` with `G eta` contained in `Gamma`, the premises `Gamma, Di eta =>

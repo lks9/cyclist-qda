@@ -146,7 +146,7 @@ let rec match_word n_at t v r =
   | REps -> if v = [] then Some MEps else None
   | RLet a -> if v = [ a ] then Some (MLet MEps) else None
   | RAny -> ( match v with [ a ] -> Some (MAny (a, MLet MEps)) | _ -> None)
-  | RNum -> ( match (v, n_at t) with [ L i ], Some n when i < n - 1 -> Some (MAny (L i, MLet MEps)) | _ -> None)
+  | RInner -> ( match (v, n_at t) with [ L i ], Some n when i < n - 1 -> Some (MAny (L i, MLet MEps)) | _ -> None)
   | RHash | RDollar -> (
       match n_at t with
       | Some n ->
@@ -201,7 +201,7 @@ let match_member ?(n_at = fun _ -> None) atoms t' t r =
     edge i (`Pass (r, o));
     (match (r, sub) with
     | REps, _ -> edge i (`Eps o)
-    | (RLet _ | RAny | RNum | RHash | RDollar), _ -> edge i (`Letter (r, o))
+    | (RLet _ | RAny | RInner | RHash | RDollar), _ -> edge i (`Letter (r, o))
     | RSeq _, [ a; b ] -> edge i (`Eps a.i); edge a.o (`Eps b.i); edge b.o (`Eps o)
     | RAlt _, [ a; b ] -> edge i (`Eps a.i); edge i (`Eps b.i); edge a.o (`Eps o); edge b.o (`Eps o)
     | RStar _, [ a ] -> edge i (`Eps o); edge i (`Eps a.i); edge a.o (`Eps i)
@@ -243,7 +243,7 @@ let match_member ?(n_at = fun _ -> None) atoms t' t r =
       | _ -> (
           match (a.rel, a.sub) with
           | REps, _ -> ignore (next ()); MEps
-          | (RLet _ | RAny | RNum | RHash | RDollar), _ -> (
+          | (RLet _ | RAny | RInner | RHash | RDollar), _ -> (
               match next () with
               | Read l, _ ->
                   let m = match_word n_at !x [ l ] a.rel in
@@ -286,7 +286,7 @@ let rec build_member u t' t r m : tac =
   | MEps, _ -> ax (mem_r s g)
   | MLet p, RLet a -> by1 (mem_r s g) (build_member u t' (t +/ a) REps p)
   | MAny (a, p), RAny -> by1 (mem_r ~letter:a s g) (build_member u t' t (RLet a) p)
-  | MAny ((L i as a), p), RNum -> by1 (mem_num_r s g i) (build_member u t' t (RLet a) p)
+  | MAny ((L i as a), p), RInner -> by1 (mem_inner_r s g i) (build_member u t' t (RLet a) p)
   | MO p, (RHash | RDollar) -> (
       match prems_of (mem_o_r s g) with
       | [ q ] -> (
@@ -319,7 +319,7 @@ let rec match_tars (s : Seq.t) t' t r p =
   | MO _, (RHash | RDollar) -> ( match tar_of s t with Some n -> [ tar_eq t n ] | None -> [])
   | MLet p, RLet a -> match_tars s t' (t +/ a) REps p
   | MAny (a, p), RAny -> match_tars s t' t (RLet a) p
-  | MAny (a, p), RNum -> (match tar_of s t with Some n -> [ tar_eq t n ] | None -> []) @ match_tars s t' t (RLet a) p
+  | MAny (a, p), RInner -> (match tar_of s t with Some n -> [ tar_eq t n ] | None -> []) @ match_tars s t' t (RLet a) p
   | MSeq (mu, p1, p2), RSeq (a, b) -> match_tars s mu t a p1 @ match_tars s t' mu b p2
   | MAlt (left, p), RAlt (a, b) -> match_tars s t' t (if left then a else b) p
   | MStar1 (mu, p1, p2), RStar a -> match_tars s mu t a p1 @ match_tars s t' mu r p2
@@ -352,7 +352,7 @@ let mem_ax (s : Seq.t) =
           (fun () ->
             match (g', derivable_member conc) with
             | Mem (t', t, r), Some (Mem (t1, t2, r2), m, _) when t1 = t' && t2 = t && r2 = r ->
-                ("in-eps, in-a-R, in-.-R, in-u-R, in-*-R, in-any-R, in-o-R, in-num-R", conc, [], build_member used' t' t r m)
+                ("in-eps, in-a-R, in-.-R, in-u-R, in-*-R, in-any-R, in-o-R, in-inner-R", conc, [], build_member used' t' t r m)
             | _ -> fail "membership schema")
       in
       apply sc (inst_st back) s []

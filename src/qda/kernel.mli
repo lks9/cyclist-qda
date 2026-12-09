@@ -173,13 +173,13 @@ val tar_norm : Seq.t -> app
 
 val mem_any_l : Seq.t -> FS.elt -> app
 
-(** in-num-L (doc/calculus.md): t' in t.num splits into t' in t.i
+(** in-inner-L (doc/calculus.md): t' in t.inner splits into t' in t.i
     for the lines i < n_F - 1 of tar(t) = F. *)
-val mem_num_l : Seq.t -> FS.elt -> app
+val mem_inner_l : Seq.t -> FS.elt -> app
 
-(** in-num-R (doc/calculus.md): t' in t.num from t' in t.i,
+(** in-inner-R (doc/calculus.md): t' in t.inner from t' in t.i,
     i < n_F - 1. *)
-val mem_num_r : Seq.t -> FS.elt -> int -> app
+val mem_inner_r : Seq.t -> FS.elt -> int -> app
 
 val if_ : Seq.t -> Ast.st -> app
 

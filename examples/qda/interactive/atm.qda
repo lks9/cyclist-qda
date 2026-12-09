@@ -61,10 +61,10 @@ assert booked: &tar == ATM -> forall[0.#] inserted. forall[4.4.1.0] dispensed.
 assert noCashNoDebit: &tar == ATM -> (<4.4.2>(error != 0) -> [4.4.3](&tar != DEBIT));
 
 // (8a) PAY_CHECKED pays out at one line at most: every line that calls
-// DISPENSE is the line s (the nominal; num: a line of the frame, not #
+// DISPENSE is the line s (the nominal; inner: a line of the frame, not #
 // nor $)
 assert_helper oneDispense: &tar == PAY_CHECKED
-  -> forall[num] s. (@s &tar == DISPENSE -> [num](&tar == DISPENSE -> s));
+  -> forall[inner] s. (@s &tar == DISPENSE -> [inner](&tar == DISPENSE -> s));
 
 // (8b) one payout at most per customer, if the unknown code never pays
 // out itself (rely): no frame below a call of the input, the bank or the
@@ -87,7 +87,7 @@ assert_helper withdrawOnce: &tar == WITHDRAW_CHECKED && [(1 | 2 | 3 | 4.(1.any |
 // ... and so in an iteration of ATM (its lines, not the next iteration at
 // $), with the rely for all calls of unknown code (DISPENSE at $*.4.4.1)
 assert onceEach: &tar == ATM && [$*.(0 | 2.$*.(1 | 2) | 3.1 | 4.(1 | 2 | 3 | 4.(1.any | 3))).any*]NoPay
-  -> forall[num.any*] s. (@s &tar == DISPENSE -> [num.any*](&tar == DISPENSE -> s));
+  -> forall[inner.any*] s. (@s &tar == DISPENSE -> [inner.any*](&tar == DISPENSE -> s));
 
 // (9) the cash in the machine never becomes negative, for no customer:
 // an invariant of the iterations (Lemma 8.1 of [1]), which needs no

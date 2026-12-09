@@ -225,7 +225,7 @@ let rec deriv (c : rel) r =
     | REps | REmpty | RMeta _ -> REmpty
     | RLet _ | RDollar | RHash -> if r = c then REps else REmpty
     | RAny -> if c = RDollar then REmpty else REps (* $ is also a letter of any, but not named as such *)
-    | RNum -> REmpty
+    | RInner -> REmpty
     | RSeq (a, b) -> if nullable a then RAlt (RSeq (deriv c a, b), deriv c b) else RSeq (deriv c a, b)
     | RAlt (a, b) -> RAlt (deriv c a, deriv c b)
     | RStar a -> RSeq (deriv c a, r))

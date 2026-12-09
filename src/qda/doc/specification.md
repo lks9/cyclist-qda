@@ -159,14 +159,14 @@ Listed from **strongest** to **weakest** precedence of the operators:
 | QDA Notation [1] | ASCII Syntax | Meaning |
 | :--- | :--- | :--- |
 | `0`, `1`, ... | `0`, `1`, ... | Program line numbers |
-| `$` | `$` | Next iteration (the last line: a `repeat` or a tail call) |
-| `#` | `#` | Procedure return |
-| `•` | `any` | Any letter |
-| `∘` | `num` | Any letter except `#` and `$`—i.e., line `0 .. n_F - 2` of the frame (see [calculus.md](calculus.md#the-relation--num)) |
-| `ε` | `eps` | Empty path; as a state, the root |
+| `$` | `$` | The last line in a procedure (often `repeat` or a tail call) |
+| `#` | `#` | Return state (last line plus one) |
+| `•` | `any` | Any line or return state, including `$` and `#` |
+| `∘` | `inner` | Any line before the last, neither `$` nor `#` |
+| `ε` | `eps` | Empty word, identity relation; as a state, the root |
 | `∅` | `empty` | Empty relation |
-| `α*` | `alpha*` | Kleene star (zero or more steps) |
-| `α.β` | `alpha.beta` | Sequential composition |
+| `α*` | `alpha*` | Kleene star (all iterations/recursions) |
+| `α.β` | `alpha.beta` | Composition (iteration/recursion) |
 | `α ∪ β` | `alpha \| beta` | Choice / union |
 
 Relations may be grouped with parentheses.

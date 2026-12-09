@@ -81,7 +81,7 @@ reads the example by `use_proved` gets only its other assertions.
   invariant at their frames). One payout at most per customer, in rely
   form: if the unknown code never calls DISPENSE (in the antecedent, for
   each procedure of unknown code that the assertion reaches), then in an
-  iteration of ATM and in all frames below it (`num.any*`), every call
+  iteration of ATM and in all frames below it (`inner.any*`), every call
   of DISPENSE is the same; from contracts over all frames below a frame
   (`[any*]`, `forall[any*]`) of the procedures called, by the recursion
   scheme (the loop of the PIN too)

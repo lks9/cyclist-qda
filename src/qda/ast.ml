@@ -30,7 +30,7 @@ type st = { base : sbase; path : letter list }
 type rel =
   | RLet of letter
   | RAny
-  | RNum  (** num : the lines 0, ..., n_F - 2 of the frame u: any but # and $ (∘ in the paper) *)
+  | RInner  (** inner : the lines 0, ..., n_F - 2 of the frame u: any but the last line ($) and the return (#) (∘ in the paper) *)
   | RHash  (** # : the return state u.n_F of the frame u (Def. 3.2 of [1]) *)
   | RDollar  (** $ : the last line u.(n_F - 1) of the frame u *)
   | REmpty
@@ -213,7 +213,7 @@ let rec string_of_rel r =
     match r with
     | RLet a -> string_of_letter a
     | RAny -> u "any" "\xe2\x80\xa2"
-    | RNum -> u "num" "\xe2\x88\x98"
+    | RInner -> u "inner" "\xe2\x88\x98"
     | RHash -> "#"
     | RDollar -> "$"
     | REmpty -> u "empty" "\xe2\x88\x85"
@@ -754,7 +754,7 @@ let rec split_conj sf =
 
 (** Does the word [w] lie in [u]·alpha (Def. 3.2 of [1]), for words [u] and
     [w]? [n_at v] is n_F for the frame v (tar(v) = F), if known; #, $ and
-    num are not decided without it. *)
+    inner are not decided without it. *)
 let in_rel ?(n_at = fun (_ : letter list) -> (None : int option)) (u : letter list) (w : letter list) r =
   let lu = List.length u in
   if List.length w < lu || List.filteri (fun i _ -> i < lu) w <> u then false
@@ -769,7 +769,7 @@ let in_rel ?(n_at = fun (_ : letter list) -> (None : int option)) (u : letter li
       | REmpty | RMeta _ -> []
       | RLet a -> if k < n && wa.(k) = a then [ k + 1 ] else []
       | RAny -> if k < n then [ k + 1 ] else []
-      | RNum -> (
+      | RInner -> (
           match (n_at (pre k), if k < n then Some wa.(k) else None) with
           | Some m, Some (L c) when c < m - 1 -> [ k + 1 ]
           | _ -> [])

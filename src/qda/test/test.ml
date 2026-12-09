@@ -169,25 +169,25 @@ let () =
   rejects "in-any*: not without Q(y)" (fun () -> K.mem_any_star (Seq.mk [ below; yx ] []) below yx);
   (* num (extension): the lines 0, ..., n_F - 2 of the frame, not # nor $ *)
   let lprog () = K.prog := Parse.parse_program_string "fn E()\nfn F()\n  0 call E()\n  1 call E()\n  2 repeat\n" in
-  accepts "in-num-L: x in h.num splits into the lines 0 and 1 of F (n_F = 3)" (fun () ->
+  accepts "in-inner-L: x in h.inner splits into the lines 0 and 1 of F (n_F = 3)" (fun () ->
       lprog ();
-      let f = Mem (x, h, RNum) in
-      let a = K.mem_num_l (Seq.mk [ K.tar_eq h 2; f ] []) f in
+      let f = Mem (x, h, RInner) in
+      let a = K.mem_inner_l (Seq.mk [ K.tar_eq h 2; f ] []) f in
       match List.map (fun ((p : Seq.t), _, _) -> FS.mem (Mem (x, h, RLet (L 0))) p.ante || FS.mem (Mem (x, h, RLet (L 1))) p.ante) a.prems with
       | [ true; true ] -> ()
       | _ -> K.fail "not the lines 0 and 1");
-  rejects "in-num-L: not without tar(h)" (fun () ->
+  rejects "in-inner-L: not without tar(h)" (fun () ->
       lprog ();
-      let f = Mem (x, h, RNum) in
-      K.mem_num_l (Seq.mk [ f ] []) f);
-  accepts "in-num-R: x in h.1 gives x in h.num" (fun () ->
+      let f = Mem (x, h, RInner) in
+      K.mem_inner_l (Seq.mk [ f ] []) f);
+  accepts "in-inner-R: x in h.1 gives x in h.inner" (fun () ->
       lprog ();
-      let f = Mem (x, h, RNum) in
-      K.mem_num_r (Seq.mk [ K.tar_eq h 2 ] [ f ]) f 1);
-  rejects "in-num-R: not the last line ($)" (fun () ->
+      let f = Mem (x, h, RInner) in
+      K.mem_inner_r (Seq.mk [ K.tar_eq h 2 ] [ f ]) f 1);
+  rejects "in-inner-R: not the last line ($)" (fun () ->
       lprog ();
-      let f = Mem (x, h, RNum) in
-      K.mem_num_r (Seq.mk [ K.tar_eq h 2 ] [ f ]) f 2);
+      let f = Mem (x, h, RInner) in
+      K.mem_inner_r (Seq.mk [ K.tar_eq h 2 ] [ f ]) f 2);
   (* nom (Fig. 3 of [1]): @h x is x in h.eps *)
   accepts "nom: @h x in the succedent is x in h.eps" (fun () ->
       let f = Lab (h, Nom x) in
