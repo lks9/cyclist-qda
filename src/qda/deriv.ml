@@ -77,7 +77,7 @@ let rec map_open (f : Seq.t -> t) d =
 module Proof = Proof.Make (Seq)
 
 (** The Cyclist proof of a closed derivation. Buds become back-links to the
-    labelled node (their sequents are equal). *)
+    labeled node (their sequents are equal). *)
 let to_proof (d : t) : Proof.t =
   let labels = Hashtbl.create 16 in
   let buds = ref [] in

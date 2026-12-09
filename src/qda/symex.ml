@@ -145,7 +145,7 @@ let goal_states (s : Seq.t) =
 
 let is_prefix (p : st) (x : st) = st_suffix ~prefix:p x <> None
 
-(** Frames with a hypothesis in the antecedent: an implication labelled with
+(** Frames with a hypothesis in the antecedent: an implication labeled with
     the frame. Their bodies are not executed while a hypothesis may apply. *)
 let rec entry_antecedent = function
   | Dia (RLet (L 0), _) | ExB (RLet (L 0), _, _) -> true
@@ -153,7 +153,7 @@ let rec entry_antecedent = function
   | And (a, b) -> entry_antecedent a || entry_antecedent b
   | _ -> false
 
-(** A hypothesis summarises its frame (its body is not executed) only if it
+(** A hypothesis summarizes its frame (its body is not executed) only if it
     says how the frame ends: its consequent has a diamond. A hypothesis with
     boxes only (such as a variant assertion about the frame being executed)
     just adds facts. *)
@@ -161,7 +161,7 @@ let rec has_dia ?(ending = false) f =
   let has_dia = has_dia ~ending in
   match f with
   | Dia _ -> true
-  (* [any*] summarises all frames below (doc/strategy.md, "Frames below a
+  (* [any*] summarizes all frames below (doc/strategy.md, "Frames below a
      frame") where the sequent is about how the frame ends ([ending]: no
      goal state strictly inside it but its return), as a loop contract *)
   | (Box (RStar RAny, _) | AllB (RStar RAny, _, _)) when ending -> true
@@ -574,9 +574,9 @@ let apply_hyp (s : Seq.t) : (K.app * D.t * sf) option =
 (* Execution                                                                 *)
 (* ------------------------------------------------------------------------- *)
 
-(** A frame z is summarised if a hypothesis about z is in the antecedent
+(** A frame z is summarized if a hypothesis about z is in the antecedent
     and has not failed; its body is not executed. *)
-let summarised (s : Seq.t) (unroll : st list) (x : st) =
+let summarized (s : Seq.t) (unroll : st list) (x : st) =
   (* a return state y.# is not: the return leads to the state after the
      call y, which is checked itself *)
   K.frame_of_return x = None
@@ -585,7 +585,7 @@ let summarised (s : Seq.t) (unroll : st list) (x : st) =
 (** Entering the call at x = tau.i would start a frame of a procedure that
     is already the procedure of tau or of a frame around it: a recursive
     call. Symbolic execution does not unroll recursion (cycles belong to
-    the cyclic prover); such a call is summarised by a hypothesis or not
+    the cyclic prover); such a call is summarized by a hypothesis or not
     executed at all: the call is entered only if a hypothesis is about its
     frame. A repeat is unrolled (up to [max_iterations]). *)
 let recursive_entry (s : Seq.t) (x : st) =
@@ -620,7 +620,7 @@ let return_known (s : Seq.t) (x : st) =
     forall-any*-R of a goal), to be split one level (doc/strategy.md,
     "Frames below a frame"): x = t, or x in t.a.(any* ) for the letters a
     of the frame t (in-*-L, prefix, in-any-L, in-a-L, in-eps-L). Only at a
-    frame whose subframes no hypothesis summarises ([any*] at t): there
+    frame whose subframes no hypothesis summarizes ([any*] at t): there
     x stays, and [alpha]L gives the summary at x. Not at a recursive call
     without a hypothesis (the cyclic prover's), and not beyond
     [max_iterations]. *)
@@ -630,7 +630,7 @@ let unfold_target (s : Seq.t) =
     FS.exists (fun g -> List.mem x (st_occ_sf g)) s.succ
     || FS.exists (function Lab _ as g -> (not (isQ g)) && List.mem x (st_occ_sf g) | Mem _ -> false) s.ante
   in
-  let summarised_below t =
+  let summarized_below t =
     FS.exists
       (function
         | Lab (t', (Box (RStar RAny, _) | AllB (RStar RAny, _, _))) -> t' = t
@@ -660,13 +660,13 @@ let unfold_target (s : Seq.t) =
   FS.elements s.ante
   |> List.find_opt (function
        | Mem (({ base = SV _; path = [] } as x), t, RStar RAny) ->
-           Seq.hasQ s x && in_succ x && known_frame t && (not (summarised_below t)) && (not (recursive_entry s t))
+           Seq.hasQ s x && in_succ x && known_frame t && (not (summarized_below t)) && (not (recursive_entry s t))
            && iterations s t <= !max_iterations
        | _ -> false)
 
 (** The next non-branching program step: a forward step at the earliest
     state that has none yet (not beyond the goal states, not inside a
-    summarised frame), or a predecessor step for an assumed state. *)
+    summarized frame), or a predecessor step for an assumed state. *)
 let next_step (s : Seq.t) (unroll : st list) : K.app option =
   (* tar-Q: a frame with a known procedure exists *)
   let tar_q =
@@ -693,7 +693,7 @@ let next_step (s : Seq.t) (unroll : st list) : K.app option =
         let recursive = recursive_entry s x in
         let it = iterations s x in
         Smt.note_max "unrolled iterations" it;
-        if summarised s unroll x then None
+        if summarized s unroll x then None
         else if it > !max_iterations then (Smt.hit "--unroll"; None)
         else
           (* a return state tau.i.#: return to tau.(i+1) *)
@@ -725,13 +725,13 @@ let next_step (s : Seq.t) (unroll : st list) : K.app option =
       (* pred-return with one premise: the frame tau returned and line i
          of tau.i is a call (neither an if nor the end), so line i+1 is
          reached; only for a call whose return is not known (a frame
-         summarised by a hypothesis about its return) *)
+         summarized by a hypothesis about its return) *)
       let pred_ret (x : st) =
         match K.split_last x with
         | Some (tau, L i)
           when K.return_of s tau <> None
                && (not (Seq.hasQ s (K.line_st s tau (i + 1))))
-               (* a call whose return is not known (a summarised frame) *)
+               (* a call whose return is not known (a summarized frame) *)
                && K.return_of s x = None
                && (match K.cur_proc s tau with Some p -> K.callee_at p i <> None | None -> false) -> (
             match try_ (fun () -> K.pred_return s tau i) with Some a when List.length a.prems = 1 -> Some a | _ -> None)
@@ -771,7 +771,7 @@ let next_if (s : Seq.t) (unroll : st list) =
   List.sort st_cmp (qs s)
   |> List.find_map (fun x ->
          if
-          (List.mem x goals && not (return_known x)) || summarised s unroll x || recursive_entry s x
+          (List.mem x goals && not (return_known x)) || summarized s unroll x || recursive_entry s x
           || iterations s x > !max_iterations
           (* decided on this branch: it returned *)
           || (match K.split_last x with
@@ -818,7 +818,7 @@ let rec se fuel (unroll : st list) (s : Seq.t) : D.t option =
             Some (Option.map (fun d2 -> D.rule s app [ d1; d2 ]) r)
         | None -> None);
       (fun () ->
-        (* a summarised frame whose hypotheses do not apply is executed *)
+        (* a summarized frame whose hypotheses do not apply is executed *)
         let stuck =
           List.filter
             (fun z ->

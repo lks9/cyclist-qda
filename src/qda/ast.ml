@@ -1,5 +1,5 @@
 (* Abstract syntax of Quantified Dependent Assertion logic (QDA) and of the
-   labelled sequents of the QDA calculus.
+   labeled sequents of the QDA calculus.
 
    Reference: Sect. 2, 3 and 6 of [1].
 
@@ -109,7 +109,7 @@ and des =
       (** update term f[t := t'] (Sect. 6.1 of [1]): the array f changed at t to t'
           (store); f is @tau x or an update term, t and t' are rigid *)
 
-(** Formulas of sequents (Def. 6.3 of [1]): labelled formulas @tau phi and membership
+(** Formulas of sequents (Def. 6.3 of [1]): labeled formulas @tau phi and membership
     atoms tau' in tau.alpha. A rigid formula phi is stored as [Lab (eps, phi)]
     in distributed normal form (see [norm_sf]). *)
 type sf = Lab of st * form | Mem of st * st * rel
@@ -718,7 +718,7 @@ let canon_f ?(prefix = "_b") f =
   in
   cf 0 [] [] f
 
-(** Normal form of sequent formulas. Rigid labelled formulas @tau phi (phi
+(** Normal form of sequent formulas. Rigid labeled formulas @tau phi (phi
     binder-free) are identified with their distributed form, written without
     a label (Def. 6.4 of [1] and the label rules @L/@R, which are invertible); the
     label of @tau @tau' phi is tau' (label rule). Bound variables get
@@ -737,7 +737,7 @@ let is_rigid_sf = function
 
 let rigid f = norm_sf (Lab (eps, f))
 
-(** Split a normalised formula into conjuncts (used by the derived rule /\L,
+(** Split a normalized formula into conjuncts (used by the derived rule /\L,
     which is applied to all conjunctions at once). *)
 let rec split_conj sf =
   match sf with

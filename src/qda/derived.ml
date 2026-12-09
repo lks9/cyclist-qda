@@ -1,6 +1,6 @@
 (* The derived rules of the calculus: the rules for /\, \/, ! and <->
    (Sect. 3 of [1]), the modal and binder rules of Fig. 7 of [1] and their
-   specialisations to words, exists-alpha-R and prefix with a derivable
+   specializations to words, exists-alpha-R and prefix with a derivable
    membership, the membership axioms and the lemma rule (see
    doc/calculus.md).
 
@@ -180,7 +180,7 @@ let rec match_word n_at t v r =
     atoms [atoms], and the atoms it uses: a path in the product of the
     states with the automaton of alpha. The automaton has an entry and an
     exit for every subexpression; a step reads a letter (x to x.a, only
-    towards tau' or the source of an atom: the states are known there) or
+    toward tau' or the source of an atom: the states are known there) or
     passes a subexpression beta by an atom mu in x.beta (x at its entry, mu
     at its exit: the word between them is not known). tau' is a member if
     (tau', exit of alpha) is reachable from (tau, entry of alpha); the path,
@@ -209,7 +209,7 @@ let match_member ?(n_at = fun _ -> None) atoms t' t r =
     { rel = r; i; o; sub }
   in
   let au = build r in
-  (* the letters read at x: towards tau' and the sources of atoms *)
+  (* the letters read at x: toward tau' and the sources of atoms *)
   let known = t' :: List.filter_map (function Mem (_, x0, _) -> Some x0 | _ -> None) atoms in
   let letters x = List.sort_uniq compare (List.filter_map (fun y -> match st_suffix ~prefix:x y with Some (l :: _) -> Some l | _ -> None) known) in
   (* breadth first, with the step into each node *)
@@ -435,7 +435,7 @@ let prop_r (s : Seq.t) f =
   | _ -> fail "propositional R"
 
 (* ------------------------------------------------------------------------- *)
-(* Modal and binder rules (Fig. 7 of [1]) and their specialisations to words*)
+(* Modal and binder rules (Fig. 7 of [1]) and their specializations to words*)
 (* ------------------------------------------------------------------------- *)
 
 (* Q(x), x in t.r in the antecedent for a word r: replace x by t.w (in-.-L,
@@ -457,7 +457,7 @@ let elim_word x t r (k : tac) : tac =
   go x t r k
 
 (* the schemas of the left rules for <alpha> and exists<alpha> (eigenvariable
-   ?r) and their specialisations to a word r *)
+   ?r) and their specializations to a word r *)
 let binder_l_schema kind r =
   let word = word_of r in
   let key = kind ^ (match word with Some _ -> " " ^ word_key r | None -> "") in
@@ -507,7 +507,7 @@ let binder_l ?fresh (s : Seq.t) f =
   | _ -> Kernel.binder_l ?fresh s f
 
 (* the right rules with an eigenvariable: [alpha]R, forall-alpha-R,
-   forall-k-R, and their specialisations to a word r *)
+   forall-k-R, and their specializations to a word r *)
 let binder_r_schema kind r =
   let word = match kind with "forall-k-R" -> None | _ -> word_of r in
   let key = kind ^ (match word with Some _ -> " " ^ word_key r | None -> "") in

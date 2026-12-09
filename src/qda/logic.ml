@@ -83,7 +83,7 @@ type contract = {
   cself : [ `No | `Always | `Ending ];
       (** also at the frames of the procedure itself: always (variant
           assertions, which only add facts), or only where the sequent is
-          about how the frame ends (loop contracts, which summarise it) *)
+          about how the frame ends (loop contracts, which summarize it) *)
 }
 
 (** The variant assertions of the input: procedure and variant. *)
@@ -186,7 +186,7 @@ let erase_states (s : string) =
 let prefix_name = ref "basic"
 
 (** The formulas that matter for the succedent: rigid formulas,
-    hypotheses, labelled formulas, and Q(x) and the memberships (but those
+    hypotheses, labeled formulas, and Q(x) and the memberships (but those
     of a star) for the states whose base occurs elsewhere. *)
 let relevant (s : Seq.t) =
   let bases_of f = List.map (fun (t : st) -> t.base) (st_occ_sf f) in
@@ -257,7 +257,7 @@ let frames (s : Seq.t) : (st * Program.proc) list =
   let prog = !K.prog in
   let facts = frame_facts s in
   (* a procedure that reaches itself by calls (a loop or a recursion): its
-     frames are summarised by its contracts, the frames inside are not
+     frames are summarized by its contracts, the frames inside are not
      looked into *)
   let recursive (q : Program.proc) =
     let rec go seen = function
@@ -1081,7 +1081,7 @@ let c_rules ?(cuts = fun _ -> []) ?(basic_cuts = fun _ -> []) ?(lemmas = fun _ -
   let split =
     one_app (fun s -> List.find_map (fun f -> if FS.mem f s.ante && not (decided s f) then try_ (fun () -> K.prop_l s f) else None) (splits s))
   in
-  (* generalisation: wk to the sequent t' and subst with a sequent whose
+  (* generalization: wk to the sequent t' and subst with a sequent whose
      state variable stands for a state term of t' (a companion at a
      variable, to which later buds can link) *)
   let gen idx prf =
@@ -1666,7 +1666,7 @@ let prove_recursive_terms ?(others = []) ?(through = []) name (p : Program.proc)
                 match rely_parent ~root s x with
                 | Some (_, g) -> Some g
                 | None ->
-                    (* a companion at a fresh variable (generalisation) *)
+                    (* a companion at a fresh variable (generalization) *)
                     List.find_map (fun ((q : Program.proc), _, _) -> if FS.mem (K.tar_eq x q.id) s.ante then Some q.id else None) members)
             | None -> None)
     (* a frame sigma of G inside a frame y of a procedure with a body
@@ -1857,7 +1857,7 @@ let prove_recursive_terms ?(others = []) ?(through = []) name (p : Program.proc)
       |> List.concat_map (fun (x : st) -> List.init (List.length x.path + 1) (fun n -> { x with path = List.filteri (fun i _ -> i < n) x.path }))
       |> List.sort_uniq compare
     in
-    let labelled (s : Seq.t) x = FS.exists (function Lab (y, _) -> y = x | _ -> false) s.succ in
+    let labeled (s : Seq.t) x = FS.exists (function Lab (y, _) -> y = x | _ -> false) s.succ in
     let tvs x = List.map (fun t -> tv_k t x) ts in
     let undecided (s : Seq.t) x = List.filter (fun t -> not (FS.mem (tv_k t x) s.ante || FS.mem (neg_k t x) s.ante)) ts in
     let comp = Seq.mk ((mkQ u :: (if given p <> None then [ mkQ (u +/ L 0) ] else []) @ pre_fs p u pre) @ tvs u) [ lab u psi ] in
@@ -1865,7 +1865,7 @@ let prove_recursive_terms ?(others = []) ?(through = []) name (p : Program.proc)
       List.filter_map
         (fun x ->
           match proc_of ~s x with
-          | Some (q, pre_q, _) when Seq.hasQ s x && List.for_all (fun f -> FS.mem f s.ante) (pre_fs q x pre_q @ tvs x) && labelled s x -> Some (x, q)
+          | Some (q, pre_q, _) when Seq.hasQ s x && List.for_all (fun f -> FS.mem f s.ante) (pre_fs q x pre_q @ tvs x) && labeled s x -> Some (x, q)
           | _ -> None)
         (states s)
       |> List.sort (fun ((a : st), _) ((b : st), _) -> compare (List.length b.path) (List.length a.path))
@@ -1917,7 +1917,7 @@ let prove_recursive_terms ?(others = []) ?(through = []) name (p : Program.proc)
           List.filter_map
             (fun (x : st) ->
               match (site ~s x, proc_of ~s x) with
-              | Some _, Some (g, _, _) when FS.mem (K.tar_eq x g.id) s.ante && labelled s x -> Some x
+              | Some _, Some (g, _, _) when FS.mem (K.tar_eq x g.id) s.ante && labeled s x -> Some x
               | _ -> None)
             (List.sort_uniq compare
                (FS.fold (fun f acc -> match f with Lab (x, _) -> x :: acc | _ -> acc) (FS.union s.ante s.succ) []))
@@ -1964,7 +1964,7 @@ let prove_recursive_terms ?(others = []) ?(through = []) name (p : Program.proc)
             @ List.concat_map (fun x -> List.map (fun t -> split_k t x) ts) (states s))
           ~gens:(fun s ->
             (* the companion of a procedure with a body specification at a
-               frame x that is not a state variable: generalised to a fresh
+               frame x that is not a state variable: generalized to a fresh
                variable, so that the frames of it inside its own frames
                (calls back of itself) can link to it *)
             List.filter_map
@@ -2056,7 +2056,7 @@ let contract_by_recursion (r : Plan.record) : string option =
       frame_hyps := [ (r.g.id, r.hyps) ];
       let f = Imp (a, psi) in
       prefix_name := "basic." ^ r.rname;
-      (* the contracts of other records of G would summarise the frames of
+      (* the contracts of other records of G would summarize the frames of
          G, which the search executes instead *)
       let saved = !contracts in
       contracts := List.filter (fun c -> c.cproc <> r.g.id) saved;
@@ -2173,7 +2173,7 @@ let recursive_split (f : form) =
       let group = List.filter (fun h -> h <> fid && List.mem fid (reachable h)) (reachable fid) in
       (* a procedure with a body specification is on a cycle only through
          procedures whose contracts are not proved yet: those with a proved
-         contract are summarised by it *)
+         contract are summarized by it *)
       let proved_contract h =
         List.exists (fun c -> c.cproc = h && not (List.exists (fun (n, _) -> c.cname = n || c.cname = "call." ^ n) !bodies_given)) !contracts
       in
@@ -2252,7 +2252,7 @@ let by_body name (f : form) : D.t option =
 
 (** A contract about frames of another procedure below (exists<0> e.
     [alpha](&tar == G -> ...), G not the procedure of the frame): it does
-    not summarise the frame and only adds facts, also at a frame of its own
+    not summarize the frame and only adds facts, also at a frame of its own
     procedure (as rangeBound in examples/qda/libraries/fold_range.qda). *)
 let about_below (f : form) =
   match f with

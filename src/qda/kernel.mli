@@ -199,7 +199,7 @@ val keep_repl : Seq.t -> Ast.st -> string -> Ast.des option
 
 val rep : Seq.t -> FS.elt -> app
 
-val keep_normaliser : Seq.t -> Ast.form -> Ast.form
+val keep_normalizer : Seq.t -> Ast.form -> Ast.form
 
 val keep_norm : Seq.t -> Ast.form -> Ast.form
 

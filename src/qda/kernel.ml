@@ -914,7 +914,7 @@ let rep (s : Seq.t) f =
     (Def. 6.1 of [1]), so this terminates; a budget guards against size. *)
 let rewrite_budget = 20000
 
-let keep_normaliser (s : Seq.t) : form -> form =
+let keep_normalizer (s : Seq.t) : form -> form =
   let budget = ref rewrite_budget in
   (* memo tables for s (the normal form depends only on the antecedent and
      the Q(tau) of the succedent): the normal forms of terms and designators, and the replacements
@@ -995,20 +995,20 @@ let keep_normaliser (s : Seq.t) : form -> form =
     let g' = kf g in
     if g' = g then g else match norm_sf (Lab (eps, g')) with Lab (_, g'') -> g'' | Mem _ -> g'
 
-(* the normaliser of the most recent antecedent: re*, arith is tried
+(* the normalizer of the most recent antecedent: re*, arith is tried
    many times on the same antecedent (hypotheses, goals, branches) *)
-let last_normaliser : (FS.t * FS.t * (form -> form)) option ref = ref None
+let last_normalizer : (FS.t * FS.t * (form -> form)) option ref = ref None
 
 let keep_norm (s : Seq.t) (g : form) : form =
   (* the rewrite rules depend on the antecedent and on the Q(tau) of the
      succedent *)
   let qs = FS.filter isQ s.succ in
   let k =
-    match !last_normaliser with
+    match !last_normalizer with
     | Some (a, q, k) when (a == s.ante || FS.equal a s.ante) && FS.equal q qs -> k
     | _ ->
-        let k = keep_normaliser s in
-        last_normaliser := Some (s.ante, qs, k);
+        let k = keep_normalizer s in
+        last_normalizer := Some (s.ante, qs, k);
         k
   in
   k g

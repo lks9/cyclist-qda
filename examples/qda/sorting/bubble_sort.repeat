@@ -1,6 +1,6 @@
 // Bubble sort in Repeat_arr. BSORT sorts a[0..n). Each iteration of PASS
 // runs BUB over the unsorted prefix a[0..e), which moves its maximum to
-// a[e-1] by conditional swaps of neighbours (CSWAP); then e shrinks by one.
+// a[e-1] by conditional swaps of neighbors (CSWAP); then e shrinks by one.
 
 fn BSORT(a, n)
   0 e = n
