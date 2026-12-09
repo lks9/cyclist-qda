@@ -11,6 +11,6 @@ keeps its name.
 
 | File | Change |
 |---|---|
-| `adt_wrongcmp.qda` (uses `../adt_sort_desc.repeat`, `../adt_sort.qda`) | a client of adt_sort with `Ord` ascending but CMP descending: the obligation `cmpPost` (`cmpSpec` for this CMP) does not hold, so the hypothesis of `asortBody` is not known; only the axioms of `Ord` are proved |
-| `adt_wrongrely.qda` (uses `../adt_sort.repeat`) | `cmpSpec` the wrong way round (`c == 1` iff `Ord(a[j], a[i])`): ASORT does not sort in `Ord` |
+| `adt_wrongcmp.qda` (uses `../adt_sort_desc.repeat`, `../adt_sort.qda`) | a client of adt_sort with `Ord` ascending but CMP descending: the obligation `cmpPost` (`cmpSpec` for this CMP) does not hold, so the hypothesis of `adtSortBody` is not known; only the axioms of `Ord` are proved |
+| `adt_wrongrely.qda` (uses `../adt_sort.repeat`) | `cmpSpec` the wrong way round (`c == 1` iff `Ord(a[j], a[i])`): SORT does not sort in `Ord` |
 | `count_compositions_noprogress.qda` / `count_compositions_noprogress.repeat` | STEP counts the compositions of n instead of i: the recursion through FOLD_RANGE makes no progress, `stepPost` and `countPost` fail |

@@ -1,26 +1,36 @@
-# Future work
+# Future Work
 
-References [n] are those of [../README.md](../README.md#references).
+References `[n]` refer to [../README.md](../README.md#references).
 
-## Invariants by the search for recursions
+---
 
-Lemma 8.1 of [1] stays for assertions about every iteration
-(`[$*.0] chi`). The search for recursions could prove them too, with the
-goal `[$*.0] chi` and the membership `u in z.$*` as the thread (a variant
-would require termination). The cycle would be the one of Lemma 8.1, so
-this would move it rather than remove it.
+## Unifying Invariant Search with Recursion Search
 
-## Variant assertions
+Currently, assertions over all loop iterations (`[$*.0] chi`) are proved via
+a dedicated invariant lemma (Lemma 8.1 of [1]). The recursion search could
+prove these directly as well—using `[$*.0] chi` as the goal and the
+membership `u in z.$*` as the progressing thread (a variant would require
+termination). Because this produces the same cycle as Lemma 8.1, it would
+move the cycle into the recursion search rather than eliminate it.
 
-No example needs a variant assertion any more (`gcd.qda` is proved with
-the decrease per path of its parameters); only the negative test
-`gcd_noterm.qda` has one. They stay as a hint for terms the search does
-not find.
+---
 
-## Cost of the contracts
+## Role of Variant Assertions
 
-A comparison at a call site executes the body up to the call; for
-contracts of the same procedure whose preconditions have different
-conjuncts about the variables of the term it is repeated (`qselect`:
-about 10 s each). The records of one loop could share one search, with
-the conjunction of their invariants and exit assertions.
+None of the positive examples currently require a manual variant assertion
+(`gcd.qda` is proved automatically via per-path parameter decrease); only the
+negative test `gcd_noterm.qda` still uses one. Variant assertions remain
+supported as user hints for termination measures that automatic inference
+does not discover.
+
+---
+
+## Reducing Contract & Comparison Overhead
+
+Progress comparisons at a call site symbolically execute the procedure body up
+to that call. When multiple contracts for the same procedure have different
+precondition conjuncts over a variant term's variables, this execution is
+repeated (for example, costing roughly 10 s per contract in `qselect`).
+Combining the records of a single loop into one joint search—using the
+conjunction of their invariants and exit assertions—could avoid this
+redundant work.

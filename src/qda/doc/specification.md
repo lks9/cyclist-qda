@@ -1,0 +1,405 @@
+# QDA Specifications (`.qda` Files)
+
+References `[n]` refer to [../README.md](../README.md#references).
+
+A `.qda` file links to a [`Repeat_arr` program](repeat.md) and states
+specifications in **Quantified Dependent Assertion Logic (QDA)**. An
+assertion holds if it is satisfied at the root state (`eps`) of every
+execution of the program (see `examples/qda/`).
+
+---
+
+## Table of Contents
+
+* [Input File Structure](#input-file-structure)
+* [States & Paths](#states--paths)
+* [Formulas & Path Relations](#formulas--path-relations)
+* [Termination Variants](#termination-variants)
+* [Relations, Axioms & Assumptions](#relations-axioms--assumptions)
+* [File-Level Search Options](#file-level-search-options)
+* [Modular Verification (`use_proved`)](#modular-verification-use_proved)
+* [Callbacks & Body Specifications](#callbacks--body-specifications)
+
+---
+
+## Input File Structure
+
+```qda
+program "insertion_sort.repeat";       // Path to the program, relative to this file
+define Sorted(A, l, h) := forall k. (l < k && k < h -> A[k-1] <= A[k]);
+define sortPre := &tar == SORT;         // Abbreviation (formula or term)
+assert sortPost: sortPre -> exists<0> old.
+  <#>(Sorted(a, 0, @old len) && Perm(a, @old a, 0, @old len));
+```
+
+* **`program "file.repeat";`:** Names the target `Repeat_arr` program (path
+  relative to the `.qda` file).
+* **`define`:** Introduces abbreviations for formulas or terms, expanded with
+  fresh bound names wherever used.
+* **`assert`:** States a QDA formula to verify. Every QDA formula is
+  accepted, and nothing else is accepted.
+
+---
+
+## States & Paths
+
+A QDA formula talks about the **states** of one execution. Each state is a
+word of letters (numbers), which says where the state is in the call tree.
+This is the trace of `cyclist qda run examples/qda/arith/isqrt.repeat ISQRT
+n=5 --trace` (program in [strategy.md](strategy.md#a-worked-example-isqrtqda)),
+shortened, with the letters `$` for the last line and `#` for the end of a
+frame (the run prints their numbers: `$` is `4` and `#` is `5` in `BISECT`,
+`#` is `3` in `ISQRT`):
+
+```text
+eps
+0                        ISQRT[0]  lo = 0
+1                        ISQRT[1]  hi = n + 1
+2                        ISQRT[2]  call BISECT(n, ref lo, ref hi)
+2.0                      BISECT[0]  if hi <= lo + 1 return
+2.1                      BISECT[1]  mid = (lo + hi) / 2
+...
+2.$                      BISECT[4]  repeat
+2.$.0                    BISECT[0]  if hi <= lo + 1 return
+...
+2.$.$.$.0                BISECT[0]  if hi <= lo + 1 return
+2.$.$.$.#                BISECT[5]  end
+2.$.$.#                  BISECT[5]  end
+2.$.#                    BISECT[5]  end
+2.#                      BISECT[5]  end
+#                        ISQRT[3]  end
+```
+
+* **Frames:** The root `eps` is the frame of the procedure the execution
+  starts with (here `ISQRT`). A call at line `i` of a frame `u` makes
+  `u.i` the frame of the callee: `2` is the frame of `BISECT`. `&tar == F`
+  holds at the frames of `F`.
+* **Lines:** For a frame `u`, the state `u.i` is reached when line `i` is
+  about to run; `u.0` is the **entry** of `u`. The values at `u.i` are those
+  before line `i` runs. At the entry of a callee, its parameters have the
+  values of the arguments; its other variables have arbitrary values.
+* **Return (`#`):** `u.#` is the state after the last line, `u.n_F` for a
+  procedure `F` with `n_F` lines: `#` (`3`) for `ISQRT`, `2.#` (`2.5`) for
+  `BISECT`. An `if … return` jumps there (`2.$.$.$.#`). After a call at line `i`, the
+  caller continues at `u.(i+1)` with the values that the callee returned
+  for its `ref` arguments.
+* **Iterations (`$`):** `u.$` is the last line, `u.(n_F - 1)`. In a loop it
+  is a `repeat`, which acts like a call of `F` itself: the frame `2.$` is
+  the second iteration of the loop of `2`, and the iterations of `2` are
+  `2.$*` (`2`, `2.$`, `2.$.$`, …). A frame returns with the values of the
+  return of its last iteration.
+* **Only reached states exist:** A state that the execution does not reach
+  (e.g., `2.$.$.$.1`) is not a state of this execution.
+
+In this run, `<2.0>(lo == 0 && hi == 6)` holds at the root (`BISECT` is
+entered with these values) and so does `<2.#>(lo == 2 && hi == 3)` (it
+returns with these).
+
+A formula holds or fails at a state. Paths lead from it to states below:
+
+| Formula at a frame `u` | Meaning | `isqrt` example |
+| :--- | :--- | :--- |
+| `<0>pre` | `u` reaches its entry and `pre` holds there | `<0>(0 <= n)` at `ISQRT` |
+| `<#>post` | `u` returns, and `post` holds at the return | the consequent of `isqrtRet` |
+| `[#]post` | if `u` returns, `post` holds there (partial correctness) | — |
+| `exists<0> e. phi` | `e` names the entry `u.0`; `@e x` is the value of `x` there | `n == @e n` in `bisectRet` |
+| `[2.$*.0] I` | `I` holds at the entry of every iteration of the frame at line 2 | how a loop invariant of `BISECT` is stated at `ISQRT` |
+| `[any*] phi` | `phi` holds at `u` and at every state below it (for `phi = (&tar == G -> psi)`: `psi` at every frame of `G` there) | body specifications |
+
+The diamond `<alpha>` requires a reached state (so `<#>` includes
+termination), the box `[alpha]` speaks only about reached ones. An
+assertion holds if it holds at `eps` of every execution; an assertion
+`&tar == F && … -> …` thus constrains the executions that start with `F`,
+and the prover proves it at every frame of `F` (as a contract, see
+[strategy.md](strategy.md#general-form--procedure-contracts)).
+
+---
+
+## Formulas & Path Relations
+
+### ASCII Formula Syntax
+
+Listed from **weakest** to **strongest** precedence:
+
+| QDA Notation [1] | ASCII Syntax | Notes |
+| :--- | :--- | :--- |
+| `φ ↔ ψ`, `φ → ψ` | `phi <-> psi`, `phi -> psi` | Logical equivalence and implication |
+| `φ ∨ ψ`, `φ ∧ ψ`, `¬φ` | `phi \|\| psi`, `phi && psi`, `!phi` | Disjunction, conjunction, negation |
+| `∃k. φ`, `∀k. φ` | `exists k. phi`, `forall k. phi` | First-order integer quantification |
+| `∃⟨α⟩σ. φ`, `∀[α]σ. φ` | `exists<alpha> s. phi`, `forall[alpha] s. phi` | State-binding modalities |
+| `↓σ φ` | `here s. phi` | Nominal binder (binds current state to `s`) |
+| `σ` (nominal) | `s` | Bound state variable used as a formula |
+| `⟨α⟩φ`, `[α]φ` | `<alpha>phi`, `[alpha]phi` | Diamond and box modalities |
+| `@σ φ`, `@σ t` | `@s phi`, `@s t` | Evaluate formula or term at state `s` |
+| `t ≤ t'`, `<`, `=`, ... | `t <= t'`, `<`, `==`, `!=`, `>=`, `>` | Arithmetic comparisons |
+| `tar = F`, `tar ≠ F` | `&tar == F`, `&tar != F` | Procedure of the current frame (`F` a procedure) |
+| `@σ tar = F` | `@s &tar == F`, `@s &tar != F` | Procedure of the frame `s` |
+| `x[t]`, `x` | `x[t]`, `x` (`= x[0]`) | Array element access |
+| `t + t'`, `-`, `·` | `t + t'`, `t - t'`, `t * t'`, `-t` | Standard arithmetic |
+| `t div t'`, `t mod t'`, `\|t\|` | `t / t'`, `t % t'`, `abs(t)` | SMT-LIB integer ops ([calculus.md](calculus.md#integer-operations-extension)) |
+| `ite(φ, t, t')` | `phi ? t : t'` | Conditional term (weakest precedence, as in C) |
+| `t ≠ 0`, `ite(φ, 1, 0)` | `t` (as formula), `phi` (as term) | Implicit C-style bool/int coercion |
+| `Perm(A, B, l, h)` | `Perm(a, @s a, l, h)` | Array permutation over `[l, h)` |
+| `TRUE`, `FALSE` | `TRUE`, `FALSE` | Boolean constants |
+
+### Path Relations
+
+| Syntax | Meaning |
+| :--- | :--- |
+| `0`, `1`, ... | Program line numbers |
+| `$` | Next iteration (the last line: a `repeat` or a tail call) |
+| `#` | Procedure return |
+| `any` | Any letter (rendered as `•` in Unicode output) |
+| `num` | Any letter except `#` and `$`—i.e., line `0 .. n_F - 2` of the frame (rendered as `∘`; an extension, see [calculus.md](calculus.md)) |
+| `eps` | Empty path; as a state, the root |
+| `empty` | Empty relation |
+| `alpha.beta` | Sequential composition |
+| `alpha \| beta` | Choice / union |
+| `alpha*` | Kleene star (zero or more steps) |
+
+Relations may be grouped with parentheses.
+
+---
+
+## Termination Variants
+
+Termination usually requires no manual variant:
+
+* **Automatic inference:** The prover first tries differences derived from
+  exit conditions. If those fail to produce a proof, it falls back to
+  procedure parameters—allowing one parameter to decrease on one path and a
+  different parameter on another (`examples/qda/arith/gcd.qda`; see
+  [strategy.md](strategy.md#recursion-scheme)).
+* **Manual variant assertions:** When automatic inference cannot find a
+  variant, supply one using an ordinary assertion:
+
+  ```qda
+  // Loop variant: t decreases from this iteration entry to the next
+  assert V: &tar == G && <0>I -> exists<0> s. [$.0](t < @s t);
+
+  // Recursive call variant: t decreases at the recursive call on line i
+  assert V: &tar == G && <0>I -> exists<0> s. [i.0](t < @s t);
+  ```
+
+* **No lower bound required:** You do not need to write `0 <= t`; the
+  termination proof establishes non-negativity where needed (excluding the
+  final exiting iteration).
+* **How it works:** `V` describes a single iteration or call and is proved
+  like any other assertion. Once proved, it becomes a hypothesis at every
+  frame of `G`, and `t` is tried first as `G`'s variant. An invalid variant
+  assertion fails to prove and is ignored.
+
+---
+
+## Relations, Axioms & Assumptions
+
+An input file may declare uninterpreted relations, axioms about them, and
+trusted assumptions about unknown code (`extern` procedures; see
+[repeat.md](repeat.md#unknown-code-extern)). The library
+`examples/qda/libraries/adt_sort.qda` sorts by an order `Ord` of which only
+two axioms are known, and by a comparison `CMP` of the caller (`extern CMP(a,
+i, j, c)` in its program):
+
+```qda
+relation Ord/2;                                  // Relation symbol of arity 2
+axiom ordTrans: forall x. forall y. forall z. (Ord(x, y) && Ord(y, z) -> Ord(x, z));
+axiom ordTotal: forall x. forall y. (Ord(x, y) || Ord(y, x));
+define cmpSpec := &tar == CMP -> exists<0> old.
+  <#>(c == 1 <-> Ord(@old (a[i]), @old (a[j])));
+define adtSortPre := &tar == SORT && [1.$*.1.$*.1] cmpSpec;
+```
+
+`cmpSpec` is not assumed: it is a hypothesis of the assertions about `SORT`
+(through `adtSortPre`), about the frames of `CMP` that `SORT` calls at
+`call CMP(a, j, pos, ref c)`. So the library holds for every `CMP` that
+satisfies it, and a client proves it for its own `CMP` (see the
+[walk-through](#walk-through-adt_sortqda-and-adt_sort_ascqda)).
+
+An `assume` instead trusts a fact about unknown code everywhere, as for the
+procedures of the environment in `examples/qda/interactive/phone.qda`:
+
+```qda
+assume inputRet: &tar == INPUT -> <#>TRUE;       // the unknown code returns
+```
+
+* **Relations:** Applied to integer terms in formulas only (not allowed in
+  `.repeat` programs).
+* **Axioms:** Closed formulas over numbers and relations only (no states or
+  program variables).
+* **Assumptions:** Unproved QDA formulas treated as hypotheses. An assumption
+  of the form `&tar == F && ... -> ...` acts as a procedure contract at all
+  frames of `F`.
+* **Trust boundary:** Axioms and assumptions are trusted—a proved assertion
+  holds for every interpretation of the relations satisfying the axioms and
+  every implementation of the `extern` procedures satisfying the assumptions.
+  Active axioms and assumptions are listed in the prover output (`AXIOM`,
+  `ASSUMED`; see `examples/qda/interactive/phone.qda`).
+
+---
+
+## File-Level Search Options
+
+Proof-search bounds can be specified inside the `.qda` file using the same
+flags as the command line (see *Budget*, *Bounds of the search*, and *Effort
+of the steps* in [cli.md](cli.md#options-cyclist-qda-prove); command-line flags take
+precedence):
+
+```qda
+options --steps 220000 --rlimit 1000000;
+```
+
+File-level options are included in the file's verification checksum and are
+printed in the output (`options: ...`). See
+`examples/qda/libraries/negative/adt_wrongrely.qda`.
+
+---
+
+## Modular Verification (`use_proved`)
+
+Specifications proved in another `.qda` file can be imported and instantiated
+(`examples/qda/libraries/adt_sort_asc.qda` reads the library `adt_sort.qda`,
+`examples/qda/libraries/sum.qda` reads `fold.qda`):
+
+```qda
+program "adt_sort_asc.repeat";
+
+use_proved "adt_sort.qda";
+define Ord(x, y) := x <= y;
+
+assert cmpPost: cmpSpec;
+assert adtSortPost: adtSortSpec;
+```
+
+This is all of `adt_sort_asc.qda` without comments: it orders by `<=`,
+proves its `CMP` correct (`cmpPost`), and with it the contract of `SORT`
+(`adtSortPost`), from the library's proved `adtSortBody` (see the
+[walk-through](#walk-through-adt_sortqda-and-adt_sort_ascqda)).
+
+### Import & Scoping Rules
+
+* **Exported declarations:** The `assert` statements of `adt_sort.qda`
+  (path relative to the importing file) are used here as hypotheses, without
+  being proved again: they are proved there. Its `assume` statements stay
+  trusted assumptions, and its `define` abbreviations are available here.
+* **Helper assertions (`assert_helper`):** Assertions declared with
+  `assert_helper` instead of `assert` (such as internal loop invariants of a
+  library procedure) are proved when checking the library, but are **not**
+  imported.
+* **Transitive imports:** An imported file may itself contain `use_proved`; its
+  dependencies are loaded with it, and a relation of such a dependency that
+  the imported file defines is replaced there (the axioms about it are
+  assertions of the imported file).
+* **Single-load restriction:** Each file is read at most once per input
+  file. Reaching the same file twice—via a cycle or by two ways—is an error
+  (`examples/qda/libraries/sum_twice.qda` reads `sum.qda`, which reads
+  `fold.qda`).
+* **Checksum verification:** Every imported file must be verified (tracked by
+  its `.verified` checksum record; see
+  [cli.md](cli.md#verified-records--proof-inspection)). The final verdict lists any
+  assumptions from imported files that are not proved here.
+
+### Instantiating Abstract Relations & `extern` Procedures
+
+When a client file reads a library by `use_proved`, abstract symbols of the
+library can be instantiated with concrete definitions:
+
+* **Program compatibility:** The assertions of the imported file are about
+  its own program. Both files must agree on the parameters of shared
+  procedures, and any procedure with a body in both programs must have the
+  exact same body. A procedure declared `extern` in the library may be
+  anything here, e.g. implemented with a concrete body.
+* **Instantiating relations:** A `define` abbreviation with the same name and
+  arity as an uninterpreted `relation` of the imported file (before or after
+  `use_proved`) replaces that relation. The library's `axiom`s about it then
+  become **proof obligations** in the importing file. Otherwise, the
+  relations and axioms are imported as-is.
+* **Implementing `extern` procedures:** Suppose the imported file has an
+  assumption `A` about a procedure `G` (`&tar == G && ... -> ...`) that is
+  `extern` there and has a body in the importing file. Then `A` becomes a
+  **proof obligation** here (proved from the code of `G`). At the same time,
+  each imported assertion gains `A` as a hypothesis about the frames below
+  its own, the conjunct `exists<0> e. [any*](...)` (a body specification, see
+  [Callbacks & Body Specifications](#callbacks--body-specifications)). Why
+  this is sound: [calculus.md](calculus.md#modular-composition-use_proved). (No example
+  uses this form at present: `adt_sort.qda` states its hypothesis about
+  `CMP` explicitly instead, see the walk-through.)
+
+### Walk-Through: `adt_sort.qda` and `adt_sort_asc.qda`
+
+1. **The library** (`adt_sort.qda`, program `adt_sort.repeat`):
+   * `CMP` is `extern`. `Ord/2` is an uninterpreted `relation` with the
+     axioms `ordTrans` and `ordTotal`.
+   * `cmpSpec := &tar == CMP -> ...` (a `define`) says that `CMP` compares
+     two elements by `Ord`.
+   * The library proves the body specification
+     `adtSortBody: adtSortPre -> SortSpec`, where
+     `adtSortPre := &tar == SORT && [1.$*.1.$*.1] cmpSpec` and
+     `SortSpec := exists<0> old. <#>(Sorted(a, 0, @old len) && Perm(a, @old a, 0, @old len))`:
+     if every frame of `CMP` that `SORT` reaches through its two loops
+     satisfies `cmpSpec` (a callback by a path), `SORT` returns a sorted
+     permutation. It is
+     proved from the code of `SORT`; the loop invariants are `assert_helper`
+     and not exported.
+2. **The client** (`adt_sort_asc.qda`, program `adt_sort_asc.repeat`, in
+   which `SORT` is `extern` and `CMP` has a body):
+   * `define Ord(x, y) := x <= y;` replaces the relation, so `ordTrans` and
+     `ordTotal` become proof obligations here.
+   * `assert cmpPost: cmpSpec;` is proved from the code of `CMP`.
+   * `assert adtSortPost: adtSortSpec;`, with the library's
+     `adtSortSpec := &tar == SORT -> SortSpec` (the contract of `SORT`),
+     follows from the imported `adtSortBody`, whose hypothesis is
+     discharged by the contract `cmpPost` at every frame of `CMP` below—
+     without executing `SORT`.
+   * The output is `VERIFIED (4 proved)`: `cmpPost`, `adtSortPost`,
+     `ordTrans` and `ordTotal`.
+
+---
+
+## Callbacks & Body Specifications
+
+Unknown code (or a library procedure) may call back procedures of your
+program. A *body specification* states what a procedure does, given what
+the procedures it calls back do:
+
+```qda
+assume childrenBody: &tar == CHILDREN
+    && (exists<0> entry. [any*](&tar == COUNT && <0>(height < @entry height)
+                                -> <#>(0 <= count && (0 < height -> 1 <= count))))
+  -> <#>(0 <= count);
+```
+
+* **How to read it:**
+  * `exists<0> entry.` binds `entry` to the entry state of `CHILDREN`.
+  * `[any*](...)` ranges over every frame below the frame of `CHILDREN`
+    (and that frame itself).
+  * `&tar == COUNT && <0>(height < @entry height)` selects the frames of
+    `COUNT` there whose entry `height` is smaller than that of `CHILDREN`
+    (the condition).
+  * So the specification says: if each of these frames returns with
+    `0 <= count && (0 < height -> 1 <= count)`, then `CHILDREN` itself
+    returns with `0 <= count`.
+* **Multiple callbacks:** A body specification may contain one
+  `exists<0> entry. [any*](...)` conjunct for each procedure `CHILDREN` may
+  call back (including `CHILDREN` itself).
+* **Contract vs. body specification:** Removing these conjuncts yields the
+  contract of `CHILDREN`, while termination follows from the conditions
+  inside them. In the recursion of the procedures that call each other
+  through `CHILDREN`, the body specification acts as the body of `CHILDREN`
+  ([strategy.md](strategy.md#body-specifications--callbacks)).
+* **Procedures with a body:** When stated for a procedure with a concrete
+  body, the body specification is proved from its code first and then used
+  in place of the code during the recursion search. See
+  `examples/qda/libraries/tree_count*.qda`, and
+  `examples/qda/libraries/sum.qda` and `examples/qda/libraries/fold.qda` for
+  a library procedure that calls back a procedure of the program.
+* **Path-specific callbacks:** A hypothesis may restrict callbacks to a
+  specific path, `[alpha](&tar == G && <0>pre -> psi)`—for example,
+  `[1.$*.1]` for calls to `STEP` across the loop of the library procedure
+  `FOLD_RANGE` (`examples/qda/libraries/fold_range.qda`), or
+  `[1.$*.1.$*.1]` for the calls of `CMP` in `adt_sort.qda` (see the
+  walk-through above). For unknown code (`FOLD_RANGE` in
+  `examples/qda/libraries/count_compositions.qda`, which reads the library),
+  this serves as a body specification for those calls, and `STEP` may call
+  `FOLD_RANGE` back: a recursion through the library, with progress
+  established by a contract of the library about the same calls
+  (`rangeBound`; see [strategy.md](strategy.md#callbacks-by-a-path)).

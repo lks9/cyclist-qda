@@ -5,7 +5,7 @@ negative tests in `negative/`, and the examples of Chapter 10 of the thesis [3] 
 `src/qda/README.md`; for the use of generative AI, see
 `src/qda/AI-DECLARATION.md`). Loop invariants and the contracts of
 helper procedures are `assert_helper`: they are proved, but a file that
-reads the example by `assume_file` gets only its other assertions.
+reads the example by `use_proved` gets only its other assertions.
 
 ## Basics: small examples of the paper and the thesis (`basics/`)
 
@@ -93,23 +93,23 @@ reads the example by `assume_file` gets only its other assertions.
   invariant, with two contracts of the loop instead; the die reads
   arbitrary values (a local array never set), no contract is assumed
 
-## Libraries: assume_file, callbacks, body specifications (`libraries/`)
+## Libraries: use_proved, callbacks, body specifications (`libraries/`)
 
-* `adt_sort.qda` (`adt_sort.repeat`): a library procedure ASORT,
+* `adt_sort.qda` (`adt_sort.repeat`): a library procedure SORT,
   insertion sort by a comparison `extern CMP(a, i, j, c)` of the caller
   (unknown code), for an uninterpreted order `Ord` between integers
   (axioms: transitivity and totality), so the elements may be of any type.
-  The contract `asortBody` is proved from the code of ASORT under the
+  The contract `adtSortBody` is proved from the code of SORT under the
   hypothesis that its calls of CMP (the path `1.$*.1.$*.1`) satisfy
   `cmpSpec`, a comparison in `Ord`. The loop invariants are
   `assert_helper`. The contracts of a comparison and a sort are
   abbreviations (`CmpSpec`, `SortSpec`)
 * `adt_sort_asc.qda`, `adt_sort_desc.qda` (`adt_sort_asc.repeat`,
-  `adt_sort_desc.repeat`): clients of adt_sort with ASORT unknown and an
+  `adt_sort_desc.repeat`): clients of adt_sort with SORT unknown and an
   implementation of CMP each, for sorting in ascending and in descending
-  order: they read `asortBody` by `assume_file "adt_sort.qda"`, define
+  order: they read `adtSortBody` by `use_proved "adt_sort.qda"`, define
   `Ord` (then the axioms are proof obligations), prove `cmpSpec` for their
-  CMP (`cmpPost`), and from both the result of ASORT
+  CMP (`cmpPost`), and from both the result of SORT
 * `tree_count.qda` (`tree_count.repeat`): counting the nodes of a tree, a
   recursion through unknown code: the extern procedure CHILDREN may call
   COUNT back for the children of a node, as its body specification says
@@ -118,7 +118,7 @@ reads the example by `assume_file` gets only its other assertions.
 * `tree_count_impl.qda` (`tree_count_impl.repeat`): the body specification
   proved for an implementation of CHILDREN, and the recursion from it
   (`assert_helper`); `tree_count.qda` reads the body specification by
-  `assume_file`, as `tree_count_siblings.qda` and `tree_count_visitors.qda`
+  `use_proved`, as `tree_count_siblings.qda` and `tree_count_visitors.qda`
   read theirs
 * `tree_count_siblings.qda`, `tree_count_siblings_impl.qda`
   (`tree_count_siblings_impl.repeat`): the same where CHILDREN also calls
@@ -130,7 +130,7 @@ reads the example by `assume_file` gets only its other assertions.
 * `sum.qda` (`sum.repeat`): a program that uses a library procedure FOLD
   (unknown code), which calls its step function STEP back; FOLD is known
   by its body specification, which `fold.qda` (`fold.repeat`) proves for
-  an implementation of FOLD with a loop (read by `assume_file`)
+  an implementation of FOLD with a loop (read by `use_proved`)
 * `fold_range.qda` (`fold_range.repeat`): a library procedure FOLD_RANGE
   that calls the step function STEP of its caller for i = 0, ..., n-1 in
   a loop; its contracts have the hypothesis that its own calls of STEP
@@ -138,14 +138,14 @@ reads the example by `assume_file` gets only its other assertions.
   bound n (`rangeBound`)
 * `count_compositions.qda` (`count_compositions.repeat`): the number of
   compositions of n (ways to write n as an ordered sum of positive
-  numbers) by FOLD_RANGE (unknown code, read by `assume_file`), whose
+  numbers) by FOLD_RANGE (unknown code, read by `use_proved`), whose
   STEP counts the compositions of i: a recursion through the library,
   which makes progress as i < n at the calls of STEP; no assumption but
   the library's proved assertions
 * `sum_twice.qda` (`sum_twice.repeat`): a program that uses SUM as
   unknown code; it reads the contract of SUM from `sum.qda`, which reads
-  the body specification of FOLD from `fold.qda` (`assume_file` in a file
-  read by `assume_file`)
+  the body specification of FOLD from `fold.qda` (`use_proved` in a file
+  read by `use_proved`)
 
 ## Negative tests
 
