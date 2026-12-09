@@ -325,7 +325,17 @@ and inherit_box (s : Seq.t) f (k : Seq.t -> D.t option) =
               match step with
               | Some ({ prems = [ (p', _, _) ]; _ } as b) -> Option.map (fun d -> D.rule p b [ d ]) (settle p')
               | _ ->
-                  let targets = FS.fold (fun g acc -> match g with Lab (y, _) when Seq.hasQ p y -> y :: acc | _ -> acc) p.succ [] in
+                  (* the states of the goals: their labels, and the
+                     states of a rigid goal (as 11 != @r &tar) *)
+                  let targets =
+                    FS.fold
+                      (fun g acc ->
+                        match g with
+                        | Lab (y, _) when Seq.hasQ p y -> y :: acc
+                        | Lab _ when is_rigid_sf g -> List.filter (Seq.hasQ p) (st_occ_sf g) @ acc
+                        | _ -> acc)
+                      p.succ []
+                  in
                   List.find_map
                     (fun h -> List.find_map (fun y -> match try_ (fun () -> K.witness_l p h y) with Some a2 -> all_prems p a2 k | None -> None) targets)
                     around

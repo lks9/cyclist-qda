@@ -364,7 +364,11 @@ is applied at a frame `y` below a frame `w` with the same box, `@y [beta]
 phi` follows from `@w [alpha] phi` if `y` is a word below `w` (as `w.1`
 or the next iteration `w.$`): `[alpha]R` with a fresh `r in y.beta`, its
 membership decomposed, and `[alpha]L` at the state the goal is about,
-where `r in w.alpha` is derivable by matching a member. In the cyclic
+where `r in w.alpha` is derivable by matching a member. That state is
+the label of the goal, or a state of a rigid goal: `phi` rigid at `r`
+(as `&tar != DISPENSE` of a rely by a path, `[$*.(1 | 2).any*](&tar !=
+DISPENSE)`) is normalised to a formula about `@r`, as `11 != @r &tar`,
+with no label. In the cyclic
 prover, such a goal stays whole for symbolic execution. A loop record
 (`Plan`, an invariant or exit assertion by a path) carries the
 hypotheses to the frame of its loop: their relations are derived by the
