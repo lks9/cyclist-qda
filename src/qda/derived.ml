@@ -120,6 +120,18 @@ let splits v = List.init (List.length v + 1) (fun k -> (List.filteri (fun i _ ->
 (** n_F for a frame t with @t tar = F in [s] (F declared). *)
 let n_at_of (s : Seq.t) (t : st) = Option.map n_of (cur_proc s t)
 
+(** [n_at_of s], remembered for the states asked (a match asks for the
+    same frames many times). *)
+let n_at_memo (s : Seq.t) =
+  let h = Hashtbl.create 16 in
+  fun t ->
+    match Hashtbl.find_opt h t with
+    | Some n -> n
+    | None ->
+        let n = n_at_of s t in
+        Hashtbl.add h t n;
+        n
+
 (** tau.v in tau.alpha for v in L(alpha); [n_at] gives n_F of a frame
     (for # and $). *)
 let rec match_word n_at t v r =
@@ -160,84 +172,104 @@ let rec match_word n_at t v r =
   | REmpty | RMeta _ -> None
 
 (** A match of tau' in tau.alpha (tau' a member of it) from the membership
-    atoms [atoms], and the atoms it uses. A cache of the subgoals (tau', tau, alpha) of one
-    search: a match found holds at any depth, a subgoal without a match
-    within a depth has none within a smaller one; so each subgoal is
-    searched once for each depth it fails at, and the search finds the
-    same matches as without the cache. *)
-let match_member ?(n_at = fun _ -> None) atoms depth t' t r =
-  let found = Hashtbl.create 64 and failed = Hashtbl.create 64 in
-  let rec match_member atoms depth t' t r =
-    let key = (t', t, r) in
-    match Hashtbl.find_opt found key with
-    | Some p -> Some p
-    | None ->
-        if (match Hashtbl.find_opt failed key with Some d -> depth <= d | None -> false) then None
-        else (
-          let res = search atoms depth t' t r in
-          (match res with
-          | Some p -> Hashtbl.replace found key p
-          | None -> Hashtbl.replace failed key (max depth (Option.value ~default:(-1) (Hashtbl.find_opt failed key))));
-          res)
-  and search atoms depth t' t r =
-  let word = match st_suffix ~prefix:t t' with Some v -> match_word n_at t v r | None -> None in
-  match word with
-  | Some p -> Some (p, [])
-  | None -> (
-      if List.mem (Mem (t', t, r)) atoms then Some (MAx, [ Mem (t', t, r) ])
-      else if depth = 0 then None
-      else
-        (* a step of the search for a match: of the budget *)
-        let () = Smt.step () in
-        let mids a = List.filter_map (function Mem (mu, t0, a') when t0 = t && a' = a -> Some mu | _ -> None) atoms in
-        match r with
-        | RAlt (a, b) -> (
-            match match_member atoms (depth - 1) t' t a with
-            | Some (p, u) -> Some (MAlt (true, p), u)
-            | None -> Option.map (fun (p, u) -> (MAlt (false, p), u)) (match_member atoms (depth - 1) t' t b))
-        | RSeq (a, b) ->
-            let prefixes =
-              let rec go acc p = match p with [] -> acc | _ -> go ({ t' with path = p } :: acc) (List.rev (List.tl (List.rev p))) in
-              go [ { t' with path = [] } ] t'.path
-            in
-            List.find_map
-              (fun mu ->
-                match (match_member atoms (depth - 1) mu t a, match_member atoms (depth - 1) t' mu b) with
-                | Some (p1, u1), Some (p2, u2) -> Some (MSeq (mu, p1, p2), u1 @ u2)
-                | _ -> None)
-              (* also mu with t' in mu.b by an atom *)
-              (mids a @ prefixes
-              @ List.filter_map (function Mem (t'', mu, b') when t'' = t' && b' = b -> Some mu | _ -> None) atoms
-              (* and the sources of atoms that are words below t (t.1 for
-                 m in t.1.($* ) and t' = m.1 in t.(1.$*.1)) *)
-              @ List.filter_map (function Mem (_, t0, _) when t0 <> t && st_suffix ~prefix:t t0 <> None -> Some t0 | _ -> None) atoms
-              (* and the states of such atoms (m for m in t.3.($* )) *)
-              @ List.filter_map (function Mem (x, t0, _) when st_suffix ~prefix:t t0 <> None -> Some x | _ -> None) atoms
-              (* and t itself, for a first part that may be empty ($* ) *)
-              @ [ t ])
-        | RStar a -> (
-            match
-              List.find_map
-                (fun mu ->
-                  match match_member atoms (depth - 1) t' mu r with
-                  | Some (p2, u2) -> Some (MStar1 (mu, MAx, p2), Mem (mu, t, a) :: u2)
-                  | None -> None)
-                (mids a)
-            with
-            | Some p -> Some p
-            | None ->
-                (* t' in mu.a* by an atom, with mu = t.v and v a word of a *)
-                List.find_map
-                  (function
-                    | Mem (t'', mu, r') when t'' = t' && r' = r -> (
-                        match st_suffix ~prefix:t mu with
-                        | Some (_ :: _ as v) -> Option.map (fun p1 -> (MStar1 (mu, p1, MAx), [ Mem (t', mu, r) ])) (match_word n_at t v a)
-                        | _ -> None)
-                    | _ -> None)
-                  atoms)
-        | _ -> None)
+    atoms [atoms], and the atoms it uses: a path in the product of the
+    states with the automaton of alpha. The automaton has an entry and an
+    exit for every subexpression; a step reads a letter (x to x.a, only
+    towards tau' or the source of an atom: the states are known there) or
+    passes a subexpression beta by an atom mu in x.beta (x at its entry, mu
+    at its exit: the word between them is not known). tau' is a member if
+    (tau', exit of alpha) is reachable from (tau, entry of alpha); the path,
+    read along alpha, is the match. *)
+type auto = { rel : rel; i : int; o : int; sub : auto list }
+
+type step = Eps | Read of letter | Atom of sf
+
+let match_member ?(n_at = fun _ -> None) atoms t' t r =
+  (* the automaton: an edge from an entry or exit (Eps), a letter
+     (Read), or by an atom (Atom: the subexpression it passes) *)
+  let edges = Hashtbl.create 32 and n = ref 0 in
+  let edge a k = Hashtbl.add edges a k in
+  let rec build r =
+    let i = !n and o = !n + 1 in
+    n := !n + 2;
+    let sub = match r with RSeq (a, b) | RAlt (a, b) -> [ build a; build b ] | RStar a -> [ build a ] | _ -> [] in
+    edge i (`Pass (r, o));
+    (match (r, sub) with
+    | REps, _ -> edge i (`Eps o)
+    | (RLet _ | RAny | RNum | RHash | RDollar), _ -> edge i (`Letter (r, o))
+    | RSeq _, [ a; b ] -> edge i (`Eps a.i); edge a.o (`Eps b.i); edge b.o (`Eps o)
+    | RAlt _, [ a; b ] -> edge i (`Eps a.i); edge i (`Eps b.i); edge a.o (`Eps o); edge b.o (`Eps o)
+    | RStar _, [ a ] -> edge i (`Eps o); edge i (`Eps a.i); edge a.o (`Eps i)
+    | _ -> ());
+    { rel = r; i; o; sub }
   in
-  match_member atoms depth t' t r
+  let au = build r in
+  (* the letters read at x: towards tau' and the sources of atoms *)
+  let known = t' :: List.filter_map (function Mem (_, x0, _) -> Some x0 | _ -> None) atoms in
+  let letters x = List.sort_uniq compare (List.filter_map (fun y -> match st_suffix ~prefix:x y with Some (l :: _) -> Some l | _ -> None) known) in
+  (* breadth first, with the step into each node *)
+  let from = Hashtbl.create 64 and queue = Queue.create () in
+  let visit node prev = if not (Hashtbl.mem from node) then (Hashtbl.add from node prev; Queue.add node queue) in
+  visit (t, au.i) None;
+  while not (Queue.is_empty queue || Hashtbl.mem from (t', au.o)) do
+    let ((x, q) as node) = Queue.pop queue in
+    (* a step of the search for a match: of the budget *)
+    Smt.step ();
+    List.iter
+      (function
+        | `Eps q' -> visit (x, q') (Some (node, Eps))
+        | `Letter (rl, q') -> List.iter (fun l -> if match_word n_at x [ l ] rl <> None then visit (x +/ l, q') (Some (node, Read l))) (letters x)
+        | `Pass (rl, q') -> List.iter (function Mem (mu, x0, b) as f when x0 = x && b = rl -> visit (mu, q') (Some (node, Atom f)) | _ -> ()) atoms)
+      (Hashtbl.find_all edges q)
+  done;
+  if not (Hashtbl.mem from (t', au.o)) then None
+  else
+    (* the path, and the match read from it along alpha *)
+    let rec path node acc = match Hashtbl.find from node with None -> acc | Some (prev, st) -> path prev ((st, snd node) :: acc) in
+    let steps = ref (path (t', au.o) []) and x = ref t and used = ref [] in
+    let next () = match !steps with s :: rest -> steps := rest; s | [] -> fail "member match: path" in
+    let rec read a =
+      match !steps with
+      | (Atom (Mem (mu, _, _) as f), q) :: rest when q = a.o ->
+          steps := rest;
+          x := mu;
+          used := f :: !used;
+          MAx
+      | _ -> (
+          match (a.rel, a.sub) with
+          | REps, _ -> ignore (next ()); MEps
+          | (RLet _ | RAny | RNum | RHash | RDollar), _ -> (
+              match next () with
+              | Read l, _ ->
+                  let m = match_word n_at !x [ l ] a.rel in
+                  x := !x +/ l;
+                  Option.get m
+              | _ -> fail "member match: letter")
+          | RSeq _, [ b; c ] ->
+              ignore (next ());
+              let pb = read b in
+              let mid = !x in
+              ignore (next ());
+              let pc = read c in
+              ignore (next ());
+              MSeq (mid, pb, pc)
+          | RAlt _, [ b; c ] ->
+              let left = snd (next ()) = b.i in
+              let p = read (if left then b else c) in
+              ignore (next ());
+              MAlt (left, p)
+          | RStar _, [ b ] ->
+              if snd (next ()) = a.o then MStar0
+              else
+                let p1 = read b in
+                let mid = !x in
+                ignore (next ());
+                let p2 = read a in
+                MStar1 (mid, p1, p2)
+          | _ -> fail "member match")
+    in
+    let m = read au in
+    Some (m, List.rev !used)
 
 (** The derivation of U => tau' in tau.alpha by a match. *)
 let rec build_member u t' t r m : tac =
@@ -288,14 +320,6 @@ let rec match_tars (s : Seq.t) t' t r p =
   | MStar1 (mu, p1, p2), RStar a -> match_tars s mu t a p1 @ match_tars s t' mu r p2
   | _ -> []
 
-(** The depth that suffices for a match of t' in t.r with [atoms]: each
-    level of the search takes a constructor of r apart or one atom of a
-    chain through a star, and a shortest match uses each atom at most once;
-    the bound only stops chains through atoms that form a cycle. *)
-let match_depth atoms r =
-  let rec size = function RSeq (a, b) | RAlt (a, b) -> 1 + size a + size b | RStar a -> 1 + size a | _ -> 1 in
-  size r + List.length atoms
-
 (** A membership atom of the succedent derivable from atoms of the
     antecedent: the match, the atom and the atoms used. *)
 let derivable_member (s : Seq.t) =
@@ -305,7 +329,7 @@ let derivable_member (s : Seq.t) =
       match (acc, f) with
       | Some _, _ -> acc
       | None, Mem (t', t, r) ->
-          Option.map (fun (p, u) -> (f, p, List.sort_uniq compare (u @ match_tars s t' t r p))) (match_member ~n_at:(n_at_of s) atoms (match_depth atoms r) t' t r)
+          Option.map (fun (p, u) -> (f, p, List.sort_uniq compare (u @ match_tars s t' t r p))) (match_member ~n_at:(n_at_memo s) atoms t' t r)
       | None, _ -> None)
     s.succ None
 
@@ -556,7 +580,7 @@ let binder_r ?fresh (s : Seq.t) f =
 let witness_ok (s : Seq.t) t' tau r what =
   if not (Seq.hasQ s t') then fail "%s: Q(%s) not in the antecedent" what (string_of_st t');
   let atoms = FS.elements (FS.filter (function Mem _ -> true | _ -> false) s.ante) in
-  if match_member ~n_at:(n_at_of s) atoms (match_depth atoms r) t' tau r = None then
+  if match_member ~n_at:(n_at_memo s) atoms t' tau r = None then
     fail "%s: %s in %s.(%s) not derivable" what (string_of_st t') (string_of_st tau) (string_of_rel r)
 
 (* the schemas with a witness ?x: [present] says that the membership

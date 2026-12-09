@@ -434,6 +434,17 @@ are about). Other goals `[any*] psi` are decomposed by `[alpha]R`, and the membe
   executed; if no hypothesis applies to a frame of a loop-free procedure,
   the call is executed instead;
 * it gets `Q(tau)` from `@tau &tar == G` (`tar-Q`);
+* it shows a membership `tau' in tau.alpha` (a witness, or a goal of the
+  succedent) by matching the member: a path in the product of the states
+  with the automaton of `alpha` (an entry and an exit for every
+  subexpression), from `tau` at the entry of `alpha` to `tau'` at its
+  exit. A step reads a letter (`x` to `x.a`, only towards `tau'` or the
+  source of an atom, as only there the states are known) or passes a
+  subexpression `beta` by an atom `mu in x.beta` of the antecedent (the
+  word between `x` and `mu` is not known, so `beta` is passed as a
+  whole). The path, read along `alpha`, gives the right membership rules
+  (`in-.-R`, `in-*-R`, ...); the search is breadth first and ends, as the
+  states and positions are finite;
 * it executes the program forwards from the known states (one row of Table 1
   of [1] at a time: `frame`, `tar`, `return`, `assign`; a repeat is a
   call), up to the target states of the succedent; at a recursive call it
