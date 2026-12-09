@@ -1,9 +1,9 @@
-// NEGATIVE: atm_once.qda for a cash machine that pays out a second time
+// NEGATIVE: (8b) of atm.qda for a cash machine that pays out a second time
 // instead of debiting the account (atm_dispensetwice.repeat): with the
-// assumptions of atm_once.qda, PAY_CHECKED_BUG calls DISPENSE at two lines.
+// relies of atm.qda, PAY_CHECKED_BUG calls DISPENSE at two lines.
 
 program "atm_dispensetwice.repeat";
 
-assume_file "../atm_once.qda";
+assume_file "../atm.qda";
 
-assert_helper payOnce: &tar == PAY_CHECKED_BUG -> OnePay;
+assert_helper payOnce: &tar == PAY_CHECKED_BUG && RDispense && RDebit -> OnePay;

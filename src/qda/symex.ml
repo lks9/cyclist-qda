@@ -157,8 +157,14 @@ let rec entry_antecedent = function
     says how the frame ends: its consequent has a diamond. A hypothesis with
     boxes only (such as a variant assertion about the frame being executed)
     just adds facts. *)
-let rec has_dia = function
+let rec has_dia ?(ending = false) f =
+  let has_dia = has_dia ~ending in
+  match f with
   | Dia _ -> true
+  (* [any*] summarises all frames below (doc/strategy.md, "Frames below a
+     frame") where the sequent is about how the frame ends ([ending]: no
+     goal state strictly inside it but its return), as a loop contract *)
+  | (Box (RStar RAny, _) | AllB (RStar RAny, _, _)) when ending -> true
   | And (a, b) | Or (a, b) | Imp (a, b) | Iff (a, b) -> has_dia a || has_dia b
   | Not a | ExI (_, a) | AllI (_, a) | At (_, a) -> has_dia a
   | ExB (_, _, a) | AllB (_, _, a) | Box (_, a) -> has_dia a
@@ -174,7 +180,32 @@ let hyp_frames (s : Seq.t) =
     | _ -> None
   in
   let other z a = match (tar_in a, K.tar_of s z) with Some n, Some m -> n <> m | _ -> false in
-  FS.fold (fun f acc -> match f with Lab (z, Imp (a, c)) when entry_antecedent a && has_dia c && not (other z a) -> z :: acc | _ -> acc) s.ante []
+  (* the states the sequent is about, but for its hypotheses: those of its
+     rigid formulas, and those the words of its modalities reach from
+     their state, on both sides *)
+  let about =
+    let rec of_form (tau : st) acc = function
+      | (Dia (r, g) | Box (r, g) | ExB (r, _, g) | AllB (r, _, g)) -> (
+          match cword s tau r with Some w -> let t = st_append tau w in of_form t (t :: acc) g | None -> acc)
+      | And (a, b) | Or (a, b) | Imp (a, b) | Iff (a, b) -> of_form tau (of_form tau acc a) b
+      | Not a | ExI (_, a) | AllI (_, a) -> of_form tau acc a
+      | At (_, a) -> of_form tau acc a
+      | _ -> acc
+    in
+    let hyp = function
+      | Lab (_, Imp (a, _)) | Lab (_, Box (_, Imp (a, _))) -> entry_antecedent a
+      | _ -> false
+    in
+    FS.fold
+      (fun f acc ->
+        if isQ f || hyp f then acc
+        else match f with Lab (tau, g) -> (if is_rigid_sf f then st_occ_sf f else []) @ of_form tau acc g | Mem _ -> acc)
+      (FS.union s.ante s.succ) []
+  in
+  let ending z = not (List.exists (fun g -> is_prefix z g && g <> z && g <> z +/ Hash) about) in
+  FS.fold
+    (fun f acc -> match f with Lab (z, Imp (a, c)) when entry_antecedent a && has_dia ~ending:(ending z) c && not (other z a) -> z :: acc | _ -> acc)
+    s.ante []
 
 (* ------------------------------------------------------------------------- *)
 (* Closing                                                                   *)
@@ -480,6 +511,30 @@ let applied : sf list ref = ref []
 
 let failed : (sf * FS.t, unit) Hashtbl.t = Hashtbl.create 64
 
+(** The procedures an antecedent allows at its frame: &tar == F in a
+    conjunct, or in every disjunct; None if it does not fix them. *)
+let rec tars_of = function
+  | Cmp (Eq, Tar, Num n) | Cmp (Eq, Num n, Tar) -> Some [ n ]
+  | And (a, b) -> (
+      match (tars_of a, tars_of b) with
+      | Some x, Some y -> Some (List.filter (fun n -> List.mem n y) x)
+      | (Some x, None) | (None, Some x) -> Some x
+      | None, None -> None)
+  | Or (a, b) -> ( match (tars_of a, tars_of b) with Some x, Some y -> Some (x @ y) | _ -> None)
+  | _ -> None
+
+(** The antecedent a of a hypothesis at z can be proved only if tar(z) is
+    one of the procedures it allows: tar(z) is known (tar_of), or another
+    formula is about a term at z (the solver can combine such facts; of
+    tar it knows nothing else, so it is not asked otherwise). *)
+let tar_possible (s : Seq.t) z a =
+  match tars_of a with
+  | None -> true
+  | Some ns -> (
+      match K.tar_of s z with
+      | Some g -> List.mem g ns
+      | None -> FS.exists (fun g -> is_rigid_sf g && (not (isQ g)) && List.mem z (st_occ_sf g)) s.ante)
+
 (** ->L on a hypothesis whose antecedent is proved now (without execution):
     the first premise closes by [close_goals], the second continues. *)
 let apply_hyp (s : Seq.t) : (K.app * D.t * sf) option =
@@ -489,6 +544,7 @@ let apply_hyp (s : Seq.t) : (K.app * D.t * sf) option =
          | Lab (z, Imp (a, _)) when K.nonrigid f ->
              if List.mem f !applied || Hashtbl.mem failed (f, s.ante) then None
              else if not (List.for_all (fun t -> Seq.hasQ s t || t = z) (hyp_states s z a)) then None
+             else if not (tar_possible s z a) then None
              else (
                match try_ (fun () -> K.imp_l s f) with
                | Some app -> (
@@ -568,7 +624,9 @@ let unfold_target (s : Seq.t) =
     FS.exists
       (function
         | Lab (t', (Box (RStar RAny, _) | AllB (RStar RAny, _, _))) -> t' = t
-        | Lab (t', Imp (_, c)) when t' = t ->
+        (* not a hypothesis about another procedure (an instance of a
+           rely about G at a frame of F) *)
+        | Lab (t', Imp (a, c)) when t' = t && tar_possible s t a ->
             let rec box_any = function
               | Box (RStar RAny, _) | AllB (RStar RAny, _, _) -> true
               | And (a, b) | Imp (a, b) -> box_any a || box_any b

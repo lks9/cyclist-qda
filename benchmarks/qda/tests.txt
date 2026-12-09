@@ -4,9 +4,8 @@ basics/min.qda: aRes bRes implicit anyStep minPost
 basics/max_fixed.qda: max3res max0res implicit
 interactive/cinema.qda: dscdReg dscdJun dscdSen ppRegularNext ppJuniorNext implicit
 interactive/phone.qda: ifFound ifConnect loopConnect dialConnect
-interactive/atm.qda: authRet authOk authCard oneDispense payCash payDown withdrawCash withdrawDown sameCard noPinNoMoney threeTries retainWithoutPin covered cardFirst booked noCashNoDebit cashStock sessionDown sessionPay nextCustomer cashBound fillLimit
+interactive/atm.qda: authRet authOk authCard oneDispense payCash payDown withdrawCash withdrawDown sameCard noPinNoMoney threeTries retainWithoutPin covered cardFirst booked noCashNoDebit authNoPay retainNoPay payOnce withdrawOnce onceEach cashStock sessionDown sessionPay nextCustomer cashBound fillLimit
 interactive/atm_live.qda: authEnds alive
-interactive/atm_once.qda: authNoPay retainNoPay payOnce withdrawOnce onceEach
 interactive/dice.qda: onceRange oneRoll loopInv loopEnd loopWin loopOnly gameWin
 basics/foo.qda: fooPost fooFromPrint
 sorting/insertion_sort.qda: sortPost sortLoopInv insertInv insertPost

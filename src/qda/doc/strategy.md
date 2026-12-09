@@ -390,7 +390,7 @@ procedures outside the group (with proved contracts) in the body (D) of
 ### Frames below a frame
 
 A contract may be about all frames below its frame: `&tar == G -> [any*]
-psi`, or with a binder `forall[any*] s.` (`examples/qda/interactive/atm_once.qda`:
+psi`, or with a binder `forall[any*] s.` (`examples/qda/interactive/atm.qda`, (8b):
 no frame below calls DISPENSE, or every one that does is `s`). It is
 proved like any other contract, by the recursion scheme if `G` is on a
 cycle of the call graph (a loop: the hypothesis at the call `u.$`). Two
@@ -412,10 +412,16 @@ steps make this work, both one level deep:
   recursion) gives `[any*] psi` at `t.i`; `[alpha]L` instantiates it at
   the states below `t.i` (`x in t.i.(any*)`, also below a state of such
   an atom: matching the member derives the atom). A hypothesis with
-  `[any*]` only adds facts: it does not summarise its frame (only a
-  diamond does), and the body is executed, since a contract about all
-  frames below (as "no payout") says nothing about the calls that other
-  assertions are about.
+  `[any*]` summarises its frame, as one with a diamond (the body is not
+  executed), only where the sequent is about how the frame ends, as a
+  loop contract: no formula but the hypotheses is about a state strictly
+  inside the frame (other than its return), by its states or by the
+  words of its modalities. Elsewhere it only adds facts and the body is
+  executed: a contract about all frames below (as "no payout") says
+  nothing about the calls that other assertions are about. A hypothesis
+  whose `&tar == G` cannot hold at a frame (`tar` known to be another
+  procedure, or nothing known of it) is not tried there, neither for the
+  summary nor for the split below the frame.
 
 In the cyclic prover, a goal `[any*] psi` of the recursion's own contract
 stays whole (it is what the body *body* and the hypotheses at the calls

@@ -78,15 +78,15 @@ reads the example by `assume_file` gets only its other assertions.
   customers, by induction over the iterations without a variant: the
   cash never becomes negative (an invariant at the entry of the
   iterations) and no customer gets more than the cash at the start (an
-  invariant at their frames)
-* `atm_live.qda` (`atm.repeat`): the machine serves the next customer if
-  the unknown code returns (assumed): every iteration reaches its repeat
-* `atm_once.qda` (`atm.repeat`): the machine pays out at most once per
-  customer if the unknown code never calls DISPENSE (assumed): in an
-  iteration of ATM and in all frames below it (`num.any*`), every call of
-  DISPENSE is the same; from contracts over all frames below a frame
+  invariant at their frames). One payout at most per customer, in rely
+  form: if the unknown code never calls DISPENSE (in the antecedent, for
+  each procedure of unknown code that the assertion reaches), then in an
+  iteration of ATM and in all frames below it (`num.any*`), every call
+  of DISPENSE is the same; from contracts over all frames below a frame
   (`[any*]`, `forall[any*]`) of the procedures called, by the recursion
   scheme (the loop of the PIN too)
+* `atm_live.qda` (`atm.repeat`): the machine serves the next customer if
+  the unknown code returns (assumed): every iteration reaches its repeat
 * `dice.qda` (`dice.repeat`): a dice game (as in [2], the assertions
   (8)-(10), and (6.8) of [3]): the prize is won iff some iteration of
   the loop rolled a 6, without a ghost array and without a loop

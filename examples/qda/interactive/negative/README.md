@@ -19,4 +19,4 @@ keeps its name.
 | `atm_cashfirst.qda` / `atm_cashfirst.repeat` | the money before the card (lines 3 and 4 of WITHDRAW_CHECKED swapped): `cardFirst` fails, and the properties at the paths that moved |
 | `atm_debitalways.qda` / `atm_debitalways.repeat` | PAY_CHECKED returns only for a negative error of DISPENSE (`error < 0`), so it debits also after a positive one: `noCashNoDebit` fails |
 | `atm_dispensetwice.qda` / `atm_dispensetwice.repeat` | PAY_CHECKED calls DISPENSE a second time instead of DEBIT: `oneDispense` and `booked` fail |
-| `atm_once_twice.qda` / `atm_dispensetwice.repeat` | `atm_once.qda` for the machine that pays out a second time: `payOnce` fails |
+| `atm_once_twice.qda` / `atm_dispensetwice.repeat` | (8b) of `atm.qda` for the machine that pays out a second time: `payOnce` fails |
