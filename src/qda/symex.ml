@@ -7,7 +7,8 @@
    [w]R) are explained backwards by the predecessor rules, and hypotheses
    about callee frames in Gamma (contracts, loop contracts) are applied by
    ->L when their antecedent holds. A loop or recursion without such a
-   hypothesis is unrolled (up to [max_iterations] frames entered again);
+   hypothesis is unrolled (up to [max_iterations] frames of a procedure
+   entered again);
    this succeeds only if the branches decide the number of iterations. Everything is bounded by [fuel] (rule applications per
    branch) and by the solver limits.
 
@@ -25,10 +26,10 @@ let nodes_default = 2500
 
 let fuel_max = ref fuel_default
 
-(** The most frames that symbolic execution enters again (next iterations
-    and recursive calls, in all; [iterations]): a loop or recursion whose
-    number of iterations the branches do not decide is not unrolled
-    forever. *)
+(** The most frames of a procedure that symbolic execution enters again
+    (next iterations and recursive calls, per procedure; [iterations]): a
+    loop or recursion whose number of iterations the branches do not decide
+    is not unrolled forever. *)
 let max_iterations = ref 10
 
 (** The most proof search nodes for one basic dependent assertion: an
@@ -116,42 +117,50 @@ let rec cword (s : Seq.t) (t : st) r =
     unrolled. Set by Logic around such a basic dependent assertion. *)
 let no_reentry : int list ref = ref []
 
-(** A frame t = y.c entered again: c is the repeat line of the procedure
-    of y (the next iteration), or a call of a procedure that runs in y or in
-    a frame around it (a recursive call). *)
-let reentry (s : Seq.t) (t : st) =
+(** The procedure of a frame t = y.c entered again: c is the repeat line
+    of the procedure F of y (the next iteration, of F), or a call of a
+    procedure G that runs in y or in a frame around it (a recursive call,
+    of G). *)
+let reentry_of (s : Seq.t) (t : st) =
   match K.split_last t with
   | Some (y, L c) -> (
       match K.cur_proc s y with
-      | Some p when c = n_of p - 1 && Plan.loops p -> true
+      | Some p when c = n_of p - 1 && Plan.loops p -> Some p.id
       | Some p -> (
           match stmt_at p c with
           | Some (Call (h, _)) ->
               let rec around (t : st) = (match K.cur_proc s t with Some q -> q.id = h | None -> false) || (match K.split_last t with Some (t', _) -> around t' | None -> false) in
-              around y
-          | _ -> false)
-      | None -> false)
-  | _ -> false
+              if around y then Some h else None
+          | _ -> None)
+      | None -> None)
+  | _ -> None
 
-(** The frames entered again in the sequent (once per sequent). *)
-let reentries_memo : (Seq.t * st list) option ref = ref None
+let reentry (s : Seq.t) (t : st) = reentry_of s t <> None
+
+(** The frames entered again in the sequent, with their procedure (once
+    per sequent). *)
+let reentries_memo : (Seq.t * (st * int) list) option ref = ref None
 
 let reentries (s : Seq.t) =
   match !reentries_memo with
   | Some (s', r) when s' == s -> r
   | _ ->
-      let r = List.filter (fun t -> Seq.hasQ s (t +/ L 0) && reentry s t) (qs s) in
+      let r = List.filter_map (fun t -> if Seq.hasQ s (t +/ L 0) then Option.map (fun g -> (t, g)) (reentry_of s t) else None) (qs s) in
       reentries_memo := Some (s, r);
       r
 
-(** The number of iterations of loops and recursions, in total: the frames
-    entered again in the sequent, and x itself if it would be one. A loop
+(** The number of iterations of the procedure that x would enter again (a
+    next iteration or a recursive call), x included: the frames of that
+    procedure entered again in the sequent; 0 if x is no such frame. A loop
     or recursion without a hypothesis about its frame is unrolled up to
-    [max_iterations] frames in all (for a loop, as many iterations; a
-    recursion with several calls does not branch beyond it). *)
+    [max_iterations] frames per procedure (for a loop, as many iterations;
+    a recursion with several calls does not branch beyond it). *)
 let iterations (s : Seq.t) (x : st) =
-  let r = reentries s in
-  List.length r + if (not (List.mem x r)) && reentry s x then 1 else 0
+  match reentry_of s x with
+  | None -> 0
+  | Some g ->
+      let r = reentries s in
+      List.length (List.filter (fun (_, g') -> g' = g) r) + if List.mem_assoc x r then 0 else 1
 
 (** x is in a frame of a procedure of [no_reentry] entered again (a later
     iteration or a recursive call): it is not executed. *)

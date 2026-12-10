@@ -1,0 +1,15 @@
+// The bound --unroll (default 10) counts the frames of each procedure
+// that symbolic execution enters again: here the 9 iterations of LOOP,
+// which is unrolled, and the 2 recursive calls of REC, which the
+// hypotheses of the recursion scheme summarize. Each stays within the
+// bound 10, fixed below; counted together (11), they would not.
+//
+// References [n] are those of src/qda/README.md.
+
+program "unroll.repeat";
+
+options --unroll 10;
+
+// REC terminates (variant n, from the exit condition); the loop inside
+// is unrolled
+assert recEnds: &tar == REC -> <#>TRUE;

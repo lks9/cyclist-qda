@@ -33,6 +33,7 @@ libraries/adt_sort.qda: aOuterInv aInnerInv aInnerRet adtSortBody
 libraries/adt_sort_asc.qda: ordTrans ordTotal cmpPost adtSortPost
 libraries/adt_sort_desc.qda: ordTrans ordTotal cmpPost adtSortPost
 basics/mutual.qda: fDouble gDouble
+basics/unroll.qda: recEnds
 arith/ackermann.qda: ackGt acknGt
 sorting/bubble_sort.qda: passInv passPerm bubInv bubPerm bsSorted bsPerm
 sorting/mergesort.qda: hlInv halfPost mlInv clInv mergePost msSort

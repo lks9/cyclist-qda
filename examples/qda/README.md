@@ -22,6 +22,9 @@ reads the example by `use_proved` gets only its other assertions.
 * `foo.qda` (`foo.repeat`): foo of [2] (Listing 3, the assertions
   (1)-(3)): a loop with a break, two iterations, the contract of `print`
   inside it
+* `unroll.qda` (`unroll.repeat`): a recursion with a loop without
+  invariant inside; `--unroll` bounds the frames entered again per
+  procedure (9 iterations of the loop, 2 recursive calls)
 
 ## Arithmetic and termination (`arith/`)
 

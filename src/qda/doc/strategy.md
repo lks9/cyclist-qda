@@ -692,8 +692,8 @@ single-pass, non-backtracking search:
    [1] at a time (`frame`, `tar`, `return`, `assign`; `repeat` acts as a
    call) up to the succedent's target states. A loop or recursion whose
    frame no hypothesis summarizes is unrolled: its next iteration or
-   recursive call is entered (up to `--unroll`, default 10, frames entered
-   again in all; none in a base case).
+   recursive call is entered (up to `--unroll`, default 10, frames of a
+   procedure entered again; none in a base case).
 7. **State normalization:** Normalizes `tau.n_F` to `tau.#` and `tau.$` to
    `tau.(n_F - 1)` once `tar(tau)` is known (`tar-norm`), and makes
    return/last-line states explicit (`in-#-L`, `in-$-L`, `in-eps-L`). A
@@ -718,9 +718,10 @@ commits to the first applicable step without backtracking; if its premises
 fail, it tries closing rules on the sequent itself before failing. So a false
 basic dependent assertion fails after one pass through the execution.
 
-**Bounds:** Execution enters at most `--unroll` (10) frames again in all
-(next iterations and recursive calls; so a recursion with several calls does
-not branch beyond it either), and none in a base case. A basic dependent
+**Bounds:** Execution enters at most `--unroll` (10) frames of a procedure
+again (next iterations and recursive calls, counted per procedure; so a
+recursion with several calls does not branch beyond it either), and none in
+a base case. A basic dependent
 assertion is given up after `--symex-nodes` (2500)
 search nodes (an unrolled loop branches at every `if`); rule applications per
 branch are bounded by `--symex-fuel`, and solver queries by `--rlimit`.

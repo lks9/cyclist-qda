@@ -195,7 +195,7 @@ proofs at the cost of longer runtimes (see [strategy.md](strategy.md)).*
 | `--recursion-depth N` | `12` | Base depth of Cyclist's search for a recursion through `k` call sites (`N + M * k`). |
 | `--recursion-depth-per-call M` | `4` | Additional recursion search depth `M` added per call site. |
 | `--body-depth N` | `24` | Depth for deriving the hypotheses of a body specification from contracts. |
-| `--unroll N` | `10` | Max frames that symbolic execution enters again (loop iterations and recursive calls), in all. |
+| `--unroll N` | `10` | Max frames that symbolic execution enters again (loop iterations and recursive calls), per procedure. |
 
 ### Effort of the Steps
 

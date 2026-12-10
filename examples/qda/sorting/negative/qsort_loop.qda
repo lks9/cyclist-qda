@@ -7,6 +7,11 @@
 
 program "qsort_loop.repeat";
 
+// Loops and recursions that no hypothesis summarizes are unrolled, each
+// up to --unroll frames; the unrolled code branches at every if, so a
+// smaller bound keeps this failing search short.
+options --unroll 5;
+
 define Sorted(A, l, h) := forall k. (l < k && k < h -> A[k-1] <= A[k]);
 define Down(l) := forall k. (k < l -> a[k] == @old (a[k]));
 define Up(h)   := forall k. (h <= k -> a[k] == @old (a[k]));

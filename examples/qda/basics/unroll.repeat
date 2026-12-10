@@ -1,0 +1,18 @@
+// A recursion with a loop inside: REC runs LOOP, which has no invariant
+// and is unrolled (9 iterations, decided by its branches), then calls
+// itself twice.
+//
+// References [n] are those of src/qda/README.md.
+
+fn LOOP(i)
+  0 if i >= 9 return
+  1 i = i + 1
+  2 repeat
+
+fn REC(n)
+  0 if n <= 0 return
+  1 i = 0
+  2 call LOOP(ref i)
+  3 m = n - 1
+  4 call REC(m)
+  5 call REC(m)
