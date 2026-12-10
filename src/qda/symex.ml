@@ -6,9 +6,9 @@
    states in Gamma (one row of Table 1 of [1] at a time), assumed states (from
    [w]R) are explained backwards by the predecessor rules, and hypotheses
    about callee frames in Gamma (contracts, loop contracts) are applied by
-   ->L when their antecedent holds. A loop without such a hypothesis is
-   unrolled; this terminates only if the branches decide the number of
-   iterations. Everything is bounded by [fuel] (rule applications per
+   ->L when their antecedent holds. A loop or recursion without such a
+   hypothesis is unrolled (up to [max_iterations] frames entered again);
+   this succeeds only if the branches decide the number of iterations. Everything is bounded by [fuel] (rule applications per
    branch) and by the solver limits.
 
    References [n] are those of src/qda/README.md. *)
@@ -21,13 +21,14 @@ module FS = Seq.FS
 
 (* the defaults of the options of cyclist qda prove *)
 let fuel_default = 3000
-let nodes_default = 2000
+let nodes_default = 2500
 
 let fuel_max = ref fuel_default
 
-(** The most iterations (repeat lines) on the path of a state that symbolic
-    execution goes beyond: a loop whose number of iterations the branches
-    do not decide is not unrolled forever. *)
+(** The most frames that symbolic execution enters again (next iterations
+    and recursive calls, in all; [iterations]): a loop or recursion whose
+    number of iterations the branches do not decide is not unrolled
+    forever. *)
 let max_iterations = ref 10
 
 (** The most proof search nodes for one basic dependent assertion: an
@@ -109,17 +110,69 @@ let rec cword (s : Seq.t) (t : st) r =
       match cword s t a with Some w1 -> Option.map (fun w2 -> w1 @ w2) (cword s (st_append t w1) b) | None -> None)
   | _ -> None
 
-(** The number of iterations of loops on the path of x: the prefixes t.c
-    with c the repeat line of the procedure of t. *)
+(** The procedures whose frames are not entered again inside a frame of
+    theirs: in a base case of the recursion scheme (t < 0 at the entry, no
+    hypothesis about the next iteration or recursive call) the group is not
+    unrolled. Set by Logic around such a basic dependent assertion. *)
+let no_reentry : int list ref = ref []
+
+(** A frame t = y.c entered again: c is the repeat line of the procedure
+    of y (the next iteration), or a call of a procedure that runs in y or in
+    a frame around it (a recursive call). *)
+let reentry (s : Seq.t) (t : st) =
+  match K.split_last t with
+  | Some (y, L c) -> (
+      match K.cur_proc s y with
+      | Some p when c = n_of p - 1 && Plan.loops p -> true
+      | Some p -> (
+          match stmt_at p c with
+          | Some (Call (h, _)) ->
+              let rec around (t : st) = (match K.cur_proc s t with Some q -> q.id = h | None -> false) || (match K.split_last t with Some (t', _) -> around t' | None -> false) in
+              around y
+          | _ -> false)
+      | None -> false)
+  | _ -> false
+
+(** The frames entered again in the sequent (once per sequent). *)
+let reentries_memo : (Seq.t * st list) option ref = ref None
+
+let reentries (s : Seq.t) =
+  match !reentries_memo with
+  | Some (s', r) when s' == s -> r
+  | _ ->
+      let r = List.filter (fun t -> Seq.hasQ s (t +/ L 0) && reentry s t) (qs s) in
+      reentries_memo := Some (s, r);
+      r
+
+(** The number of iterations of loops and recursions, in total: the frames
+    entered again in the sequent, and x itself if it would be one. A loop
+    or recursion without a hypothesis about its frame is unrolled up to
+    [max_iterations] frames in all (for a loop, as many iterations; a
+    recursion with several calls does not branch beyond it). *)
 let iterations (s : Seq.t) (x : st) =
-  let rec go (t : st) path n =
+  let r = reentries s in
+  List.length r + if (not (List.mem x r)) && reentry s x then 1 else 0
+
+(** x is in a frame of a procedure of [no_reentry] entered again (a later
+    iteration or a recursive call): it is not executed. *)
+let reentered (s : Seq.t) (x : st) =
+  !no_reentry <> []
+  &&
+  let rec go (t : st) path stack =
     match path with
-    | [] -> n
-    | a :: rest ->
-        let n = match (K.cur_proc s t, a) with Some p, L c when c = n_of p - 1 && Plan.loops p -> n + 1 | _ -> n in
-        go (t +/ a) rest n
+    | [] -> false
+    | a :: rest -> (
+        let p = K.cur_proc s t in
+        let stack = match p with Some p -> p.id :: stack | None -> stack in
+        let again =
+          match (p, a) with
+          | Some p, L c when c = n_of p - 1 && Plan.loops p -> List.mem p.id !no_reentry
+          | Some p, L c -> ( match stmt_at p c with Some (Call (h, _)) -> List.mem h stack && List.mem h !no_reentry | _ -> false)
+          | _ -> false
+        in
+        again || go (t +/ a) rest stack)
   in
-  go { x with path = [] } x.path 0
+  go { x with path = [] } x.path []
 
 (** The target states of the succedent, where execution stops: the states
     reached by the words of <w> and exists<w>, and in a rigid formula the
@@ -394,8 +447,85 @@ let branching_ante (s : Seq.t) =
   FS.elements s.ante
   |> List.find_map (fun f -> match f with Lab (_, Or _) when K.nonrigid f -> try_ (fun () -> K.prop_l s f) | _ -> None)
 
+(** The procedures an antecedent allows at its frame: &tar == F in a
+    conjunct, or in every disjunct; None if it does not fix them. *)
+let rec tars_of = function
+  | Cmp (Eq, Tar, Num n) | Cmp (Eq, Num n, Tar) -> Some [ n ]
+  | And (a, b) -> (
+      match (tars_of a, tars_of b) with
+      | Some x, Some y -> Some (List.filter (fun n -> List.mem n y) x)
+      | (Some x, None) | (None, Some x) -> Some x
+      | None, None -> None)
+  | Or (a, b) -> ( match (tars_of a, tars_of b) with Some x, Some y -> Some (x @ y) | _ -> None)
+  | _ -> None
+
+(** The antecedent a of a hypothesis at z can be proved only if tar(z) is
+    one of the procedures it allows: tar(z) is known (tar_of), or another
+    formula is about a term at z (the solver can combine such facts; of
+    tar it knows nothing else, so it is not asked otherwise). *)
+let tar_possible (s : Seq.t) z a =
+  match tars_of a with
+  | None -> true
+  | Some ns -> (
+      match K.tar_of s z with
+      | Some g -> List.mem g ns
+      | None -> FS.exists (fun g -> is_rigid_sf g && (not (isQ g)) && List.mem z (st_occ_sf g)) s.ante)
+
+(** The goal states for hypotheses: those of [goal_states], also at a
+    state named by a membership or in a next iteration; and among them the
+    goals at such a state, where a contract about the entry of a frame
+    whose entry is such a goal is not offered (it would need it). *)
+let hyp_goals (s : Seq.t) =
+  let goals = goal_states s in
+    (* a goal state g below a state variable v with v in t.alpha (alpha not
+       #): if alpha is a known word w, the state t.w with the path of g;
+       otherwise it is somewhere inside the frame t, here t.0 *)
+    let via_mem exact =
+      List.concat_map
+        (fun (g : st) ->
+          FS.fold
+            (fun f acc ->
+              match f with
+              | Mem ({ base; path = [] }, t, r) when base = g.base && r <> RHash -> (
+                  match cword s t r with
+                  | Some w -> st_append (st_append t w) g.path :: acc
+                  | None -> if exact then acc else (t +/ L 0) :: acc)
+              | _ -> acc)
+            s.ante [])
+        goals
+    in
+    (* a goal in a next iteration m.$ (the iteration of an invariant), with
+       $ as n_F - 1 if the procedure of m is known *)
+    let next_iter (g : st) =
+      if not (List.mem Dollar g.path) then None
+      else
+        Some
+          (List.fold_left
+             (fun (t : st) a -> match a with Dollar -> (match cword s t RDollar with Some w -> st_append t w | None -> t +/ a) | _ -> t +/ a)
+             { g with path = [] } g.path)
+    in
+    (* the goals at a state named by a membership or in a next iteration: a
+       contract at the frame whose entry is such a goal is not offered
+       (below) *)
+    let entry_goals = via_mem true @ List.filter_map next_iter goals in
+    let goals = goals @ via_mem false @ List.filter_map next_iter goals in
+  (entry_goals, goals)
+
+(** The formulas an instance of a hypothesis (formula, state) added when
+    it was made: where they are all known, it adds nothing, without
+    building it again. *)
+let inst_memo : (sf * st, sf list) Hashtbl.t = Hashtbl.create 64
+
 (** [w]L and forall-w-L for known states: adds the instance. *)
 let box_instances (s : Seq.t) =
+  (* the frames with a known procedure (K.tar_of), once per node *)
+  let tars =
+    lazy
+      (FS.fold
+         (fun f acc -> match f with Lab ({ base = Eps; path = [] }, Cmp (Eq, Num n, LocTar x)) when not (List.mem_assoc x acc) -> (x, n) :: acc | _ -> acc)
+         s.ante [])
+  in
+  let hgoals = lazy (hyp_goals s) in
   let rec star = function RStar _ -> true | RSeq (a, b) | RAlt (a, b) -> star a || star b | _ -> false in
   (* an instance is known if its formulas are in the antecedent, also when
      a conjunction among them has been split by /\L *)
@@ -473,15 +603,29 @@ let box_instances (s : Seq.t) =
                     tau with a known procedure, the first of their
                     procedure on the way from tau (the frames below them
                     are theirs: executing them would not end) *)
+                 let tars = Lazy.force tars in
+                 let tar_of t = List.assoc_opt t tars in
                  let first (t' : st) =
-                   let g = K.tar_of s t' in
-                   let rec go (x : st) = match K.split_last x with Some (y, _) when y <> tau -> K.tar_of s y <> g && go y | _ -> true in
-                   go t'
+                   let g = tar_of t' in
+                   (* a frame of a procedure that does not reach itself is
+                      the first of its procedure (Plan.recursive) *)
+                   match g with
+                   | Some g when Program.declared !K.prog g && not (Plan.recursive !K.prog (Program.find_proc !K.prog g)) -> true
+                   | _ ->
+                       let rec go (x : st) = match K.split_last x with Some (y, _) when y <> tau -> tar_of y <> g && go y | _ -> true in
+                       go t'
                  in
                  let inst t' =
-                   match try_ (fun () -> K.witness_l s f t') with
-                   | Some a when not (List.exists (fun (p, _, _) -> adds_nothing p) a.prems) -> Some a
-                   | _ -> None
+                   match Hashtbl.find_opt inst_memo (f, t') with
+                   | Some fs when List.for_all known fs -> None
+                   | _ -> (
+                       match try_ (fun () -> K.witness_l s f t') with
+                       | Some a ->
+                           (match a.prems with
+                            | [ (p, _, _) ] -> let d = FS.elements (FS.diff p.ante s.ante) in if d <> [] then Hashtbl.replace inst_memo (f, t') d
+                            | _ -> ());
+                           if List.exists (fun (p, _, _) -> adds_nothing p) a.prems then None else Some a
+                       | None -> None)
                  in
                  (* also at a state variable sigma of a membership atom
                     with a goal at sigma, where sigma in tau.r is derivable
@@ -498,7 +642,29 @@ let box_instances (s : Seq.t) =
                        | _ -> acc)
                      s.ante []
                  in
-                 (match qs s |> List.find_map (fun t' -> if t' <> tau && is_prefix tau t' && K.tar_of s t' <> None && first t' then inst t' else None) with
+                 (* only at the frames of a procedure the hypothesis allows
+                    (its antecedent &tar == G), as tar_possible in apply_hyp *)
+                 let ante = match f with Lab (_, (Box (_, g) | AllB (_, _, g))) -> (match g with At (_, Imp (a, _)) | Imp (a, _) -> Some a | _ -> None) | _ -> None in
+                 let allowed = match ante with Some a -> tars_of a | None -> None in
+                 let allows t' = match (allowed, tar_of t') with Some ns, Some g -> List.mem g ns | _ -> true in
+                 (* not at a frame whose entry is a goal at a named state, if
+                    the antecedent is about the entry (as Logic for the
+                    contracts at the frames it knows) *)
+                 let rec about_entry = function
+                   | Dia (RLet (L 0), b) | ExB (RLet (L 0), _, b) -> b <> Tru
+                   | And (x, y) -> about_entry x || about_entry y
+                   | _ -> false
+                 in
+                 let entry_ok =
+                   match ante with
+                   | Some a when about_entry a ->
+                       (* also at a frame entered again (a next iteration,
+                          as $ before tar_norm wrote it as the repeat line) *)
+                       let eg, goals = Lazy.force hgoals in
+                       fun t' -> not (List.mem (t' +/ L 0) eg || (reentry s t' && List.mem (t' +/ L 0) goals))
+                   | _ -> fun _ -> true
+                 in
+                 (match tars |> List.find_map (fun (t', _) -> if t' <> tau && is_prefix tau t' && Seq.hasQ s t' && first t' && allows t' && entry_ok t' then inst t' else None) with
                  | Some a -> Some a
                  | None -> List.find_map inst goal_vars)
              | None -> None)
@@ -520,30 +686,6 @@ let rec hyp_states s z a =
 let applied : sf list ref = ref []
 
 let failed : (sf * FS.t, unit) Hashtbl.t = Hashtbl.create 64
-
-(** The procedures an antecedent allows at its frame: &tar == F in a
-    conjunct, or in every disjunct; None if it does not fix them. *)
-let rec tars_of = function
-  | Cmp (Eq, Tar, Num n) | Cmp (Eq, Num n, Tar) -> Some [ n ]
-  | And (a, b) -> (
-      match (tars_of a, tars_of b) with
-      | Some x, Some y -> Some (List.filter (fun n -> List.mem n y) x)
-      | (Some x, None) | (None, Some x) -> Some x
-      | None, None -> None)
-  | Or (a, b) -> ( match (tars_of a, tars_of b) with Some x, Some y -> Some (x @ y) | _ -> None)
-  | _ -> None
-
-(** The antecedent a of a hypothesis at z can be proved only if tar(z) is
-    one of the procedures it allows: tar(z) is known (tar_of), or another
-    formula is about a term at z (the solver can combine such facts; of
-    tar it knows nothing else, so it is not asked otherwise). *)
-let tar_possible (s : Seq.t) z a =
-  match tars_of a with
-  | None -> true
-  | Some ns -> (
-      match K.tar_of s z with
-      | Some g -> List.mem g ns
-      | None -> FS.exists (fun g -> is_rigid_sf g && (not (isQ g)) && List.mem z (st_occ_sf g)) s.ante)
 
 (** ->L on a hypothesis whose antecedent is proved now (without execution):
     the first premise closes by [close_goals], the second continues. *)
@@ -582,30 +724,6 @@ let summarized (s : Seq.t) (unroll : st list) (x : st) =
   K.frame_of_return x = None
   && List.exists (fun z -> (not (List.mem z unroll)) && is_prefix z x && x <> z && x <> z +/ Hash) (hyp_frames s)
 
-(** Entering the call at x = tau.i would start a frame of a procedure that
-    is already the procedure of tau or of a frame around it: a recursive
-    call. Symbolic execution does not unroll recursion (cycles belong to
-    the cyclic prover); such a call is summarized by a hypothesis or not
-    executed at all: the call is entered only if a hypothesis is about its
-    frame. A repeat is unrolled (up to [max_iterations]). *)
-let recursive_entry (s : Seq.t) (x : st) =
-  (not (Seq.hasQ s (x +/ L 0)))
-  && (not (List.mem x (hyp_frames s)))
-  &&
-  match K.split_last x with
-  | Some (tau, L i) -> (
-      match K.cur_proc s tau with
-      | Some p -> (
-          match stmt_at p i with
-          | Some (Call (h, _)) ->
-              let rec frames (t : st) =
-                t :: (match K.split_last t with Some (t', _) -> frames t' | None -> [])
-              in
-              List.exists (fun t -> match K.cur_proc s t with Some q -> q.id = h | None -> false) (frames tau)
-          | _ -> false)
-      | None -> false)
-  | _ -> false
-
 (** A goal state x = tau.i is still executed if the antecedent says
     something about the return state tau.# of its frame (as <#>chi in the
     antecedent): the way to it is needed. *)
@@ -621,9 +739,8 @@ let return_known (s : Seq.t) (x : st) =
     "Frames below a frame"): x = t, or x in t.a.(any* ) for the letters a
     of the frame t (in-*-L, prefix, in-any-L, in-a-L, in-eps-L). Only at a
     frame whose subframes no hypothesis summarizes ([any*] at t): there
-    x stays, and [alpha]L gives the summary at x. Not at a recursive call
-    without a hypothesis (the cyclic prover's), and not beyond
-    [max_iterations]. *)
+    x stays, and [alpha]L gives the summary at x. Not in a frame entered
+    again in a base case, and not beyond [max_iterations]. *)
 let unfold_target (s : Seq.t) =
   (* x matters: the succedent or a formula of the antecedent is about it *)
   let in_succ x =
@@ -660,7 +777,7 @@ let unfold_target (s : Seq.t) =
   FS.elements s.ante
   |> List.find_opt (function
        | Mem (({ base = SV _; path = [] } as x), t, RStar RAny) ->
-           Seq.hasQ s x && in_succ x && known_frame t && (not (summarized_below t)) && (not (recursive_entry s t))
+           Seq.hasQ s x && in_succ x && known_frame t && (not (summarized_below t)) && (not (reentered s t))
            && iterations s t <= !max_iterations
        | _ -> false)
 
@@ -689,11 +806,9 @@ let next_step (s : Seq.t) (unroll : st list) : K.app option =
            tar *)
         let at_goal = List.mem x goals && not (return_known s x) in
         let entered_frame = match K.split_last x with Some (_, L _) -> false | _ -> true in
-        (* a recursive call is not entered, but its target is known (tar) *)
-        let recursive = recursive_entry s x in
         let it = iterations s x in
         Smt.note_max "unrolled iterations" it;
-        if summarized s unroll x then None
+        if summarized s unroll x || reentered s x then None
         else if it > !max_iterations then (Smt.hit "--unroll"; None)
         else
           (* a return state tau.i.#: return to tau.(i+1) *)
@@ -703,7 +818,7 @@ let next_step (s : Seq.t) (unroll : st list) : K.app option =
           | None ->
           match try_ (fun () -> K.step_forward s x) with
           | Some a when a.name = "tar" -> Some a
-          | Some a when (not recursive) && ((not at_goal) || (a.name = "frame" && entered_frame)) -> Some a
+          | Some a when (not at_goal) || (a.name = "frame" && entered_frame) -> Some a
           | _ -> None)
       states
   in
@@ -771,7 +886,7 @@ let next_if (s : Seq.t) (unroll : st list) =
   List.sort st_cmp (qs s)
   |> List.find_map (fun x ->
          if
-          (List.mem x goals && not (return_known x)) || summarized s unroll x || recursive_entry s x
+          (List.mem x goals && not (return_known x)) || summarized s unroll x || reentered s x
           || iterations s x > !max_iterations
           (* decided on this branch: it returned *)
           || (match K.split_last x with
@@ -922,6 +1037,7 @@ and branch fuel unroll s (a : K.app) =
 let prove (s : Seq.t) : D.t option =
   applied := [];
   Hashtbl.reset failed;
+  Hashtbl.reset inst_memo;
   nodes := 0;
   let r = se !fuel_max [] s in
   Smt.note_max "symex nodes of a basic dependent assertion" !nodes;

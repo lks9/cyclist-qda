@@ -33,7 +33,7 @@ proved independently by the **symbolic execution prover** (`Symex`):
 Because program rules never appear in `Logic`, cycles never depend on program
 code, and program code is never needed to justify induction. Loops and
 recursion are resolved by cycles in `Logic`; `Symex` may still unroll a loop
-whose number of iterations is decided by its branches.
+or a recursion whose number of iterations is decided by its branches.
 
 ### General Form & Procedure Contracts
 
@@ -362,18 +362,17 @@ contract is its instance at `z`.
 * **Direct proof:** If the assertion that supplied `R` already has the form
   `&tar == G && <0>pre -> psi`, the recursion search proves that assertion
   directly instead.
-* **Use:** Contracts are supplied as hypotheses to basic dependent assertions
-  at call sites of `G` (for a loop or tail recursion, also at its own call on
-  the final line).
-* **Inside uncontracted frames:** Inside a frame `x` of a loop or recursion
-  without a contract (executed, unrolled up to `--unroll`), callee frames are
-  not known up front. A contract `=> @z psi` of a callee (without other
-  parameters) is therefore provided as `@x [any*] psi[r/z]` (derived via
-  `[alpha]R` with fresh `r in x.(any*)` and the contract at `r`; as `[•*]`
-  before the contract of `print` in (3) of [2]; `examples/qda/basics/foo.qda`).
-  `Symex` instantiates it at reachable callee frames; an instance at a frame
-  of another procedure (its antecedent `&tar == G` is false there) does not
-  summarize that frame.
+* **Use:** At each frame `x` that a basic dependent assertion knows
+  (`@x &tar == F`), the contracts of `F` are supplied at `x` itself (where
+  the sequent is about how `x` ends), and the contract `=> @z psi` of every
+  procedure called inside `F` (transitively; for a loop or recursion, `F`
+  itself, for its next iteration or recursive call) as one hypothesis
+  `@x forall[any*] r. @r psi[r/z]`. It is derived by `forall-R` with a fresh
+  `r in x.(any*)` and the contract at `r` (as `[•*]` before the contract of
+  `print` in (3) of [2]; `examples/qda/basics/foo.qda`). `Symex` instantiates
+  it at the frames of the callee that it reaches (see
+  [Frames Below a Frame](#frames-below-a-frame-any)), so the call sites need
+  not be known in advance.
 
 ### Variant Assertions
 
@@ -434,7 +433,9 @@ Q(u), @u &tar == F, @u.0 pre, 0 <= @u.0 t1, ..., 0 <= @u.0 tk  =>  @u psi
    Q(u), @u &tar == F, @u.0 pre, @u.0 t < 0  =>  @u psi
    ```
 
-   Any term failing *base* is discarded.
+   There is no hypothesis about a next iteration or a recursive call here,
+   so `Symex` does not enter the procedures of the group again (it does not
+   unroll them). Any term failing *base* is discarded.
 2. **Progress comparisons:** At each call site, a basic dependent assertion
    determines whether each term strictly decreases (`t' < t`) or does not
    increase (`t' <= t`). Its antecedent retains only the conjuncts of `pre`
@@ -629,8 +630,7 @@ hypothesis at the call `u.$`). Two one-level-deep mechanisms make this work:
    * A goal `tar(x) != G` is decomposed by `!R`, so that `frame` and `no-call`
      refute `tar(x) = G` at a line that is not a call.
    * Splits are not repeated where a hypothesis already summarizes the frames
-     below `t` (`[any*]` or `forall[any*]` at it), at recursive calls without
-     a hypothesis, or beyond `--unroll`.
+     below `t` (`[any*]` or `forall[any*]` at it), or beyond `--unroll`.
 2. **Summaries:** At a call frame `t.i`, the contract of the callee (a proved
    one, an assumption for unknown code, or the hypothesis of the recursion)
    gives `[any*] psi` at `t.i`; `[alpha]L` instantiates it at the states
@@ -647,6 +647,15 @@ hypothesis at the call `u.$`). Two one-level-deep mechanisms make this work:
    * A hypothesis whose `&tar == G` cannot hold at a frame (`tar` known to be
      another procedure, or nothing known of it) is not tried there, neither
      for the summary nor for the split below the frame.
+3. **Instances:** A hypothesis `@x [any*] psi` or `@x forall[any*] r. psi`
+   whose states below `x` are not known otherwise is instantiated at a
+   frame `t` below `x` with a known procedure G, if
+   * its antecedent allows G (`&tar == G`, as above);
+   * `t` is the first frame of G on the way from `x` (the frames below it
+     are its own; always so if G does not reach itself);
+   * and, for an antecedent about the entry (`<0>P`), `t.0` is not a goal
+     at a state named by a membership or in a frame entered again (a next
+     iteration or recursive call): the instance would need that goal.
 
 **In `Logic`**, goals `[any*] psi` of a recursion's own contract stay whole
 (they are what *body* and the call-site hypotheses are about). Other goals
@@ -681,8 +690,10 @@ single-pass, non-backtracking search:
    search ends, as the states and positions are finite.
 6. **Forward execution:** Steps through program lines one row of Table 1 of
    [1] at a time (`frame`, `tar`, `return`, `assign`; `repeat` acts as a
-   call) up to the succedent's target states. Recursive calls apply `tar`
-   only; a `repeat` is unrolled (up to `--unroll`, default 10 iterations).
+   call) up to the succedent's target states. A loop or recursion whose
+   frame no hypothesis summarizes is unrolled: its next iteration or
+   recursive call is entered (up to `--unroll`, default 10, frames entered
+   again in all; none in a base case).
 7. **State normalization:** Normalizes `tau.n_F` to `tau.#` and `tau.$` to
    `tau.(n_F - 1)` once `tar(tau)` is known (`tar-norm`), and makes
    return/last-line states explicit (`in-#-L`, `in-$-L`, `in-eps-L`). A
@@ -707,9 +718,10 @@ commits to the first applicable step without backtracking; if its premises
 fail, it tries closing rules on the sequent itself before failing. So a false
 basic dependent assertion fails after one pass through the execution.
 
-**Bounds:** Execution does not go beyond `--unroll` (10) iterations (`$`
-letters in a state) and does not enter a recursive call that no hypothesis is
-about. A basic dependent assertion is given up after `--symex-nodes` (2000)
+**Bounds:** Execution enters at most `--unroll` (10) frames again in all
+(next iterations and recursive calls; so a recursion with several calls does
+not branch beyond it either), and none in a base case. A basic dependent
+assertion is given up after `--symex-nodes` (2500)
 search nodes (an unrolled loop branches at every `if`); rule applications per
 branch are bounded by `--symex-fuel`, and solver queries by `--rlimit`.
 

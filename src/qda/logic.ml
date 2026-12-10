@@ -280,72 +280,61 @@ let rec assignments ?(shapes = []) params ((free, cands, frames) as c) =
       let cs = if List.mem p free then [ sv p ] else match shaped () with [] -> cands | xs -> List.sort_uniq compare xs in
       List.concat_map (fun x -> List.map (fun a -> (p, x) :: a) (assignments ~shapes ps c)) cs
 
-(** The antecedent of the contract c says something about the entry of its
-    frame: <0>P with P not TRUE. *)
-let about_entry (c : contract) =
-  let rec entry = function
-    | Dia (RLet (L 0), b) | ExB (RLet (L 0), _, b) -> b <> Tru
-    | And (x, y) -> entry x || entry y
-    | _ -> false
-  in
-  match K.find_lemma c.cname with
-  | Some l -> (
-      match FS.elements l.lseq.succ with
-      | [ Lab (_, Imp (a, _)) ] -> entry a
-      | [ Lab (_, Box (_, Imp (a, _))) ] -> entry a
-      | _ -> false)
-  | None -> false
+(** The lemma => @_y forall[any*] r. @r psi[r/z] of a contract => @z psi
+    (its other parameters stay free; psi may mention z, as @z.0 for the
+    entry): by forall-R with a fresh _r in _y.any*, whose premise closes by
+    the contract with z := _r. Symbolic execution instantiates it at the
+    frames of the procedure that it reaches. *)
+let star_lemma (c : contract) =
+  let name = c.cname ^ "@any*" in
+  if Hashtbl.mem proved name then Some name
+  else
+    match K.find_lemma c.cname with
+    | Some l when FS.is_empty l.lseq.ante -> (
+        match FS.elements l.lseq.succ with
+        | [ (Lab ({ base = SV z; path = [] }, _) as d) ] when z = c.cframe -> (
+            let body = match FS.elements (Seq.subst ~st:[ (z, sv "_s") ] (Seq.mk [] [ d ])).succ with [ Lab (_, b) ] -> At (sv "_s", b) | _ -> Tru in
+            let goal = K.lab (sv "_y") (AllB (RStar RAny, "_s", body)) in
+            let seq = Seq.mk [] [ goal ] in
+            match try_ (fun () -> K.binder_r ~fresh:"_r" seq goal) with
+            | Some ({ prems = [ (p, _, _) ]; _ } as a) -> (
+                match try_ (fun () -> K.lemma_ax p c.cname ~st:[ (z, sv "_r") ] ~lv:[]) with
+                | Some ax ->
+                    let dd = D.rule seq a [ D.axiom p ax ] in
+                    if D.check dd then (register name seq (Cyclic dd) []; Some name) else (tr "star_lemma %s: check fails" c.cname; None)
+                | None -> tr "star_lemma %s: not an instance: %s" c.cname (Seq.to_string p); None)
+            | _ -> tr "star_lemma %s: forall-R fails" c.cname; None)
+        | _ -> None)
+    | _ -> None
 
-(** The hypotheses for a leaf: instances of the loop contracts at the
-    frames of the loop procedures. *)
+(** The hypotheses for a leaf, at each frame x the sequent knows (@x &tar ==
+    F): the contracts of F at x itself (as cself allows), and those of the
+    procedures called inside F as one forall[any*] hypothesis at x each
+    ([star_lemma]), which symbolic execution instantiates at their frames
+    (Symex.box_instances). *)
 let hyp_instances (s : Seq.t) =
   let cands = param_candidates s in
   let own = frame_facts s in
-  let goals = Symex.goal_states s in
-  (* a goal state g below a state variable v with v in t.alpha (alpha not
-     #): if alpha is a known word w, the state t.w with the path of g;
-     otherwise it is somewhere inside the frame t, here t.0 *)
-  let via_mem exact =
-    List.concat_map
-      (fun (g : st) ->
-        FS.fold
-          (fun f acc ->
-            match f with
-            | Mem ({ base; path = [] }, t, r) when base = g.base && r <> RHash -> (
-                match Symex.cword s t r with
-                | Some w -> st_append (st_append t w) g.path :: acc
-                | None -> if exact then acc else (t +/ L 0) :: acc)
-            | _ -> acc)
-          s.ante [])
-      goals
-  in
-  (* a goal in a next iteration m.$ (the iteration of an invariant), with
-     $ as n_F - 1 if the procedure of m is known *)
-  let next_iter (g : st) =
-    if not (List.mem Dollar g.path) then None
-    else
-      Some
-        (List.fold_left
-           (fun (t : st) a -> match a with Dollar -> (match Symex.cword s t RDollar with Some w -> st_append t w | None -> t +/ a) | _ -> t +/ a)
-           { g with path = [] } g.path)
-  in
-  (* the goals at a state named by a membership or in a next iteration: a
-     contract at the frame whose entry is such a goal is not offered
-     (below) *)
-  let entry_goals = via_mem true @ List.filter_map next_iter goals in
-  let goals = goals @ via_mem false @ List.filter_map next_iter goals in
+  let _, goals = Symex.hyp_goals s in
   (* the sequent is about how x ends: no goal state strictly inside x but x.# *)
   let ending x = not (List.exists (fun g -> Symex.is_prefix x g && g <> x && g <> x +/ Hash) goals) in
   let self_ok c x = match c.cself with `No -> false | `Always -> true | `Ending -> ending x in
-  List.map (fun f -> (false, f)) (frames s) @ List.map (fun f -> (true, f)) own
-  |> List.concat_map (fun (self, (x, (p : Program.proc))) ->
-         (* a contract at a frame x whose antecedent is about the entry x.0
-            (<0>P) is not offered where x.0 is such a goal: it would need it *)
-         List.filter (fun c -> c.cproc = p.id && if self then self_ok c x else not (List.mem (x +/ L 0) entry_goals && about_entry c)) !contracts
-         |> List.concat_map (fun c ->
-                let asg = assignments ~shapes:c.cshapes c.cparams cands in
-                let asg = if List.length asg > !max_assignments then (Smt.hit "--contract-instances"; List.filteri (fun i _ -> i < !max_assignments) asg) else asg in
-                List.map (fun a -> (c.cname, (c.cframe, x) :: a)) asg))
+  let asgs c =
+    let asg = assignments ~shapes:c.cshapes c.cparams cands in
+    if List.length asg > !max_assignments then (Smt.hit "--contract-instances"; List.filteri (fun i _ -> i < !max_assignments) asg) else asg
+  in
+  (* at a known frame x: the contracts of its own procedure at x, and those
+     of the procedures called inside it as [any*] hypotheses at x *)
+  own
+  |> List.concat_map (fun (x, (p : Program.proc)) ->
+         let inside = Plan.called_inside !K.prog p in
+         (List.filter (fun c -> c.cproc = p.id && self_ok c x) !contracts
+         |> List.concat_map (fun c -> List.map (fun a -> (c.cname, (c.cframe, x) :: a)) (asgs c)))
+         @ (List.filter (fun c -> List.mem c.cproc inside) !contracts
+           |> List.concat_map (fun c ->
+                  match star_lemma c with
+                  | Some n -> List.map (fun a -> (n, ("_y", x) :: a)) (asgs c)
+                  | None -> [])))
 
 (** Apply lemmas without antecedent-requirements that add one formula each. *)
 let rec add_lemmas (s : Seq.t) (ls : (string * (string * st) list) list) (k : Seq.t -> D.t option) : D.t option =
@@ -398,47 +387,6 @@ let boxed_hyp (s : Seq.t) ((n, eta) as h) =
       | _ -> h)
   | _ -> h
 
-(** Contracts inside a loop or recursion without a contract: such a frame
-    x is executed (unrolled), and the procedures called in it have no
-    frames known in advance. A contract => @z psi of such a procedure (no
-    other parameters) is offered as => @_y [any*] psi[r/z] with _y := x
-    (by [alpha]R with a fresh r in _y.any*, whose premise closes by the
-    contract with z := r); symbolic execution instantiates it at the frames
-    of the procedure that it reaches ([3, TASE], (3): [any*] before the
-    contract of print). *)
-let star_hyps (s : Seq.t) =
-  let prog = !K.prog in
-  (* the procedures called inside p, transitively *)
-  let inside = Plan.called_inside prog in
-  let looping (p : Program.proc) = List.mem p.id (inside p) in
-  frames s
-  |> List.filter (fun (_, (p : Program.proc)) -> looping p && not (has_contract p.id))
-  |> List.concat_map (fun (x, (p : Program.proc)) ->
-         List.filter (fun c -> c.cparams = [] && c.cproc <> p.id && List.mem c.cproc (inside p)) !contracts
-         |> List.filter_map (fun c ->
-                match K.find_lemma c.cname with
-                | Some l when FS.is_empty l.lseq.ante -> (
-                    match FS.elements l.lseq.succ with
-                    | [ Lab ({ base = SV z; path = [] }, psi) ] when z = c.cframe ->
-                        let name = c.cname ^ "@any*" in
-                        let ok =
-                          Hashtbl.mem proved name
-                          ||
-                          let goal = K.lab (sv "_y") (Box (RStar RAny, psi)) in
-                          let seq = Seq.mk [] [ goal ] in
-                          match try_ (fun () -> K.binder_r ~fresh:"_r" seq goal) with
-                          | Some ({ prems = [ (p, _, _) ]; _ } as a) -> (
-                              match try_ (fun () -> K.lemma_ax p c.cname ~st:[ (z, sv "_r") ] ~lv:[]) with
-                              | Some ax ->
-                                  let dd = D.rule seq a [ D.axiom p ax ] in
-                                  if D.check dd then (register name seq (Cyclic dd) []; true) else false
-                              | None -> false)
-                          | _ -> false
-                        in
-                        if ok then Some (name, [ ("_y", x) ]) else None
-                    | _ -> None)
-                | _ -> None))
-
 (** Close the sequent by a basic dependent assertion: weaken it to the
     relevant formulas (and to [focus] in the succedent), add the
     hypotheses, prove the result by symbolic execution and apply it. *)
@@ -450,7 +398,7 @@ let rec by_basic ?focus ?(label = "") ?(with_hyps = true) (s : Seq.t) : D.t opti
     if Seq.equal s1 s then k s
     else match try_ (fun () -> K.wk s s1) with Some a -> Option.map (fun d -> D.rule s a [ d ]) (k s1) | None -> None
   in
-  let hyps = if with_hyps then List.map (boxed_hyp s1) (hyp_instances s1) @ star_hyps s1 else [] in
+  let hyps = if with_hyps then List.map (boxed_hyp s1) (hyp_instances s1) else [] in
   (* a hypothesis Q(x) => @x phi needs Q(x): a frame x whose existence
      only symbolic execution shows (e.g. a call in an iteration of which the
      next one is known) gets Q(x) by a cut, proved as a basic dependent
@@ -493,7 +441,10 @@ let rec by_basic ?focus ?(label = "") ?(with_hyps = true) (s : Seq.t) : D.t opti
   wk_step (fun s1 ->
       with_qs (missing_qs s1) s1 @@ fun s1 ->
       add_lemmas s1 hyps (fun s2 ->
-          let key = Seq.to_string s2 in
+          let key =
+            (match !Symex.no_reentry with [] -> "" | ids -> "[no re-entry " ^ String.concat "," (List.map string_of_int ids) ^ "] ")
+            ^ Seq.to_string s2
+          in
           let name =
             match Hashtbl.find_opt basic_cache key with
             | Some r -> incr st_basic_hits; r
@@ -1453,7 +1404,11 @@ let prove_recursive_terms ?(others = []) ?(through = []) name (p : Program.proc)
     match given q with
     | None ->
         let seq = Seq.mk ((mkQ u :: pre_fs q u pre_q) @ [ neg_k t u ]) [ lab u psi_q ] in
-        basic_named seq (Printf.sprintf ".base.%s.%d" q.name k)
+        (* no hypothesis about the next iteration or a recursive call of
+           the group: its procedures are not entered again (not unrolled) *)
+        Symex.no_reentry := List.map (fun ((q' : Program.proc), _, _) -> q'.id) members;
+        let r = Fun.protect ~finally:(fun () -> Symex.no_reentry := []) (fun () -> basic_named seq (Printf.sprintf ".base.%s.%d" q.name k)) in
+        r
     | Some _ -> (
         (* (B) from the body: at a frame sigma of G_j inside u, c_j gives
            t < 0 there too (the base case of G_j), or a contradiction *)

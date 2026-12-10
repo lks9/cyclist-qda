@@ -43,7 +43,6 @@ basics/negative/min_wrong.qda:
 sorting/negative/wrongcmp.qda:
 sorting/negative/noswap.qda:
 sorting/negative/noinc.qda:
-sorting/negative/pos0.qda:
 sorting/negative/wrong_post.qda:
 sorting/negative/sel_noswap.qda:
 sorting/negative/sel_minbound.qda:

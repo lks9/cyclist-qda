@@ -142,10 +142,10 @@ Soundness rests on `Kernel` (where rule applications are a private type),
 
 * **Loop Invariant Discovery:** The cyclic prover only extracts loop
   invariants explicitly stated in assertions of the form `... [w.$*.0] I`
-  (where `w` reaches a frame ending in `repeat` or a self-call). Loops without
-  an explicit invariant are unrolled by symbolic execution up to `--unroll`
-  (default `10`) iterations, which succeeds only if branch conditions
-  determine the iteration count. Recursive calls are never unrolled.
+  (where `w` reaches a frame ending in `repeat` or a self-call). Loops and
+  recursion without a matching invariant or contract are unrolled by symbolic
+  execution, up to `--unroll` (default `10`) frames entered again in all,
+  which succeeds only if branch conditions determine the number of iterations.
 * **Variant Generation:** Termination variants are taken first from explicit
   variant assertions, then inferred from exit conditions (`if a <= b return`
   and `if a < b return` yield `a - b`; `if a == b return` yields `a - b` and

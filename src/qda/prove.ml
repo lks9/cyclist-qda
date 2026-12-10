@@ -305,7 +305,7 @@ let cmd =
   let body_depth =
     int_opt "body-depth" 24 "N" "The depth of the derivation of the hypotheses of a body specification from contracts."
   in
-  let unroll = int_opt "unroll" 10 "N" "The iterations of a loop that symbolic execution unrolls at most." in
+  let unroll = int_opt "unroll" 10 "N" "The frames that symbolic execution enters again at most (loop iterations and recursive calls), in all." in
   let symex_fuel =
     int_opt ~docs:effort "symex-fuel" Symex.fuel_default "N" "The rule applications of symbolic execution per branch of a basic dependent assertion."
   in

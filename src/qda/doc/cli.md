@@ -195,7 +195,7 @@ proofs at the cost of longer runtimes (see [strategy.md](strategy.md)).*
 | `--recursion-depth N` | `12` | Base depth of Cyclist's search for a recursion through `k` call sites (`N + M * k`). |
 | `--recursion-depth-per-call M` | `4` | Additional recursion search depth `M` added per call site. |
 | `--body-depth N` | `24` | Depth for deriving the hypotheses of a body specification from contracts. |
-| `--unroll N` | `10` | Max loop iterations unrolled by symbolic execution. |
+| `--unroll N` | `10` | Max frames that symbolic execution enters again (loop iterations and recursive calls), in all. |
 
 ### Effort of the Steps
 
@@ -204,7 +204,7 @@ proofs at the cost of longer runtimes (see [strategy.md](strategy.md)).*
 | Option | Default | Limit |
 | :--- | :--- | :--- |
 | `--symex-fuel N` | `3000` | Symbolic execution rule applications per branch of a basic dependent assertion. |
-| `--symex-nodes N` | `2000` | Symbolic execution search nodes per basic dependent assertion. |
+| `--symex-nodes N` | `2500` | Symbolic execution search nodes per basic dependent assertion. |
 | `--smt-instances F` | `1` | Scaling factor on axiom instances sent to Z3 with a query (chains of relations of depth 5 and 400 targets; 2000 swaps for `Perm`). |
 | `--contract-instances N` | `8` | Max instances of a contract's parameters offered at a frame. |
 | `--quick-rlimit N` | `100000` | Solver `rlimit` for quick feasibility checks that decide branches. |
