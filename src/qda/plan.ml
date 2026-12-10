@@ -73,6 +73,14 @@ let callee_id (p : proc) i =
 let callee prog p i =
   match callee_id p i with Some h when declared prog h -> Some (find_proc prog h) | _ -> None
 
+(** The call lines of p with their callees (a repeat calls p itself), in
+    the order of the lines. *)
+let call_lines (p : proc) : (int * int) list =
+  List.filter_map (fun i -> Option.map (fun h -> (i, h)) (callee_id p i)) (List.init (n_of p) Fun.id)
+
+(** p has no lines (unknown code). *)
+let empty (p : proc) = n_of p = 0
+
 (** A procedure loops if its last line is a repeat. *)
 let loops (p : proc) = n_of p >= 1 && p.body.(n_of p - 1) = Repeat
 
@@ -643,3 +651,39 @@ let schedule (prog : program) (edges : (int * int) list) (recs : record list) (g
     @ List.map (fun g -> ((goal_level g, if is_variant g then -1 else if frame_rec g then 3 else 1), `Goal g)) goals
   in
   List.map snd (List.stable_sort (fun (a, _) (b, _) -> compare a b) items)
+
+(** q reaches itself by calls (a loop or a recursion). *)
+let recursive prog (q : proc) =
+  let rec go seen = function
+    | [] -> false
+    | (h : proc) :: rest ->
+        let cs = List.filter_map (fun (i, _) -> callee prog h i) (call_lines h) in
+        if List.exists (fun (c : proc) -> c.id = q.id) cs then true
+        else
+          let cs = List.filter (fun (c : proc) -> not (List.mem c.id seen)) cs in
+          go (List.map (fun (c : proc) -> c.id) cs @ seen) (cs @ rest)
+  in
+  loops q || go [ q.id ] [ q ]
+
+(** The procedures called inside p, transitively (not into unknown code). *)
+let called_inside prog (p : proc) =
+  let callees (p : proc) = List.map snd (call_lines p) in
+  let rec go seen = function
+    | [] -> seen
+    | h :: rest when List.mem h seen -> go seen rest
+    | h :: rest -> go (h :: seen) ((if declared prog h then callees (find_proc prog h) else []) @ rest)
+  in
+  go [] (callees p)
+
+(** The call sites of q into a recursion group: the paths of calls to a
+    procedure with [stop] through the procedures of [through]. *)
+let call_paths prog ~stop ~through (q : proc) =
+  let rec paths_from (q : proc) seen =
+    List.concat_map
+      (fun (i, h) ->
+        if stop h then [ [ i ] ]
+        else if List.mem h through && not (List.mem h seen) then List.map (fun path -> i :: path) (paths_from (find_proc prog h) (h :: seen))
+        else [])
+      (call_lines q)
+  in
+  paths_from q []

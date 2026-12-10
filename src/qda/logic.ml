@@ -220,34 +220,23 @@ let frames (s : Seq.t) : (st * Program.proc) list =
   (* a procedure that reaches itself by calls (a loop or a recursion): its
      frames are summarized by its contracts, the frames inside are not
      looked into *)
-  let recursive (q : Program.proc) =
-    let rec go seen = function
-      | [] -> false
-      | (h : Program.proc) :: rest ->
-          let cs = List.filter_map (fun i -> Plan.callee prog h i) (List.init (Program.n_of h) Fun.id) in
-          if List.exists (fun (c : Program.proc) -> c.id = q.id) cs then true
-          else
-            let cs = List.filter (fun (c : Program.proc) -> not (List.mem c.id seen)) cs in
-            go (List.map (fun (c : Program.proc) -> c.id) cs @ seen) (cs @ rest)
-    in
-    Plan.loops q || go [ q.id ] [ q ]
-  in
+  let recursive = Plan.recursive prog in
   (* the frames of the calls below, through procedures without recursion:
      the call graph without them is acyclic, so this ends *)
   let rec calls (x, p) =
       List.concat_map
-           (fun i ->
+           (fun (i, h) ->
              let callee =
-               match Plan.callee_id p i with
-               | Some h when (not (Program.declared prog h)) && has_contract h -> Some (Program.find_proc prog h)
-               | _ -> Plan.callee prog p i
+               if (not (Program.declared prog h)) && has_contract h then Some (Program.find_proc prog h)
+               else if Program.declared prog h then Some (Program.find_proc prog h)
+               else None
              in
              match callee with
-             | Some q when Program.n_of q = 0 -> [ (x +/ L i, q) ]
+             | Some q when Plan.empty q -> [ (x +/ L i, q) ]
              | Some q when not (recursive q) -> (x +/ L i, q) :: calls (x +/ L i, q)
              | Some q -> [ (x +/ L i, q) ]
              | None -> [])
-           (List.init (Program.n_of p) Fun.id)
+           (Plan.call_lines p)
   in
   List.sort_uniq compare (List.concat_map calls facts)
 
@@ -419,16 +408,8 @@ let boxed_hyp (s : Seq.t) ((n, eta) as h) =
     contract of print). *)
 let star_hyps (s : Seq.t) =
   let prog = !K.prog in
-  let callees (p : Program.proc) = List.filter_map (fun i -> Plan.callee_id p i) (List.init (Program.n_of p) Fun.id) in
   (* the procedures called inside p, transitively *)
-  let inside (p : Program.proc) =
-    let rec go seen = function
-      | [] -> seen
-      | h :: rest when List.mem h seen -> go seen rest
-      | h :: rest -> go (h :: seen) ((if Program.declared prog h then callees (Program.find_proc prog h) else []) @ rest)
-    in
-    go [] (callees p)
-  in
+  let inside = Plan.called_inside prog in
   let looping (p : Program.proc) = List.mem p.id (inside p) in
   frames s
   |> List.filter (fun (_, (p : Program.proc)) -> looping p && not (has_contract p.id))
@@ -1543,7 +1524,7 @@ let prove_recursive_terms ?(others = []) ?(through = []) name (p : Program.proc)
       else
         match K.split_last x with
         | Some (y, L i) -> (
-            match id_of ~root ?s y with Some h -> Plan.callee_id (Program.find_proc !K.prog h) i | None -> None)
+            match id_of ~root ?s y with Some h -> List.assoc_opt i (Plan.call_lines (Program.find_proc !K.prog h)) | None -> None)
         | Some _ -> None
         | None -> (
             match s with
@@ -1576,17 +1557,7 @@ let prove_recursive_terms ?(others = []) ?(through = []) name (p : Program.proc)
     let site_name path = String.concat "." (List.map string_of_int path) in
     (* the call sites of q: paths of calls through the procedures of
        [through] to a procedure with an assertion *)
-    let rec paths_from (q : Program.proc) seen =
-      List.concat_map
-        (fun i ->
-          match Plan.callee_id q i with
-          | Some h when member h <> None -> [ [ i ] ]
-          | Some h when List.mem h through && not (List.mem h seen) ->
-              List.map (fun path -> i :: path) (paths_from (Program.find_proc !K.prog h) (h :: seen))
-          | _ -> [])
-        (List.init (Program.n_of q) Fun.id)
-    in
-    let calls_of (q : Program.proc) = if given q <> None then [] else paths_from q [] in
+    let calls_of (q : Program.proc) = if given q <> None then [] else Plan.call_paths !K.prog ~stop:(fun h -> member h <> None) ~through q in
     (* the caller of a frame x of a procedure with an assertion: the
        nearest such frame y above it, and the call site from y to x *)
     let site ?s (x : st) =
