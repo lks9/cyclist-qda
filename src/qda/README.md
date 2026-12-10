@@ -59,14 +59,14 @@ Verifying a program against a QDA specification happens in three steps:
                      │  formulas & terms of the lemmas
                      ▼
         ┌─────────────────────────┐
-        │  2. Cyclic Prover       │  Proves from lemmas;
+        │  2. Cyclic Prover       │  Program-independent proof logic;
         │     (Logic / Cyclist)   │  handles induction & recursion
         └────────────┬────────────┘
                      │  loop-free proof obligations
                      ▼
         ┌─────────────────────────┐
         │  3. Symbolic Execution  │  Steps through program lines
-        │     (Symex + Z3)        │  and checks arithmetic facts
+        │     (Symex + Z3)        │  and verifies arithmetic
         └─────────────────────────┘
 ```
 
@@ -91,7 +91,7 @@ Verifying a program against a QDA specification happens in three steps:
 3. **Symbolic Execution (`Symex`):** Each basic dependent assertion is
    handled by forward symbolic execution, which steps through program states
    and explores branches. Expressions are evaluated backward along
-   execution states. SMT solver calls handle array theory and arithmetic.
+   execution states. An SMT solver (Z3) handles array theory and arithmetic.
    The symex prover does not use cyclic reasoning or induction.
 
 This split keeps the rules for program statements out of the cyclic proofs,
