@@ -26,7 +26,7 @@ end=$(date -u +%s)
   echo "wall time (s):  $((end - start))"
   echo "jobs:           ${JOBS:-$(nproc 2>/dev/null || echo 1)}"
   echo "timeout (s):    ${TIMEOUT:-300} per file"
-  echo "bounds:         the defaults of cyclist qda prove, unless tests.txt gives options"
+  echo "bounds:         the defaults of cyclist qda prove, unless the file sets options"
   echo "prove options:  ${PROVE_OPTS:-none}"
   echo "tests passed:   $([ $status -eq 0 ] && echo yes || echo no)"
   echo "git commit:     $(git -C "$root" rev-parse HEAD 2>/dev/null)$(git -C "$root" diff --quiet 2>/dev/null || echo ' (modified)')"

@@ -1,8 +1,8 @@
 #!/bin/bash
 # Regression tests of the QDA prover: each input file of examples/qda is
 # proved, and the set of proved assertions is compared with the expected one
-# (tests.txt: "file [options]: name name ..."; an empty list means none is
-# proved; the options are passed to the prover).
+# (tests.txt: "file: name name ..."; an empty list means none is proved;
+# bounds that a file needs are set in the file, by options).
 #
 # Usage: run.sh [OUTDIR]
 #   The full output of every file is kept in OUTDIR (default: results), with
@@ -23,15 +23,14 @@ TESTS=${TESTS:-$here/tests.txt}
 out=${1:-$here/results}
 mkdir -p "$out"
 
-# the log of a test "file [options]"
-logname() { echo "$out/$(echo "$1" | sed 's/ *$//; s/\.qda\( \|$\)/\1/; s/ --*/_/g; s/[\/ ]/_/g').log"; }
+# the log of a test file
+logname() { echo "$out/$(echo "$1" | sed 's/ *$//; s/\.qda$//; s/\//_/g').log"; }
 one() {
-  spec=$1; expected=$2
-  read -r file flags <<< "$spec"
-  log=$(logname "$spec")
+  file=$(echo "$1" | sed 's/ *$//'); expected=$2
+  log=$(logname "$file")
   TIMEFORMAT='%R	%U	%S'
   # shellcheck disable=SC2086
-  { time ( cd "$root/examples/qda" && timeout "$TIMEOUT" "$CYCLIST" qda prove ${PROVE_OPTS:-} $flags "$file" > "$log" 2>&1 ) ; } 2> "$log.time"
+  { time ( cd "$root/examples/qda" && timeout "$TIMEOUT" "$CYCLIST" qda prove ${PROVE_OPTS:-} "$file" > "$log" 2>&1 ) ; } 2> "$log.time"
   status=$?
   # a run that was stopped by the timeout is marked: its unproved
   # assertions were not refuted, the search was cut off
@@ -39,9 +38,8 @@ one() {
   got=$(sed -n 's/^\([A-Za-z_0-9]*\): PROVED\( (.*)\)\{0,1\}$/\1/p' "$log" | sort | tr '\n' ' ' | sed 's/ $//')
   exp=$(echo "$expected" | tr ' ' '\n' | sed '/^$/d' | sort | tr '\n' ' ' | sed 's/ $//')
   res="$log.result"
-  spec=$(echo "$spec" | sed 's/ *$//')
-  if [ "$got" = "$exp" ]; then echo "ok    $spec$note" > "$res"
-  else printf 'FAIL  %s%s\n      expected: %s\n      proved:   %s\n' "$spec" "$note" "$exp" "$got" > "$res"; fi
+  if [ "$got" = "$exp" ]; then echo "ok    $file$note" > "$res"
+  else printf 'FAIL  %s%s\n      expected: %s\n      proved:   %s\n' "$file" "$note" "$exp" "$got" > "$res"; fi
   cat "$res"
 }
 export -f one logname
@@ -58,7 +56,7 @@ grep -v '^\s*\(#\|$\)' "$TESTS" | cut -d: -f1 \
   grep -v '^\s*\(#\|$\)' "$TESTS" | cut -d: -f1 \
     | while read -r f; do
         base=$(logname "$f")
-        printf '%s\t%s\t%s\n' "$f" "$(tail -1 "$base.time")" "$(head -1 "$base.result" | sed 's/^\(ok\|FAIL\) *[^ ]*\( --[^ ]*\)*/\1/')"
+        printf '%s\t%s\t%s\n' "$f" "$(tail -1 "$base.time")" "$(head -1 "$base.result" | sed 's/^\(ok\|FAIL\) *[^ ]*/\1/')"
       done
 } > "$out/times.tsv"
 cat "$out/summary.txt"
