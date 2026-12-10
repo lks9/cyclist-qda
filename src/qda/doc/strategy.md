@@ -56,7 +56,9 @@ reached.
   bound names, so records match preconditions up to bound-variable renaming.
 * **Call-Graph Ordering:** Verification proceeds bottom-up along the call
   graph: lemmas and assertions for a procedure are proved after those of the
-  procedures it calls.
+  procedures it calls. `Plan` computes this order (`Plan.schedule`), and the
+  call structure that `Logic` needs (the callees of each line, the call
+  sites into a recursion), so that `Logic` does not read the program.
 
 ---
 

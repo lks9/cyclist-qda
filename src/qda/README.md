@@ -53,13 +53,13 @@ Verifying a program against a QDA specification happens in three steps:
                      │
                      ▼
         ┌─────────────────────────┐
-        │   1. Planning           │  Extracts loops, invariants,
-        │      (Plan)             │  exit conditions, and variants
+        │   1. Planning           │  Orders assertions bottom-up;
+        │      (Plan)             │  extracts loops, invariants, variants
         └────────────┬────────────┘
                      │  formulas & terms of the lemmas
                      ▼
         ┌─────────────────────────┐
-        │  2. Cyclic Prover       │  Orders assertions bottom-up;
+        │  2. Cyclic Prover       │  Proves from lemmas;
         │     (Logic / Cyclist)   │  handles induction & recursion
         └────────────┬────────────┘
                      │  loop-free proof obligations
@@ -70,22 +70,24 @@ Verifying a program against a QDA specification happens in three steps:
         └─────────────────────────┘
 ```
 
-1. **Planning (`Plan`):** The planner reads your assertions to identify loops,
-   loop invariants, exit conditions, and termination measures. It generates
+1. **Planning (`Plan`):** The planner reads your assertions and the program to
+   identify loops, loop invariants, exit conditions, and termination measures.
+   It orders the assertions from bottom to top along the call graph, so helper
+   procedures are verified before their callers, and it provides the call
+   structure of the program (the calls of each line, the call sites of a
+   recursion), so that `Logic` never reads the program itself. It generates
    the formulas and terms the later steps work with: for each loop or
-   recursion the invariant with the frame equations, the exit assertion,
-   the hypotheses about the frames below, the candidate termination terms,
-   and the parameters of the lemmas.
-2. **Cyclic Reasoning (`Logic`):** Assertions are ordered from bottom to top
-   along the call graph so helper procedures are verified before their
-   callers. Instead of reasoning about code and induction at the same time,
-   the cyclic prover handles all high-level logic—such as loop induction,
-   recursion, and termination—on its own. Whenever it reaches a point that
-   depends on the actual program code (like checking that a loop invariant
-   holds across one iteration), it leaves that check as a small, cycle-free
-   subgoal called a *basic dependent assertion* [2]. It builds these sequents
-   from the formulas and terms of `Plan`, with the frames, labels and
-   hypotheses they need.
+   recursion the invariant with the frame equations, the exit assertion, the
+   hypotheses about the frames below, the candidate termination terms, and the
+   parameters of the lemmas.
+2. **Cyclic Reasoning (`Logic`):** In this order, instead of reasoning about
+   code and induction at the same time, the cyclic prover handles all
+   high-level logic (such as loop induction, recursion, and termination) on its
+   own. Whenever it reaches a point that depends on the actual program code
+   (like checking that a loop invariant holds across one iteration), it leaves
+   that check as a small, cycle-free subgoal called a *basic dependent
+   assertion* [2]. It builds these subgoals from the formulas and terms of
+   `Plan`, with the frames, labels and hypotheses they need.
 3. **Symbolic Execution (`Symex`):** Each basic dependent assertion is
    handled by forward symbolic execution, which steps through program states
    and explores branches. Expressions are evaluated backward along
