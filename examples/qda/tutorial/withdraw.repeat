@@ -1,0 +1,10 @@
+// Tutorial, example 2: a conditional return and unknown code (extern).
+
+extern DISPENSE(amt)
+
+fn WITHDRAW(bal, amt, locked, ok)
+  0 ok = 0
+  1 if locked == 1 || bal < amt return
+  2 bal = bal - amt
+  3 call DISPENSE(amt)
+  4 ok = 1

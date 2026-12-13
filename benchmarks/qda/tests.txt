@@ -1,5 +1,8 @@
 # The expected results of the QDA prover on examples/qda: the input file,
 # then the assertions that are proved (all others must fail).
+tutorial/deposit.qda: pos
+tutorial/withdraw.qda: exactBalance noUnauthDispense
+tutorial/wallet.qda: payWhenCovered balInv balStrictlyDecreases
 basics/min.qda: aRes bRes implicit anyStep minPost
 basics/max_fixed.qda: max3res max0res implicit
 interactive/cinema.qda: dscdReg dscdJun dscdSen ppRegularNext ppJuniorNext implicit

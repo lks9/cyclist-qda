@@ -1,0 +1,4 @@
+// Tutorial, example 1: a procedure with one line.
+
+fn DEPOSIT(bal, amt)
+  0 bal = bal + amt

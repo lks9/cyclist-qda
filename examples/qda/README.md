@@ -7,6 +7,17 @@ negative tests in `negative/`, and the examples of Chapter 10 of the thesis [3] 
 helper procedures are `assert_helper`: they are proved, but a file that
 reads the example by `use_proved` gets only its other assertions.
 
+## Tutorial: start here (`tutorial/`)
+
+Three small programs about a bank account, each with a new concept:
+
+* `deposit.qda` (`deposit.repeat`): the entry (`<0>`) and the return (`<#>`)
+* `withdraw.qda` (`withdraw.repeat`): values at the entry (`exists<0> old`),
+  unknown code (`extern`), and a property of the whole execution (`[any*]`)
+* `wallet.qda` (`wallet.repeat`): a loop with an invariant (`[$*.0]`), and
+  a call inside each iteration (`<inner.any*>`); `pay_impl.repeat`
+  implements the unknown code, to run the program
+
 ## Basics: small examples of the paper and the thesis (`basics/`)
 
 * `mutual.qda` (`mutual.repeat`): mutual recursion; F and G call each

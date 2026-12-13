@@ -1,0 +1,24 @@
+// Tutorial, example 3: calls inside an iteration (<inner.any*>) and a loop
+// invariant ([$*.0]).
+
+program "wallet.repeat";
+
+define PosBills := forall k. (0 <= k && k < n -> 0 < bills[k]);
+define canPayFirst := &tar == PAY_BILLS && <0>(0 <= i && i < n && bills[i] <= bal && PosBills);
+
+assume payContract: &tar == PAY -> exists<0> e. <#>(bal == @e bal - @e amt);
+
+// PAY is called in every iteration whose bill is covered. Each iteration is
+// a frame of PAY_BILLS, so this holds for all of them. inner is a line
+// before the last one, the repeat: the call is in this iteration, not in a
+// later one; any* goes on into CHECK_AND_PAY.
+assert payWhenCovered: &tar == PAY_BILLS && <0>(i < n && bills[i] <= bal)
+  -> <inner.any*>(&tar == PAY);
+
+// the loop invariant: positive bills never increase the balance
+assert_helper balInv: &tar == PAY_BILLS && <0>(0 <= i && PosBills)
+  -> exists<0> old. [$*.0](0 <= i && PosBills && bal <= @old bal);
+
+// the balance decreases if the first bill is covered
+assert balStrictlyDecreases: canPayFirst
+  -> exists<0> old. <#>(bal < @old bal);

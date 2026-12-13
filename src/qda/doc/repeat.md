@@ -21,11 +21,11 @@ References `[n]` refer to [../README.md](../README.md#references).
 
 A `.repeat` file is composed of top-level declarations (`fn`, `extern`, and `include`) in any order, with optional `//` line comments and `/* ... */` block comments. Every procedure (`fn`) defines a name, a comma-separated parameter list, and a body of statements numbered `0` through `n - 1`. Line numbers are optional, but when present they must match the exact 0-based index of each statement.
 
-* **Normal return:** A procedure finishes and returns control to its caller when execution passes the final statement at line `n - 1`.
+* **Normal return:** A procedure finishes and returns control to its caller when execution passes the final statement at line `n - 1` and reaches the implicit `end` at line `n` (shown by `cyclist qda run --trace`).
 * **Conditionals (`if ... return`):** The only branching statement is `if c return`. When `c` evaluates to true (non-zero), the procedure exits immediately and returns control to its caller; otherwise, execution continues to line `i + 1`. The final line of a procedure body cannot be an `if` statement.
 * **Structured `repeat` loops:** A procedure body may end with `repeat` at line `n - 1` (see [calculus.md](calculus.md#the-repeat-statement-extension)). It jumps back to line `0` of the same procedure with all current variable values preserved, and returns those updated values when a subsequent iteration exits via `return`.
 
-The following complete program (`wallet.repeat`) illustrates a `repeat` loop (`PAY_BILLS`), a conditional helper (`CHECK_AND_PAY`), and an external procedure (`PAY`):
+The following complete program ([wallet.repeat](../../../examples/qda/tutorial/wallet.repeat)) illustrates a `repeat` loop (`PAY_BILLS`), a conditional helper (`CHECK_AND_PAY`), and an external procedure (`PAY`):
 
 ```repeat
 extern PAY(amt, bal)
@@ -48,7 +48,7 @@ fn CHECK_AND_PAY(amt, bal)
 
 ### Uniform Array Memory
 
-Every variable in `Repeat_arr` represents an unbounded integer array indexed starting at `0`. Writing a variable name `x` without an index is shorthand for `x[0]`, allowing scalars and arrays to share the same memory model.
+Every variable in `Repeat_arr` represents an unbounded integer array, indexed by all integers (also negative ones). Writing a variable name `x` without an index is shorthand for `x[0]`, allowing scalars and arrays to share the same memory model.
 
 * **Parameters:** Upon procedure entry, each parameter holds a copy of the argument array passed by the caller.
 * **Local variables:** Any variable used in a procedure that is not listed in its parameter list is a local variable. Local variables start with arbitrary integer values at every index when the procedure is entered (except in a `repeat` iteration, which preserves all variables from the previous iteration).
@@ -70,15 +70,15 @@ Listed from **weakest** to **strongest** precedence:
 
 | Operators | Meaning | Notes |
 | :--- | :--- | :--- |
-| `a <-> b`, `a -> b` | Logical equivalence, implication | Right-associative. |
+| `a <-> b`, `a -> b` | Logical equivalence, implication | Right-associative; `->` binds stronger. |
 | `c ? t1 : t2` | Conditional expression | Right-associative (`t1` if `c != 0`, else `t2`). |
 | `a \|\| b` | Logical OR | Evaluates to `1` or `0`. |
 | `a && b` | Logical AND | Evaluates to `1` or `0`. |
-| `!a` | Logical NOT | `1` if `a == 0`, else `0`. |
+| `!a` | Logical NOT | `1` if `a == 0`, else `0`; `!a == b` is `!(a == b)`. |
 | `a == b`, `!=`, `<`, `<=`, `>`, `>=` | Integer comparisons | Non-associative; evaluate to `1` or `0`. |
 | `a + b`, `a - b` | Addition, subtraction | Left-associative mathematical integers. |
 | `a * b`, `a / b`, `a % b` | Multiplication, division, remainder | Euclidean division: `a = b * (a / b) + a % b` with `0 <= a % b < \|b\|` for `b != 0` (`0` when `b == 0` in concrete runs). |
-| `-a`, `!a` | Unary negation, logical NOT | Highest operator precedence. |
+| `-a` | Unary negation | Highest operator precedence. |
 | `n`, `TRUE`, `FALSE`, `x`, `a[i]`, `abs(e)`, `(e)` | Atoms | `TRUE` is `1`, `FALSE` is `0`, `abs(e)` is absolute value. |
 
 ---
@@ -91,7 +91,8 @@ A procedure invokes another procedure (or itself recursively) using the `call` s
 call CHECK_AND_PAY(amt, ref bal)
 ```
 
-* **Target & arity:** The target `G` must be a procedure declared by `fn` or `extern` anywhere in the program (including included files). The call must supply exact one argument per formal parameter of `G`.
+* **Target & arity:** The target `G` must be a procedure declared by `fn` or `extern` anywhere in the program (including included files). The call must supply exactly one argument per formal parameter of `G`.
+* **Arguments are variables:** Each argument is the name of a variable, `x` or `ref x`. Expressions (`x + 1`, `5`) and array elements (`a[i]`) are syntax errors; assign them to a variable first, as `amt = bills[i]` above.
 * **Pass by value (`x`):** By default, arguments are passed by value. The callee receives a copy of the caller's entire array `x` in its corresponding parameter; any modifications the callee makes to that parameter are discarded when the callee returns.
 * **Pass by reference (`ref x`):** Prefixing an argument with `ref` passes the variable by reference (Table 1 of [1]). The callee still starts with a copy of `x`, and when the callee returns, the final state of the callee's parameter array is copied back into the caller's variable `x`.
 * **Distinct `ref` arguments:** Every `ref` argument in a single `call` statement must be a distinct variable (for example, `call F(ref x, ref x)` is a syntax error) so that return copy-back is unambiguous.
@@ -106,8 +107,8 @@ Procedures whose implementation is unknown, external, or supplied by a caller ar
 extern PAY(amt, bal)
 ```
 
-* **Semantics:** The parameter list is known, but the body is not (App. K of: a procedure without description).
-* **Call behavior:** A call to an `extern` procedure is not guaranteed to return. If it does return, its parameters hold arbitrary integer values, so any argument passed as `ref x` receives an unconstrained array `@tau.# pk` from the callee unless specified otherwise by an assumption or contract in your `.qda` file (see [specification.md](specification.md#relations-axioms--assumptions)).
+* **Semantics:** The parameter list is known, but the body is not (App. K of [1]: a procedure without description).
+* **Call behavior:** A call to an `extern` procedure is not guaranteed to return. If it does return, its parameters hold arbitrary integer values, so any argument passed as `ref x` receives arbitrary values at every index unless specified otherwise by an assumption or contract in your `.qda` file (see [specification.md](specification.md#relations-axioms--assumptions)).
 
 ---
 
@@ -130,7 +131,7 @@ include "wallet.repeat";
 cyclist qda run FILE... PROC [INPUT...] [--steps N] [--trace] [--seed N]
 ```
 
-`cyclist qda run` executes procedure `PROC` on concrete inputs under the operational semantics of `Exec` (Table 1 of) and prints the memory of its frame upon return:
+`cyclist qda run` executes procedure `PROC` on concrete inputs under the operational semantics of `Exec` (Table 1 of [1]) and prints the memory of its frame upon return:
 
 * **Linking multiple `.repeat` files:** Pass several `.repeat` files before `PROC` to link programs together. An `extern` procedure in one file resolves to a matching `fn` body in another (such as linking a library or main program with an implementation file).
 * **Concrete inputs:** Pass scalar values (`bal=30`), single array elements (`bills[0]=10`), or full arrays starting at index `0` (`'bills=[10,25,5]'`). Every unspecified entry value at the entry of `PROC` defaults to `0`.
@@ -141,8 +142,11 @@ cyclist qda run FILE... PROC [INPUT...] [--steps N] [--trace] [--seed N]
 
 ```bash
 # Run PAY_BILLS on an array of 3 bills with initial balance 30 and trace every step
-cyclist qda run wallet.repeat PAY_BILLS 'bills=[10,25,5]' n=3 i=0 bal=30 --trace
+cyclist qda run examples/qda/tutorial/wallet.repeat \
+  PAY_BILLS 'bills=[10,25,5]' n=3 i=0 bal=30 --trace
 
-# Link wallet.repeat with a file implementing fn PAY(amt, bal)
-cyclist qda run wallet.repeat pay_impl.repeat PAY_BILLS 'bills=[10,25,5]' n=3 i=0 bal=30
+# Link wallet.repeat with an implementation of PAY(amt, bal): returns with bal = 15
+cyclist qda run examples/qda/tutorial/wallet.repeat \
+  examples/qda/tutorial/pay_impl.repeat \
+  PAY_BILLS 'bills=[10,25,5]' n=3 i=0 bal=30
 ```

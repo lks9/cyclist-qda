@@ -1,0 +1,15 @@
+// Tutorial, example 3: a loop (repeat) that pays the bills i, ..., n-1
+// as far as the balance covers them.
+
+extern PAY(amt, bal)
+
+fn PAY_BILLS(bills, n, i, bal)
+  0 if n <= i return
+  1 amt = bills[i]
+  2 call CHECK_AND_PAY(amt, ref bal)
+  3 i = i + 1
+  4 repeat
+
+fn CHECK_AND_PAY(amt, bal)
+  0 if bal < amt return
+  1 call PAY(amt, ref bal)

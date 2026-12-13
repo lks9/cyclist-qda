@@ -1,0 +1,9 @@
+// Tutorial, example 1: entry (<0>) and return (<#>).
+
+program "deposit.repeat";
+
+define nonNeg := 0 <= bal && 0 <= amt;
+
+// from a balance and an amount that are not negative at the entry, the
+// balance is not negative at the return
+assert pos: &tar == DEPOSIT && <0>nonNeg -> <#>(0 <= bal);
