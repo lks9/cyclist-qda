@@ -1,9 +1,8 @@
 #!/bin/bash
 # Run the QDA tests and pack their results into a tar.gz archive together
 # with a description of the machine (CPU, memory, operating system, versions
-# of OCaml and Z3, the git commit, the depth bound) and the times per file
-# (results/times.tsv). The run prints statistics (cyclist qda prove --stats,
-# by PROVE_OPTS unless set otherwise) at the end of every log. lscpu.txt leaves out the
+# of OCaml and Z3, the git commit, the limits) and the times per file
+# (results/times.tsv). lscpu.txt leaves out the
 # Vulnerability lines of lscpu (the mitigation state of the machine).
 # Usage: archive.sh [ARCHIVE.tar.gz]
 set -u
@@ -15,7 +14,6 @@ archive=${1:-$root/$name.tar.gz}
 tmp=$(mktemp -d)
 dir=$tmp/$name
 mkdir -p "$dir"
-export PROVE_OPTS=${PROVE_OPTS---stats}
 
 start=$(date -u +%s)
 "$here/run.sh" "$dir/results"; status=$?
@@ -24,10 +22,8 @@ end=$(date -u +%s)
 {
   echo "date (UTC):     $(date -u)"
   echo "wall time (s):  $((end - start))"
-  echo "jobs:           ${JOBS:-$(nproc 2>/dev/null || echo 1)}"
-  echo "timeout (s):    ${TIMEOUT:-300} per file"
-  echo "bounds:         the defaults of cyclist qda prove, unless the file sets options"
-  echo "prove options:  ${PROVE_OPTS:-none}"
+  cat "$dir/results/run.txt"
+  echo "limits:         the defaults of cyclist qda prove, unless the file sets options"
   echo "tests passed:   $([ $status -eq 0 ] && echo yes || echo no)"
   echo "git commit:     $(git -C "$root" rev-parse HEAD 2>/dev/null)$(git -C "$root" diff --quiet 2>/dev/null || echo ' (modified)')"
   echo "kernel:         $(uname -srvm)"

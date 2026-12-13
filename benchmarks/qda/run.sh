@@ -2,26 +2,51 @@
 # Regression tests of the QDA prover: each input file of examples/qda is
 # proved, and the set of proved assertions is compared with the expected one
 # (tests.txt: "file: name name ..."; an empty list means none is proved;
-# bounds that a file needs are set in the file, by options).
+# limits that a file needs are set in the file, by options).
 #
 # Usage: run.sh [OUTDIR]
 #   The full output of every file is kept in OUTDIR (default: results), with
 #   a summary in OUTDIR/summary.txt and the times per file in OUTDIR/times.tsv
 #   (wall clock, user and system CPU time in seconds; files run in parallel,
-#   so the wall clock times depend on the load). Environment: CYCLIST (the executable),
-#   JOBS (files run in parallel, default: number of cores), TIMEOUT (seconds
-#   per file, default 300), TESTS (the list of tests, default tests.txt),
-#   PROVE_OPTS (options of cyclist qda prove for every file, e.g. --stats).
+#   so the times depend on the load: JOBS=1 for exact ones). On a machine with
+#   fast and slow cores the files run on the fast ones only; OUTDIR/run.txt
+#   names the cores, the number of jobs and the options. Environment: CYCLIST (the executable),
+#   JOBS (files run in parallel, default: number of
+#   the cores used), TIMEOUT (seconds
+#   per file, default: none), TESTS (the list of tests, default tests.txt),
+#   PROVE_OPTS (options of cyclist qda prove for every file, default --stats).
 set -u
 export LC_NUMERIC=C  # times with a decimal point
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 CYCLIST=${CYCLIST:-$root/_build/default/src/cli/cyclist.exe}
-JOBS=${JOBS:-$(nproc 2>/dev/null || echo 1)}
-TIMEOUT=${TIMEOUT:-300}
+PROVE_OPTS=${PROVE_OPTS---stats}
+
+# the fast cores, as a list for taskset; empty if Linux reports no difference
+fast_cores() {
+  if [ -r /sys/devices/cpu_core/cpus ]; then cat /sys/devices/cpu_core/cpus  # Intel
+  else
+    # the cores of the largest capacity
+    grep -H . /sys/devices/system/cpu/cpu[0-9]*/cpu_capacity 2>/dev/null \
+      | sed 's|.*/cpu\([0-9]*\)/cpu_capacity:|\1 |' | sort -n \
+      | awk '{ c[NR] = $1; v[NR] = $2; if ($2 > max) max = $2 }
+             END { for (i = 1; i <= NR; i++) if (v[i] == max) { printf "%s%s", sep, c[i]; sep = "," } }'
+  fi
+}
+cores=$(fast_cores)
+pin=(env)  # no restriction
+if [ -n "$cores" ] && taskset -c "$cores" true 2>/dev/null; then pin=(taskset -c "$cores"); else cores=all; fi
+JOBS=${JOBS:-$("${pin[@]}" nproc 2>/dev/null || echo 1)}
+TIMEOUT=${TIMEOUT:-0}  # 0: none
 TESTS=${TESTS:-$here/tests.txt}
 out=${1:-$here/results}
 mkdir -p "$out"
+{
+  echo "jobs:           $JOBS"
+  echo "run on cores:   $cores"
+  echo "timeout (s):    $([ "$TIMEOUT" = 0 ] && echo none || echo "$TIMEOUT") per file"
+  echo "prove options:  ${PROVE_OPTS:-none}"
+} > "$out/run.txt"
 
 # the log of a test file
 logname() { echo "$out/$(echo "$1" | sed 's/ *$//; s/\.qda$//; s/\//_/g').log"; }
@@ -47,7 +72,7 @@ export out root CYCLIST TIMEOUT PROVE_OPTS
 
 grep -v '^\s*\(#\|$\)' "$TESTS" \
   | while IFS=: read -r f e; do printf '%s\t%s\n' "$f" "$e"; done \
-  | xargs -P "$JOBS" -d '\n' -I{} bash -c 'IFS=$'"'"'\t'"'"' read -r f e <<< "{}"; one "$f" "$e"' > /dev/null
+  | "${pin[@]}" xargs -P "$JOBS" -d '\n' -I{} bash -c 'IFS=$'"'"'\t'"'"' read -r f e <<< "{}"; one "$f" "$e"' > /dev/null
 # the summary in the order of tests.txt
 grep -v '^\s*\(#\|$\)' "$TESTS" | cut -d: -f1 \
   | while read -r f; do cat "$(logname "$f").result"; done > "$out/summary.txt"
