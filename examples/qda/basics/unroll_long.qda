@@ -1,0 +1,8 @@
+// A loop without an invariant, whose 30 iterations are decided by the
+// branches: it is unrolled. There is no limit on that by default; the
+// prover only warns (--unroll-warn, default 10) that an invariant may be
+// missing.
+
+program "unroll_long.repeat";
+
+assert countEnd: &tar == COUNT && <0>(i == 0) -> <#>(i == 30);

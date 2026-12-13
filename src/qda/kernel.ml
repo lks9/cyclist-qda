@@ -911,25 +911,20 @@ let rep (s : Seq.t) f =
 
 (** re*: the normal form of a rigid formula under the rewrite rules whose
     requirements are present. Every replacement goes to an earlier state
-    (Def. 6.1 of [1]), so this terminates; a budget guards against size. *)
-let rewrite_budget = 20000
-
+    (Def. 6.1 of [1]), so this terminates. *)
 let keep_normalizer (s : Seq.t) : form -> form =
-  let budget = ref rewrite_budget in
   (* memo tables for s (the normal form depends only on the antecedent and
      the Q(tau) of the succedent): the normal forms of terms and designators, and the replacements
      (each keep_repl looks up the procedures of frames in the whole
      antecedent) *)
   let repl_memo = Hashtbl.create 64 and t_memo = Hashtbl.create 64 and d_memo = Hashtbl.create 64 in
   let repl t' z =
-    if !budget <= 0 then (Smt.hit "rewrite budget (fixed)"; None)
-    else
-      match Hashtbl.find_opt repl_memo (t', z) with
-      | Some r -> r
-      | None ->
-          let r = keep_repl s t' z in
-          Hashtbl.replace repl_memo (t', z) r;
-          r
+    match Hashtbl.find_opt repl_memo (t', z) with
+    | Some r -> r
+    | None ->
+        let r = keep_repl s t' z in
+        Hashtbl.replace repl_memo (t', z) r;
+        r
   in
   let rec kt t =
     match t with
@@ -946,7 +941,7 @@ let keep_normalizer (s : Seq.t) : form -> form =
     | Loc (t', z, i) -> (
         let i = kt i in
         match repl t' z with
-        | Some d -> decr budget; kt (mk_sel (kd d) i)
+        | Some d -> kt (mk_sel (kd d) i)
         | None -> Loc (t', z, i))
     | Sel (d, i) -> mk_sel (kd d) (kt i)
     | Num _ | LV _ | LocTar _ | Var _ | Tar -> t
@@ -972,7 +967,7 @@ let keep_normalizer (s : Seq.t) : form -> form =
             r)
   and kd' d =
     match d with
-    | DAt (t', z) -> ( match repl t' z with Some d' -> decr budget; kd d' | None -> d)
+    | DAt (t', z) -> ( match repl t' z with Some d' -> kd d' | None -> d)
     | DUpd (a, i, v) -> DUpd (kd a, kt i, kt v)
     | DCur _ -> d
   and kf f =
@@ -991,7 +986,6 @@ let keep_normalizer (s : Seq.t) : form -> form =
     | At _ | ExB _ | AllB _ | Dia _ | Box _ | Nom _ | Meta _ -> f
   in
   fun g ->
-    budget := rewrite_budget;
     let g' = kf g in
     if g' = g then g else match norm_sf (Lab (eps, g')) with Lab (_, g'') -> g'' | Mem _ -> g'
 

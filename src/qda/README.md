@@ -32,8 +32,8 @@ cyclist qda run examples/qda/sorting/quick.repeat QSORT 'a=[3,1,2]' lo=0 hi=3
   states and paths, ASCII formula syntax and precedence, path relations, termination variants,
   axioms/assumptions, modular verification (`use_proved`), and callbacks.
 * **[CLI & Tuning Reference](doc/cli.md)** — Commands, verification verdicts,
-  `.verified` checksums, what to do when a proof fails, resource budgets, and
-  search-bound flags.
+  `.verified` checksums, what to do when a proof fails, and the limits of
+  the proof search.
 * **[Proof Calculus](doc/calculus.md)** — Primitive rules, machine-checked
   derived rule schemas, and extensions (`repeat`, integer ops).
 * **[Proof Search Strategy](doc/strategy.md)** — How `Plan`, `Logic`, and
@@ -144,8 +144,7 @@ Soundness rests on `Kernel` (where rule applications are a private type),
   invariants explicitly stated in assertions of the form `... [w.$*.0] I`
   (where `w` reaches a frame ending in `repeat` or a self-call). Loops and
   recursion without a matching invariant or contract are unrolled by symbolic
-  execution, up to `--unroll` (default `10`) frames entered again per
-  procedure, which succeeds only if branch conditions determine the number
+  execution (without end, unless `--unroll` limits it), which succeeds only if branch conditions determine the number
   of iterations.
 * **Variant Generation:** Termination variants are taken first from explicit
   variant assertions, then inferred from exit conditions (`if a <= b return`

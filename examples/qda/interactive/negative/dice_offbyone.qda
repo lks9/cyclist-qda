@@ -5,6 +5,10 @@
 
 program "dice_offbyone.repeat";
 
+// The loop or recursion that no assertion summarizes is unrolled: without
+// this limit, the search does not end.
+options --unroll 5;
+
 // the contracts of the loop, both directions: seen[6] is set at the end
 // iff it was set at the entry or some iteration rolled a 6 (in line 2 of
 // the iteration, after the roll)

@@ -8,6 +8,10 @@
 
 program "merge_wrongcmp.repeat";
 
+// The loop or recursion that no assertion summarizes is unrolled: without
+// this limit, the search does not end.
+options --unroll 5;
+
 define Sorted(A, l, h) := forall k. (l < k && k < h -> A[k-1] <= A[k]);
 define Down(l) := forall k. (k < l -> a[k] == @old (a[k]));
 define Up(h)   := forall k. (h <= k -> a[k] == @old (a[k]));

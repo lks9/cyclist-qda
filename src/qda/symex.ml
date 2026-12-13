@@ -7,10 +7,9 @@
    [w]R) are explained backwards by the predecessor rules, and hypotheses
    about callee frames in Gamma (contracts, loop contracts) are applied by
    ->L when their antecedent holds. A loop or recursion without such a
-   hypothesis is unrolled (up to [max_iterations] frames of a procedure
-   entered again);
-   this succeeds only if the branches decide the number of iterations. Everything is bounded by [fuel] (rule applications per
-   branch) and by the solver limits.
+   hypothesis is unrolled; this succeeds only if the branches decide the
+   number of iterations, and otherwise it does not end, unless --unroll
+   limits it ([max_iterations]).
 
    References [n] are those of src/qda/README.md. *)
 
@@ -20,23 +19,26 @@ module K = Derived
 module D = Deriv
 module FS = Seq.FS
 
-(* the defaults of the options of cyclist qda prove *)
-let fuel_default = 3000
-let nodes_default = 2500
-
-let fuel_max = ref fuel_default
-
 (** The most frames of a procedure that symbolic execution enters again
-    (next iterations and recursive calls, per procedure; [iterations]): a
-    loop or recursion whose number of iterations the branches do not decide
-    is not unrolled forever. *)
-let max_iterations = ref 10
+    (next iterations and recursive calls, per procedure; [iterations]):
+    cyclist qda prove --unroll, no limit by default. *)
+let max_iterations = ref max_int
 
-(** The most proof search nodes for one basic dependent assertion: an
-    unrolled loop branches at every if, so the depth bound alone does not
-    bound the work. *)
-let max_nodes = ref nodes_default
+(** The number of frames of a procedure entered again at which a warning
+    is printed (--unroll-warn; 0: none). It does not limit the search. *)
+let warn_default = 10
+let warn_iterations = ref warn_default
+
+(* the search nodes of the basic dependent assertion, for --stats *)
 let nodes = ref 0
+
+(** Where the execution is, for the report of a run that is stopped: the
+    assertion, the most frames entered again per procedure (with whether
+    they are iterations of a loop), and the sequent being executed. *)
+let assertion = ref ""
+let entered : (int, int * bool) Hashtbl.t = Hashtbl.create 8
+let current : Seq.t option ref = ref None
+
 let trace = ref false
 let tr fmt = Printf.ksprintf (fun s -> if !trace then prerr_endline ("[symex] " ^ s)) fmt
 
@@ -152,8 +154,8 @@ let reentries (s : Seq.t) =
 (** The number of iterations of the procedure that x would enter again (a
     next iteration or a recursive call), x included: the frames of that
     procedure entered again in the sequent; 0 if x is no such frame. A loop
-    or recursion without a hypothesis about its frame is unrolled up to
-    [max_iterations] frames per procedure (for a loop, as many iterations;
+    or recursion without a hypothesis about its frame is unrolled, with
+    --unroll up to [max_iterations] frames per procedure (for a loop, as many iterations;
     a recursion with several calls does not branch beyond it). *)
 let iterations (s : Seq.t) (x : st) =
   match reentry_of s x with
@@ -161,6 +163,22 @@ let iterations (s : Seq.t) (x : st) =
   | Some g ->
       let r = reentries s in
       List.length (List.filter (fun (_, g') -> g' = g) r) + if List.mem_assoc x r then 0 else 1
+
+(** Record that x enters a procedure again, the [it]-th frame of it, and
+    print the warning once per assertion and procedure. *)
+let note_entered (s : Seq.t) (x : st) it =
+  match if it = 0 then None else reentry_of s x with
+  | None -> ()
+  | Some g ->
+      let before = match Hashtbl.find_opt entered g with Some (n, _) -> n | None -> 0 in
+      if it > before then (
+        let loop = match K.split_last x with Some (y, L c) -> ( match K.cur_proc s y with Some q -> q.id = g && c = n_of q - 1 && Plan.loops q | None -> false) | _ -> false in
+        Hashtbl.replace entered g (it, loop);
+        if !warn_iterations > 0 && before < !warn_iterations && it >= !warn_iterations then
+          Printf.eprintf "%s: %s %s entered again %d times: is %s missing?\n%!" !assertion
+            (if loop then "loop" else "recursion")
+            (find_proc !K.prog g).name it
+            (if loop then "an invariant" else "a contract"))
 
 (** x is in a frame of a procedure of [no_reentry] entered again (a later
     iteration or a recursive call): it is not executed. *)
@@ -818,7 +836,9 @@ let next_step (s : Seq.t) (unroll : st list) : K.app option =
         let it = iterations s x in
         Smt.note_max "unrolled iterations" it;
         if summarized s unroll x || reentered s x then None
-        else if it > !max_iterations then (Smt.hit "--unroll"; None)
+        else (
+        note_entered s x it;
+        if it > !max_iterations then (Smt.hit "--unroll"; None)
         else
           (* a return state tau.i.#: return to tau.(i+1) *)
           let ret = try_ (fun () -> K.return_ s x) in
@@ -828,7 +848,7 @@ let next_step (s : Seq.t) (unroll : st list) : K.app option =
           match try_ (fun () -> K.step_forward s x) with
           | Some a when a.name = "tar" -> Some a
           | Some a when (not at_goal) || (a.name = "frame" && entered_frame) -> Some a
-          | _ -> None)
+          | _ -> None))
       states
   in
   match forward with
@@ -917,9 +937,9 @@ let next_if (s : Seq.t) (unroll : st list) =
    fail. The search therefore commits to the first applicable step; this
    keeps the failure of a false basic dependent assertion linear in the
    length of the execution instead of exponential. *)
-let rec se fuel (unroll : st list) (s : Seq.t) : D.t option =
+let rec se (unroll : st list) (s : Seq.t) : D.t option =
   Smt.step ();
-  let continue1 (a : K.app) = all_prems s a (se (fuel - 1) unroll) in
+  let continue1 (a : K.app) = all_prems s a (se unroll) in
   let soft = function Some d -> Some (Some d) | None -> None in
   let closing () = match close_goals s with Some d -> Some d | None -> contradictory ~quick:false s in
   let attempts =
@@ -937,7 +957,7 @@ let rec se fuel (unroll : st list) (s : Seq.t) : D.t option =
         | Some (app, d1, f) ->
             let p2, _, _ = List.nth app.prems 1 in
             applied := f :: !applied;
-            let r = se (fuel - 1) unroll p2 in
+            let r = se unroll p2 in
             applied := List.tl !applied;
             Some (Option.map (fun d2 -> D.rule s app [ d1; d2 ]) r)
         | None -> None);
@@ -955,7 +975,7 @@ let rec se fuel (unroll : st list) (s : Seq.t) : D.t option =
         match stuck with
         | z :: _ ->
             tr "no hypothesis applies at %s: executed" (string_of_st z);
-            Some (se fuel (z :: unroll) s)
+            Some (se (z :: unroll) s)
         | [] -> None);
       (fun () ->
         match tar_candidates s with
@@ -965,13 +985,13 @@ let rec se fuel (unroll : st list) (s : Seq.t) : D.t option =
             match a.prems with
             | [ (p1, _, _); (p2, _, _) ] -> (
                 match try_ (fun () -> K.keep_arith ~goals:[ (match f with Lab (_, g) -> g | _ -> Tru) ] p1) with
-                | Some ax -> Some (Option.map (fun d2 -> D.rule s a [ D.axiom p1 ax; d2 ]) (se (fuel - 1) unroll p2))
+                | Some ax -> Some (Option.map (fun d2 -> D.rule s a [ D.axiom p1 ax; d2 ]) (se unroll p2))
                 | None -> None)
             | _ -> None)
         | [] -> None);
       (fun () -> Option.map continue1 (next_step s unroll));
       (fun () -> soft (close_goals s));
-      (fun () -> Option.map (branch fuel unroll s) (next_if s unroll));
+      (fun () -> Option.map (branch unroll s) (next_if s unroll));
       (fun () ->
         (* prefix for a step x in t.any or a state x in t.(any* ) below t:
            Q(t), which in-any-L needs *)
@@ -987,10 +1007,10 @@ let rec se fuel (unroll : st list) (s : Seq.t) : D.t option =
                 tr "frames below: %s" (string_of_sf f);
                 let d2 =
                   match try_ (fun () -> K.prefix p2 x (sv v)) with
-                  | Some b -> all_prems p2 b (se (fuel - 1) unroll)
-                  | None -> se (fuel - 1) unroll p2
+                  | Some b -> all_prems p2 b (se unroll)
+                  | None -> se unroll p2
                 in
-                let d1 = match d2 with Some _ -> se (fuel - 1) unroll p1 | None -> None in
+                let d1 = match d2 with Some _ -> se unroll p1 | None -> None in
                 Some (match (d1, d2) with Some d1, Some d2 -> Some (D.rule s a [ d1; d2 ]) | _ -> None)
             | _ -> None)
         | _ -> None);
@@ -1025,17 +1045,16 @@ let rec se fuel (unroll : st list) (s : Seq.t) : D.t option =
         | Some None -> closing ())
   in
   incr nodes;
-  if fuel <= 0 then (tr "out of fuel"; Smt.hit "--symex-fuel"; None)
-  else if !nodes > !max_nodes then (tr "node limit"; Smt.hit "--symex-nodes"; None)
-  else first attempts
+  current := Some s;
+  first attempts
 
 (** if: a premise whose condition contradicts the antecedent closes by
     re*, arith; the others are executed. Stops at the first failure. *)
-and branch fuel unroll s (a : K.app) =
+and branch unroll s (a : K.app) =
   let rec kids = function
     | [] -> Some []
     | (p, _, _) :: rest -> (
-        match (match contradictory p with Some d -> Some d | None -> se (fuel - 1) unroll p) with
+        match (match contradictory p with Some d -> Some d | None -> se unroll p) with
         | Some d -> Option.map (fun ds -> d :: ds) (kids rest)
         | None -> None)
   in
@@ -1048,8 +1067,9 @@ let prove (s : Seq.t) : D.t option =
   Hashtbl.reset failed;
   Hashtbl.reset inst_memo;
   nodes := 0;
-  let r = se !fuel_max [] s in
+  let r = se [] s in
   Smt.note_max "symex nodes of a basic dependent assertion" !nodes;
+  current := None;
   match r with
   | Some d when D.backlinks d = 0 && not (List.exists (function K.Lemma _ -> true | _ -> false) (D.kinds d)) -> Some d
   | _ -> None

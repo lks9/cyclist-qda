@@ -6,12 +6,9 @@ open Ast
 (* --stats: where the time went *)
 let stats = ref false
 
-(** The options an input file may give (options ...;): the bounds of its
-    proof search, of the groups BUDGET, SEARCH BOUND and EFFORT, each with
-    a value. *)
-let file_option_names =
-  [ "steps"; "timeout"; "rlimit"; "search-depth"; "invariant-depth"; "recursion-depth"; "recursion-depth-per-call"; "body-depth"; "unroll";
-    "symex-fuel"; "symex-nodes"; "smt-instances"; "contract-instances"; "quick-rlimit" ]
+(** The options an input file may give (options ...;): those of the group
+    LIMITS, each with a value. *)
+let file_option_names = [ "steps"; "timeout"; "rlimit"; "unroll"; "unroll-warn" ]
 
 (* the options of the input file in effect: not given on the command line *)
 let file_options_used : string list ref = ref []
@@ -35,21 +32,14 @@ let with_file_options (argv : string array) =
             | w :: _ -> fail ("expected an option, found " ^ w)
           in
           let opts = pairs (Parse.file_options file) in
-          List.iter (fun (n, _) -> if not (List.mem n file_option_names) then fail ("--" ^ n ^ " is not a bound of the search")) opts;
+          List.iter (fun (n, _) -> if not (List.mem n file_option_names) then fail ("--" ^ n ^ " is not a limit of the search")) opts;
           let given n = List.exists (fun a -> a = "--" ^ n || String.starts_with ~prefix:("--" ^ n ^ "=") a) rest in
           file_options_used := List.concat_map (fun (n, v) -> [ "--" ^ n; v ]) (List.filter (fun (n, _) -> not (given n)) opts);
           Array.of_list ((prog :: "qda" :: "prove" :: !file_options_used) @ rest))
   | _ -> argv
 
-(* the options of the bounds by importance (as in --help): to order the
-   bounds hit *)
-let importance =
-  [ "--rlimit"; "--search-depth"; "--invariant-depth"; "--recursion-depth"; "--body-depth"; "--unroll"; "--symex-fuel"; "--symex-nodes";
-    "--smt-instances"; "--contract-instances"; "--quick-rlimit" ]
-
-let by_importance l =
-  let rank k = match List.find_index (( = ) k) importance with Some i -> i | None -> List.length importance in
-  List.stable_sort (fun a b -> compare (rank a) (rank b)) l
+(** Where a proof was stopped, below its result. *)
+let print_progress = List.iter (Printf.printf "  %s\n%!")
 
 let print_stats () =
   if !stats then (
@@ -76,33 +66,38 @@ let print_stats () =
           Printf.printf "    rounds (depth: nodes, s): %s\n"
             (String.concat "  " (List.filter_map (fun (d, k, ts) -> if k > 0 then Some (Printf.sprintf "%d: %d, %.1f" d k ts) else None) rs)))
       (List.rev !st_searches);
-    (* the bounds of the search: how often each was hit, and the largest
-       values seen, to choose the options *)
-    let hits = List.map (fun k -> (k, Hashtbl.find Smt.hits_total k)) (by_importance (List.of_seq (Hashtbl.to_seq_keys Smt.hits_total))) in
-    Printf.printf "bounds hit: %s\n" (if hits = [] then "none" else String.concat ", " (List.map (fun (k, n) -> Printf.sprintf "%s %d" k n) hits));
+    (* the limits: how often each was hit, and the largest values seen *)
+    let hits = List.map (fun k -> (k, Hashtbl.find Smt.hits_total k)) (List.sort compare (List.of_seq (Hashtbl.to_seq_keys Smt.hits_total))) in
+    Printf.printf "limits hit: %s\n" (if hits = [] then "none" else String.concat ", " (List.map (fun (k, n) -> Printf.sprintf "%s %d" k n) hits));
     Printf.printf "largest values: %s\n%!"
       (String.concat ", " (List.map (fun (k, v) -> Printf.sprintf "%s %d" k v) (List.sort compare (List.of_seq (Hashtbl.to_seq Smt.maxima))))))
 
-let run file recursive trace print trace_cyclic print_stats_opt smt_dump show_records steps timeout solver_rlimit search_depth invariant_depth recursion_depth recursion_depth_per_call body_depth
-    unroll symex_fuel symex_nodes smt_instances contract_instances quick_rlimit =
-  let scale d f = max 1 (int_of_float (Float.round (float_of_int d *. f))) in
-  Logic.max_depth := search_depth;
-  Logic.cyc_bound := invariant_depth;
-  Logic.recursion_depth := recursion_depth;
-  Logic.recursion_depth_per_call := recursion_depth_per_call;
-  Logic.body_depth := body_depth;
-  Symex.max_iterations := unroll;
-  Symex.fuel_max := symex_fuel;
-  Symex.max_nodes := symex_nodes;
-  Smt.max_chain_depth := scale Smt.chain_depth_default smt_instances;
-  Smt.max_chain_nodes := scale Smt.chain_nodes_default smt_instances;
-  Smt.max_swap_instances := scale Smt.swap_instances_default smt_instances;
-  Logic.max_assignments := contract_instances;
-  Smt.quick_rlimit := quick_rlimit;
+let run file recursive trace print trace_cyclic print_stats_opt smt_dump show_records steps timeout solver_rlimit unroll unroll_warn =
+  Symex.max_iterations := Option.value ~default:max_int unroll;
+  Symex.warn_iterations := unroll_warn;
   stats := print_stats_opt;
   Logic.c_debug := trace_cyclic;
-  if !stats then
-    Sys.set_signal Sys.sigterm (Sys.Signal_handle (fun _ -> print_stats (); flush stdout; exit 124));
+  (* stopped from outside (Ctrl-C, kill, the timeout of a test suite): where
+     the proof was *)
+  let started = ref false in
+  (* the assertions without a result, the one being proved first *)
+  let untried = ref (fun () -> []) in
+  let stopped code =
+    Sys.Signal_handle
+      (fun _ ->
+        Option.iter (fun f -> try Sys.remove f with Sys_error _ -> ()) !Smt.query_file;
+        if !started then (
+          Printf.printf "%s: ABORTED\n" !Symex.assertion;
+          print_progress (Logic.progress ());
+          (match !untried () with
+          | [] | [ _ ] -> ()
+          | _ :: rest ->
+              Printf.printf "not tried: %s\n(--steps N or --timeout SECONDS ends an assertion and goes on with the next)\n" (String.concat ", " rest));
+          print_stats ());
+        exit code)
+  in
+  Sys.set_signal Sys.sigint (stopped 130);
+  Sys.set_signal Sys.sigterm (stopped 143);
   Symex.trace := trace;
   Smt.trace_fail := trace;
   Smt.dump_dir := smt_dump;
@@ -164,15 +159,23 @@ let run file recursive trace print trace_cyclic print_stats_opt smt_dump show_re
   (* the time of an assertion: milliseconds, or seconds from 10 s on *)
   let took t = if t < 10. then Printf.sprintf "%.0f ms" (t *. 1000.) else Printf.sprintf "%.1f s" t in
   (* the cost: the time, with --stats the steps and solver units; for an
-     assertion not proved, the bounds of the search it hit *)
+     assertion not proved, the limits it hit *)
   let units n = if n >= 1_000_000 then Printf.sprintf "%.1fM" (float_of_int n /. 1e6) else if n >= 1000 then Printf.sprintf "%dk" (n / 1000) else string_of_int n in
   let cost (c : Logic.cost) failed =
     let base = took c.time ^ if !stats then Printf.sprintf ", %d steps, rlimit %s" c.steps (units c.rlimit) else "" in
-    let hits = by_importance (List.map fst c.hit) in
+    let hits = List.sort compare (List.map fst c.hit) in
     if failed && hits <> [] then base ^ "; " ^ String.concat " " hits else base
   in
+  let reported = ref [] in
+  (untried :=
+     fun () ->
+       let left = List.filter_map (fun (g : Parse.goal) -> if g.gassume || List.mem g.gname !reported then None else Some g.gname) inp.goals in
+       let now = !Symex.assertion in
+       now :: List.filter (( <> ) now) left);
+  started := true;
   Logic.run recs inp.goals ~report:(fun g d (c : Logic.cost) ->
-      (match d with Logic.Proved _ -> incr n_proved | Logic.Failed -> incr n_failed | Logic.Timed_out -> incr n_timed_out);
+      reported := g.gname :: !reported;
+      (match d with Logic.Proved _ -> incr n_proved | Logic.Failed -> incr n_failed | Logic.Timed_out _ -> incr n_timed_out);
       match d with
       | Logic.Proved d ->
           Printf.printf "%s: PROVED (%s)\n%!" g.gname (cost c false);
@@ -186,7 +189,10 @@ let run file recursive trace print trace_cyclic print_stats_opt smt_dump show_re
               (Logic.dependencies d);
             Printf.printf "\n-- %s:\n%s\n" g.gname (Deriv.to_string d))
       | Logic.Failed -> Printf.printf "%s: FAILED (%s)\n%!" g.gname (cost c true)
-      | Logic.Timed_out -> Printf.printf "%s: TIMEOUT (%s)\n%!" g.gname (cost c false));
+      | Logic.Timed_out where ->
+          Printf.printf "%s: TIMEOUT (%s)\n%!" g.gname (cost c false);
+          print_progress where);
+  started := false;
   (* the verdict: every assertion proved, and every file read proved (with
      the checksum of its present contents); the assumptions that are not
      proved: those of the file and of the files read, without the proof
@@ -229,7 +235,7 @@ let cmd =
              it, must have the checksum of its present contents (with its program and the files it reads); \
              otherwise the verdict is $(b,FAILURE).")
   in
-  let output = "OUTPUT OPTIONS" and debug = "DEBUGGING OPTIONS" and budget = "BUDGET OPTIONS" and bounds = "SEARCH BOUND OPTIONS" and effort = "EFFORT OPTIONS" in
+  let output = "OUTPUT OPTIONS" and debug = "DEBUGGING OPTIONS" and limits = "LIMITS" in
   let file = Arg.(required & pos 0 (some file) None & info [] ~docv:"FILE" ~doc:"A QDA input file (.qda), with the program it names.") in
   let trace = Arg.(value & flag & info [ "trace" ] ~docs:debug ~doc:"Print the search on stderr, also where it fails.") in
   let trace_cyclic =
@@ -241,8 +247,7 @@ let cmd =
       & info [ "stats" ] ~docs:output
           ~doc:
             "Print the steps and solver units of each assertion, and statistics after the results: basic dependent \
-             assertions, solver calls, every search with its rounds, the bounds of the search hit and the largest \
-             values reached.")
+             assertions, solver calls, every search with its rounds, the limits hit and the largest values reached.")
   in
   let show_records =
     Arg.(
@@ -263,7 +268,7 @@ let cmd =
     Arg.(
       value
       & opt (some int) None
-      & info [ "steps" ] ~docv:"N" ~docs:budget
+      & info [ "steps" ] ~docv:"N" ~docs:limits
           ~doc:
             "The budget of each assertion (and of each contract and invariant lemma of a loop or recursion) in steps of \
              the proof search (a search step, a rule application of the cyclic search, a step of symbolic execution \
@@ -274,7 +279,7 @@ let cmd =
     Arg.(
       value
       & opt (some float) None
-      & info [ "timeout" ] ~docv:"SECONDS" ~docs:budget
+      & info [ "timeout" ] ~docv:"SECONDS" ~docs:limits
           ~doc:
             "The time of each assertion (and of each contract and invariant lemma), as with $(b,--steps): $(b,TIMEOUT) \
              if not proved within it. Unlike the steps, it depends on the speed of the machine.")
@@ -282,47 +287,30 @@ let cmd =
   let solver_rlimit =
     Arg.(
       value
-      & opt int 5_000_000
-      & info [ "rlimit" ] ~docv:"N" ~docs:budget
-          ~doc:"The resource limit of each solver query (Z3's rlimit).")
+      & opt int Smt.rlimit_default
+      & info [ "rlimit" ] ~docv:"N" ~docs:limits
+          ~doc:
+            "The resource limit of each solver query (Z3's rlimit). Z3 may not end on a query without it; a query that \
+             reaches it counts as not proved.")
   in
-  let int_opt ?(docs = bounds) name def docv doc = Arg.(value & opt int def & info [ name ] ~docv ~docs ~doc) in
-  let float_opt name def doc = Arg.(value & opt float def & info [ name ] ~docv:"F" ~docs:effort ~doc) in
-  let search_depth =
-    int_opt "search-depth" 60 "N" "The depth of the proof search for an assertion, before a leaf is a basic dependent assertion."
+  let unroll =
+    Arg.(
+      value
+      & opt (some int) None
+      & info [ "unroll" ] ~docv:"N" ~docs:limits
+          ~doc:
+            "The frames that symbolic execution enters again at most (loop iterations and recursive calls), per \
+             procedure: an assertion that needs more is $(b,FAILED). Without it, there is no limit, and the proof \
+             of an assertion about a loop without a fitting invariant may not end.")
   in
-  let invariant_depth =
-    int_opt "invariant-depth" 24 "N" "The depth of Cyclist's search for the invariant lemma of a loop (Lemma 8.1)."
-  in
-  let recursion_depth =
-    int_opt "recursion-depth" 12 "N"
-      "The depth of Cyclist's search for a recursion, without call sites: the bound is N + M k for k call sites, \
-       M from $(b,--recursion-depth-per-call)."
-  in
-  let recursion_depth_per_call =
-    int_opt "recursion-depth-per-call" 4 "M" "The depth added to the search for a recursion per call site."
-  in
-  let body_depth =
-    int_opt "body-depth" 24 "N" "The depth of the derivation of the hypotheses of a body specification from contracts."
-  in
-  let unroll = int_opt "unroll" 10 "N" "The frames that symbolic execution enters again at most (loop iterations and recursive calls), per procedure." in
-  let symex_fuel =
-    int_opt ~docs:effort "symex-fuel" Symex.fuel_default "N" "The rule applications of symbolic execution per branch of a basic dependent assertion."
-  in
-  let symex_nodes =
-    int_opt ~docs:effort "symex-nodes" Symex.nodes_default "N" "The search nodes of symbolic execution per basic dependent assertion."
-  in
-  let smt_instances =
-    float_opt "smt-instances" 1.0
-      "A factor on the instances of the axioms given to the solver with a query: chains of relations (depth 5, \
-       400 targets) and swaps for $(b,Perm) (2000)."
-  in
-  let contract_instances =
-    int_opt ~docs:effort "contract-instances" Logic.assignments_default "N"
-      "The instances of the parameters of a contract offered at a frame."
-  in
-  let quick_rlimit =
-    int_opt ~docs:effort "quick-rlimit" 100_000 "N" "The resource limit of the quick solver checks that decide branches."
+  let unroll_warn =
+    Arg.(
+      value
+      & opt int Symex.warn_default
+      & info [ "unroll-warn" ] ~docv:"N" ~docs:limits
+          ~doc:
+            "Print a warning on stderr when symbolic execution enters a procedure again for the $(docv)th time, once \
+             per assertion and procedure (0: never). It does not limit the search.")
   in
   let man =
     [
@@ -332,12 +320,9 @@ let cmd =
       `P "What is printed besides the results.";
       `S debug;
       `P "The inside of the search, for debugging the prover.";
-      `S budget;
-      `P "The budget of each assertion and the limit of each solver query: resources, not bounds of the search.";
-      `S bounds;
-      `P "The bounds of the search, which decide whether a proof is found: larger ones may find more proofs and take longer.";
-      `S effort;
-      `P "The effort of the steps of the search: limits that rarely decide a proof.";
+      `S limits;
+      `P "By default only the solver queries are limited: the search for a proof goes on until it finds one, has tried \
+          everything, or is stopped (Ctrl-C). A proof that is stopped reports where it was.";
     ]
   in
   Cmd.v
@@ -349,15 +334,14 @@ let cmd =
             `P "Proves the assertions of $(i,FILE), a QDA input file (.qda) with the program it names, by the cyclic \
                 proof search with symbolic execution (src/qda/doc/strategy.md). It lists the axioms and assumptions \
                 of the file ($(b,AXIOM), $(b,ASSUMED)), then every assertion: $(b,PROVED), $(b,FAILED) (the search \
-                ended without a proof; with the bounds of the search it hit) or $(b,TIMEOUT) (not proved \
-                within the budget). The options of the groups BUDGET, SEARCH BOUND and EFFORT can also be given \
+                ended without a proof; with the limits it hit) or $(b,TIMEOUT) (not proved \
+                within the budget). The options of the group LIMITS can also be given \
                 in $(i,FILE) (as $(b,options --steps 220000 --rlimit 1000000;)), and an option given on the \
                 command line wins.";
           ]
          @ man))
     Term.(
-      const run $ file $ recursive $ trace $ print $ trace_cyclic $ print_stats_opt $ smt_dump $ show_records $ steps $ timeout $ solver_rlimit $ search_depth $ invariant_depth $ recursion_depth
-      $ recursion_depth_per_call $ body_depth $ unroll $ symex_fuel $ symex_nodes $ smt_instances $ contract_instances $ quick_rlimit)
+      const run $ file $ recursive $ trace $ print $ trace_cyclic $ print_stats_opt $ smt_dump $ show_records $ steps $ timeout $ solver_rlimit $ unroll $ unroll_warn)
 
 let rules () =
   List.iter (fun sc -> print_endline (Kernel.string_of_schema sc)) (Derived.check_fixed ())

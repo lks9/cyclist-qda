@@ -6,6 +6,10 @@
 
 program "tree_count_impl_nodec.repeat";
 
+// The loop or recursion that no assertion summarizes is unrolled: without
+// this limit, the search does not end.
+options --unroll 5;
+
 assert childrenBody: &tar == CHILDREN_BUG
     && (exists<0> entry. [any*](&tar == COUNT_BUG && <0>(height < @entry height)
                                 -> <#>(0 <= count && (0 < height -> 1 <= count))))

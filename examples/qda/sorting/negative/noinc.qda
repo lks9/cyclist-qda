@@ -13,6 +13,10 @@
 
 program "loop_noinc.repeat";
 
+// The loop or recursion that no assertion summarizes is unrolled: without
+// this limit, the search does not end.
+options --unroll 5;
+
 define Sorted(A, l, h) := forall k. (l < k && k < h -> A[k-1] <= A[k]);
 
 define sortPre := &tar == SORT_BUG;

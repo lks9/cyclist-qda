@@ -37,8 +37,11 @@ libraries/adt_sort_asc.qda: ordTrans ordTotal cmpPost adtSortPost
 libraries/adt_sort_desc.qda: ordTrans ordTotal cmpPost adtSortPost
 basics/mutual.qda: fDouble gDouble
 basics/unroll.qda: recEnds
+basics/unroll_long.qda: countEnd
 arith/ackermann.qda: ackGt acknGt
 sorting/bubble_sort.qda: passInv passPerm bubInv bubPerm bsSorted bsPerm
+sorting/one_pass_max.qda: passMax
+sorting/one_pass_perm.qda: swapPerm passPerm
 sorting/mergesort.qda: hlInv halfPost mlInv clInv mergePost msSort
 
 # negative tests: buggy programs or wrong assertions

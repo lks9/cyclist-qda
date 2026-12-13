@@ -44,13 +44,11 @@ let z3_cmd = ref "z3"
     time, so that the results do not depend on the speed of the machine
     (cyclist qda prove --rlimit). Z3 4.16 on the reference machine
     spends 1 to 4.3 million units per second on single queries, the failing
-    ones, which reach the limit, 1 to 2.5 million. Besides it, a wall-clock
-    limit of [rlimit / 100_000 + 5] seconds (ten times the time of the limit
-    at 1 million units per second) only guards against a hanging solver. *)
-let rlimit = ref 5_000_000
-
-(* inside a quick check (valid_quick) *)
-let quick_active = ref false
+    ones, which reach the limit, 1 to 2.5 million. It is the only limit of
+    the search with a default: a query that Z3 does not decide must end, so
+    that the search can go on. *)
+let rlimit_default = 1_000_000
+let rlimit = ref rlimit_default
 
 (** The budget of an assertion (cyclist qda prove --steps, --timeout): the
     provers call [step] in their loops (a search step, a basic dependent
@@ -68,9 +66,9 @@ let deadline : float option ref = ref None
 (** All steps, with or without a budget (for --stats). *)
 let steps_count = ref 0
 
-(** The bounds of the search that were hit (by option name), for the
-    assertion being proved ([hits]) and in all ([hits_total]), and the
-    largest values seen (for --stats): where an option could be raised. *)
+(** The limits that were hit (by option name), for the assertion being
+    proved ([hits]) and in all ([hits_total]), and the largest values seen
+    (for --stats). *)
 let hits : (string, int) Hashtbl.t = Hashtbl.create 8
 let hits_total : (string, int) Hashtbl.t = Hashtbl.create 8
 let maxima : (string, int) Hashtbl.t = Hashtbl.create 8
@@ -227,7 +225,10 @@ and tr_f d bound f =
    Skolem function pw(A, B, l, h) of array sort, with pwinv as its inverse
    (injectivity). The quantified properties themselves are not sent: next to
    the instances they only make the solver slower (by a factor of 10 to 20
-   on the Perm goals of QSEL_LOOP). *)
+   on the Perm goals of QSEL_LOOP), and instead of them they prove less:
+   without patterns, not the permutation after two conditional swaps in a
+   row, and with patterns for E-matching not all queries of insertion and
+   selection sort. *)
 let perm_decl = "(declare-fun perm ((Array Int Int) (Array Int Int) Int Int) Bool)\n"
 
 let wit_decl =
@@ -240,21 +241,15 @@ let wit_decl =
     hypotheses (e.g. a requirement Perm(..) of a contract). From such a
     target Perm(X, Y, l, h): (Eq) directly, and (Swap) (positions from the
     ground index terms) if one array is an update term of the other; (Sym); (Trans) through an array Z that a fact
-    (a perm atom in positive position in the hypotheses) relates to X or Y;
+    (a perm atom in positive position in the hypotheses) relates to X or Y,
+    if Z is between X and Y ([between]);
     (Cat) and (Ext) on both sides with a middle bound m of a fact about the
-    same two arrays. The premises become new targets, breadth first, up to
-    [max_chain_depth] steps and [max_chain_nodes] targets. Instances of
+    same two arrays. The premises become new targets, breadth first, each
+    once: there are finitely many, as their arrays and bounds are those of
+    the facts and targets. Instances of
     valid facts with any terms are valid, so this is sound; they make the
     solver independent of its instantiation of the quantified axioms (MBQI),
     and since they are few they can be sent together with (Wit). *)
-let chain_depth_default = 5
-let chain_nodes_default = 400
-let swap_instances_default = 2000
-
-(* cyclist qda prove --instances *)
-let max_chain_depth = ref chain_depth_default
-let max_chain_nodes = ref chain_nodes_default
-let max_swap_instances = ref swap_instances_default
 
 (* Representatives of the classes of arrays that are equal by whole-array
    equalities forall k. A[k] == B[k] among the hypotheses, so that equal
@@ -306,6 +301,33 @@ let chain_instances d hyps goals =
   let pair x y (a, b, _, _) = (a = x && b = y) || (a = y && b = x) in
   let related x z = List.exists (pair x z) facts in
   let arrs = List.sort_uniq compare (List.concat_map (fun (a, b, _, _) -> [ a; b ]) (facts @ targets)) in
+  (* an update term and an array in it (a swap is two updates) *)
+  let upd_of u v = String.length u > 7 && String.sub u 0 7 = "(store " && contains u v in
+  (* the graph of the arrays with the facts and updates as edges: the
+     component of each array in the graph without v *)
+  let component =
+    let memo = Hashtbl.create 16 in
+    fun v ->
+      match Hashtbl.find_opt memo v with
+      | Some c -> c
+      | None ->
+          let c = Hashtbl.create 16 in
+          let rec visit root x =
+            if x <> v && not (Hashtbl.mem c x) then (
+              Hashtbl.replace c x root;
+              List.iter (fun z -> if z <> x && (related x z || upd_of x z || upd_of z x) then visit root z) arrs)
+          in
+          List.iter (fun x -> visit x x) arrs;
+          Hashtbl.replace memo v c;
+          c
+  in
+  let connected v x y = match (Hashtbl.find_opt (component v) x, Hashtbl.find_opt (component v) y) with Some a, Some b -> a = b | _ -> false in
+  (* z is on a path from x to y that visits no array twice: no single array
+     v separates z from both (Menger). Otherwise the way from x to y through
+     z comes back to an array, and is not needed. All arrays are allowed if
+     x and y are not connected: then a step of the way is none of the
+     edges, but follows from equal elements (Eq). *)
+  let between x y z = (not (connected "" x y)) || List.for_all (fun v -> v = z || connected v z x || connected v z y) arrs in
   let eq_on a b l h =
     Printf.sprintf "(forall ((k Int)) (=> (and (<= %s k) (< k %s)) (= (select %s k) (select %s k))))" l h a b
   in
@@ -315,45 +337,35 @@ let chain_instances d hyps goals =
   let add x = out := x :: !out in
   let seen = Hashtbl.create 64 in
   let queue = Queue.create () in
-  let push dp n =
-    if not (Hashtbl.mem seen n) then
-      if Hashtbl.length seen < !max_chain_nodes then (Hashtbl.add seen n dp; Queue.add (n, dp) queue) else hit "--smt-instances"
-  in
-  List.iter (push 0) targets;
+  let push n = if not (Hashtbl.mem seen n) then (Hashtbl.add seen n (); Queue.add n queue) in
+  List.iter push targets;
   let idx = List.sort_uniq compare d.indices in
   let pairs = List.concat_map (fun i -> List.filter_map (fun j -> if i < j then Some (i, j) else None) idx) idx in
-  let n_swap = ref 0 in
   while not (Queue.is_empty queue) do
-    let ((x, y, l, h) as n), dp = Queue.pop queue in
+    let ((x, y, l, h) as n) = Queue.pop queue in
     (* (Eq) *)
     add (Printf.sprintf "(=> %s %s)" (eq_on x y l h) (pm n));
-    (* (Swap), only between an array and an update term of it (a swap is
-       two updates) *)
-    let upd_of u v = String.length u > 7 && String.sub u 0 7 = "(store " && contains u v in
+    (* (Swap), only between an array and an update term of it *)
     if x <> y && (upd_of x y || upd_of y x) then
       List.iter
         (fun (i, j) ->
-          if !n_swap >= !max_swap_instances then hit "--smt-instances";
-          if !n_swap < !max_swap_instances then (
-            incr n_swap;
-            add (Printf.sprintf
+          add (Printf.sprintf
               "(=> (and (<= %s %s) (< %s %s) (<= %s %s) (< %s %s) (= (select %s %s) (select %s %s)) (= (select %s %s) (select %s %s)) (forall ((k Int)) (=> (and (<= %s k) (< k %s) (not (= k %s)) (not (= k %s))) (= (select %s k) (select %s k))))) %s)"
-              l i i h l j j h x i y j x j y i l h i j x y (pm n))))
+              l i i h l j j h x i y j x j y i l h i j x y (pm n)))
         pairs;
-    if dp >= !max_chain_depth then hit "--smt-instances";
-    if dp < !max_chain_depth && not (List.mem n facts) then (
+    if not (List.mem n facts) then (
       (* (Sym) *)
       let ns = (y, x, l, h) in
       add (Printf.sprintf "(=> %s %s)" (pm ns) (pm n));
-      push (dp + 1) ns;
+      push ns;
       (* (Trans) through an array related to x or y by a fact *)
       List.iter
         (fun z ->
-          if z <> x && z <> y && (related x z || related z y) then (
+          if z <> x && z <> y && (related x z || related z y) && between x y z then (
             let n1 = (x, z, l, h) and n2 = (z, y, l, h) in
             add (Printf.sprintf "(=> (and %s %s) %s)" (pm n1) (pm n2) (pm n));
-            push (dp + 1) n1;
-            push (dp + 1) n2))
+            push n1;
+            push n2))
         arrs;
       (* (Cat), (Ext) to the right and to the left, with a middle bound of a
          fact about x and y *)
@@ -368,8 +380,8 @@ let chain_instances d hyps goals =
           add (Printf.sprintf "(=> (and %s %s %s) %s)" lmh (pm nl) (pm nr) (pm n));
           add (Printf.sprintf "(=> (and %s %s %s) %s)" lmh (pm nl) (eq_on x y m h) (pm n));
           add (Printf.sprintf "(=> (and %s %s %s) %s)" lmh (eq_on x y l m) (pm nr) (pm n));
-          push (dp + 1) nl;
-          push (dp + 1) nr)
+          push nl;
+          push nr)
         ms)
   done;
   List.rev !out
@@ -418,8 +430,12 @@ let query_text ?(theory = true) hyps goals =
   Buffer.add_string b (Printf.sprintf "(assert (not %s))\n(check-sat)\n" g);
   Buffer.contents b
 
+(** The file of the query being solved, to be removed if the run is aborted. *)
+let query_file : string option ref = ref None
+
 let run_z3 text =
   let file = Filename.temp_file "qda" ".smt2" in
+  query_file := Some file;
   let oc = open_out file in
   output_string oc text;
   close_out oc;
@@ -430,8 +446,7 @@ let run_z3 text =
       output_string oc text;
       close_out oc
   | None -> ());
-  let hard = (!rlimit / 100_000) + 5 in
-  let cmd = Printf.sprintf "%s -smt2 -st -T:%d %s 2>&1" !z3_cmd hard (Filename.quote file) in
+  let cmd = Printf.sprintf "%s -smt2 -st %s 2>&1" !z3_cmd (Filename.quote file) in
   let t0 = Unix.gettimeofday () in
   let ic = Unix.open_process_in cmd in
   let line = try input_line ic with End_of_file -> "" in
@@ -443,11 +458,12 @@ let run_z3 text =
      done
    with End_of_file -> ());
   (* the query gave up at the limit *)
-  if String.trim line = "unknown" && !used >= !rlimit * 9 / 10 then hit (if !quick_active then "--quick-rlimit" else "--rlimit");
+  if String.trim line = "unknown" && !used >= !rlimit * 9 / 10 then hit "--rlimit";
   note_max "rlimit of a query" !used;
   ignore (Unix.close_process_in ic);
   solver_time := !solver_time +. (Unix.gettimeofday () -. t0);
   Sys.remove file;
+  query_file := None;
   String.trim line
 
 (** [valid hyps goals]: is hyps |- goals (disjunctively) arithmetically valid?
@@ -463,12 +479,6 @@ let check3 text =
       r
 
 let check_text text = check3 text = "unsat"
-
-(** Runs [f] with the solver limit at most [r] (rlimit). *)
-let with_rlimit r f =
-  let saved = !rlimit in
-  rlimit := min saved r;
-  Fun.protect ~finally:(fun () -> rlimit := saved) f
 
 
 let trace_fail = ref false
@@ -535,14 +545,8 @@ and mixed_split goals =
       if with_p <> [] && without_p <> [] then Some (with_p, without_p) else None
   | _ -> None
 
-(** The resource limit of a quick check (cyclist qda prove --quick-rlimit). *)
-let quick_rlimit = ref 100_000
-
-(** A quick check (for deciding branches): without the theory of Perm and
-    with a short limit ([quick_rlimit], 100 nominal ms by default); "not
-    proved" is always a safe answer. *)
+(** A quick check (for deciding branches): without the theory of Perm;
+    "not proved" is always a safe answer. *)
 let valid_quick (hyps : form list) (goals : form list) : bool =
   let hyps, goals = canonical hyps goals in
-  quick_active := true;
-  Fun.protect ~finally:(fun () -> quick_active := false) @@ fun () ->
-  with_rlimit !quick_rlimit (fun () -> try check_text (query_text ~theory:false hyps goals) with Untranslatable _ -> false)
+  try check_text (query_text ~theory:false hyps goals) with Untranslatable _ -> false

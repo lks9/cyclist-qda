@@ -3,6 +3,10 @@
 
 program "atm_cashfirst.repeat";
 
+// The cyclic search unrolls one more iteration at every depth: without this
+// limit, it does not end.
+options --unroll 5;
+
 // (5) no overdraft: the amount paid is positive and covered by the
 // balance that the bank gave
 assert covered: &tar == ATM_BUG -> forall[4.2.#] queried.

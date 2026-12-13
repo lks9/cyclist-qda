@@ -109,11 +109,6 @@ let body_given id = List.find_opt (fun (_, b) -> b.bproc = id) !bodies_given
 
 let contracts : contract list ref = ref []
 
-(** The most instances of the parameters of a contract offered at a frame
-    (cyclist qda prove --contract-instances). *)
-let assignments_default = 8
-let max_assignments = ref assignments_default
-
 
 (** The assertions of the input (for the groups of mutual recursion). *)
 let all_goals : Parse.goal list ref = ref []
@@ -163,17 +158,6 @@ let relevant (s : Seq.t) =
     if List.length bs' = List.length bs then bs else close bs'
   in
   let bases = close bases in
-  let targets = Symex.goal_states s in
-  (* within two letters of a common prefix with a target *)
-  let near (t : st) =
-    List.exists
-      (fun (g : st) ->
-        t.base = g.base
-        &&
-        let rec lcp a b = match (a, b) with x :: a', y :: b' when x = y -> 1 + lcp a' b' | _ -> 0 in
-        List.length t.path - lcp t.path g.path <= 2)
-      targets
-  in
   let keep f =
     match f with
     (* a state x in t.(any* ) of a goal: the frames below t, split by
@@ -182,11 +166,7 @@ let relevant (s : Seq.t) =
                            && FS.exists (fun g -> List.exists (fun (x : st) -> x.base = t1.base) (st_occ_sf g)) s.succ ->
         List.mem t2.base bases
     | Mem (t1, t2, r) -> (match r with RStar _ -> false | _ -> List.mem t1.base bases && List.mem t2.base bases)
-    (* a return state t'.# is kept as a state variable is *)
-    | _ when isQ f -> (
-        match destQ f with
-        | Some t -> List.mem t.base bases && (t.path = [] || near t || K.frame_of_return t <> None)
-        | None -> false)
+    | _ when isQ f -> ( match destQ f with Some t -> List.mem t.base bases | None -> false)
     | _ -> true
   in
   Seq.mk (List.filter keep (Seq.ante s)) (Seq.succ s)
@@ -319,10 +299,7 @@ let hyp_instances (s : Seq.t) =
   (* the sequent is about how x ends: no goal state strictly inside x but x.# *)
   let ending x = not (List.exists (fun g -> Symex.is_prefix x g && g <> x && g <> x +/ Hash) goals) in
   let self_ok c x = match c.cself with `No -> false | `Always -> true | `Ending -> ending x in
-  let asgs c =
-    let asg = assignments ~shapes:c.cshapes c.cparams cands in
-    if List.length asg > !max_assignments then (Smt.hit "--contract-instances"; List.filteri (fun i _ -> i < !max_assignments) asg) else asg
-  in
+  let asgs c = assignments ~shapes:c.cshapes c.cparams cands in
   (* at a known frame x: the contracts of its own procedure at x, and those
      of the procedures called inside it as [any*] hypotheses at x *)
   own
@@ -634,39 +611,33 @@ let chi_x (r : Plan.record) zst x =
 (* The search                                                                *)
 (* ------------------------------------------------------------------------- *)
 
-let max_depth = ref 60
-
 (* the sequents (up to the names of the state variables the search
-   introduces, with the hypotheses known) on which [search] failed, with
-   the largest depth: a search at a smaller depth fails too *)
-let search_failed : (string, int) Hashtbl.t = Hashtbl.create 64
+   introduces, with the hypotheses known) on which [search] failed *)
+let search_failed : (string, unit) Hashtbl.t = Hashtbl.create 64
 
-let rec search depth (used : st list) (s : Seq.t) : D.t option =
+let rec search (used : st list) (s : Seq.t) : D.t option =
   Smt.step ();
-  if depth <= 0 then (Smt.hit "--search-depth"; None)
+  let key =
+    String.concat "|"
+      (string_of_int (List.length !contracts) :: string_of_int (List.length !loops) :: Seq.to_string s
+      :: List.map string_of_st used)
+  in
+  if Hashtbl.mem search_failed key then None
   else
-    let key =
-      String.concat "|"
-        (string_of_int (List.length !contracts) :: string_of_int (List.length !loops) :: Seq.to_string s
-        :: List.map string_of_st used)
+    let r =
+      close s
+      |? (fun () -> match invertible s with Some a -> all s a (search used) | None -> None)
+      |? (fun () -> match prefix_step s with Some a -> one s a (search used) | None -> None)
+      |? (fun () -> star used s)
+      |? (fun () -> witness used s)
+      |? fun () -> by_basic s
     in
-    match Hashtbl.find_opt search_failed key with
-    | Some d when d >= depth -> None
-    | _ ->
-        let r =
-          close s
-          |? (fun () -> match invertible s with Some a -> all s a (search (depth - 1) used) | None -> None)
-          |? (fun () -> match prefix_step s with Some a -> one s a (search (depth - 1) used) | None -> None)
-          |? (fun () -> star depth used s)
-          |? (fun () -> witness depth used s)
-          |? fun () -> by_basic s
-        in
-        if Option.is_none r then Hashtbl.replace search_failed key depth;
-        r
+    if Option.is_none r then Hashtbl.replace search_failed key ();
+    r
 
 (** A membership x in z.a* (a the letter of the iterations): the invariant
     of a record at the frame z. *)
-and star depth used s =
+and star used s =
   let stars =
     FS.fold (fun f acc -> match f with Mem (x, zz, RStar a) when not (List.mem x used) -> (x, zz, a) :: acc | _ -> acc) s.ante []
     |> List.sort (fun (_, (a : st), _) (_, (b : st), _) -> compare (List.length a.path) (List.length b.path))
@@ -700,13 +671,13 @@ and star depth used s =
           in
           cuts [ f ] s (fun s2 ->
               let eta = (xv, x) :: (mv, zz) :: (Plan.zv, zz) :: eta in
-              use_lemma s2 n eta (function [ p ] -> Option.map (fun d -> [ d ]) (search (depth - 1) used p) | _ -> None)))
+              use_lemma s2 n eta (function [ p ] -> Option.map (fun d -> [ d ]) (search used p) | _ -> None)))
         tries
-      |? fun () -> search (depth - 1) used s
+      |? fun () -> search used s
 
 (** Witnesses for exists<w> in the succedent; a missing Q(tau.w) is a basic
     dependent assertion. *)
-and witness depth used s =
+and witness used s =
   FS.elements s.succ
   |> List.find_map (fun f ->
          match f with
@@ -715,7 +686,7 @@ and witness depth used s =
              | Some w -> (
                  let t' = st_append tau w in
                  let q = mkQ t' in
-                 let go s' = match try_ (fun () -> K.witness_r s' f t') with Some a -> one s' a (search (depth - 1) used) | None -> None in
+                 let go s' = match try_ (fun () -> K.witness_r s' f t') with Some a -> one s' a (search used) | None -> None in
                  if Seq.hasQ s t' then go s
                  else cut_with s q ~first:(fun p1 -> by_basic ~focus:[ q ] ~label:".state" p1) go)
              | None -> None)
@@ -735,31 +706,14 @@ and witness depth used s =
    records its kernel application, and the proof found is rebuilt as a
    derivation, so nothing here is trusted. The cuts of rigid formulas that
    arith proves are one step of the search, so its depth counts choices.
-   The depth bound is [cyc_bound] (--invariant-depth, default 24) for loops;
-   for recursion it grows with the call sites of the group (see
-   [recursion_bound]). *)
+   There is no depth bound: the search ends with a proof, or when a round
+   of the iterative deepening gave up no branch at its depth, so that a
+   deeper one would be the same. *)
 
 module CRule = Generic.Proofrule.Make (Seq)
 module CProver = Generic.Prover.Make (Seq)
 module CProof = CProver.Proof
 module CNode = Generic.Proofnode.Make (Seq)
-
-(** The depth bound of Cyclist's search for an invariant lemma (and the
-    other cyclic searches without one of their own), cyclist qda prove
-    --invariant-depth. *)
-let cyc_bound = ref 24
-
-(** The depth bound for a recursion through [sites] call sites: the depth of
-    the proof grows with them (about 9 + 2 per call site in the examples),
-    so the bound does too, with room to spare: [recursion_depth] + 4 per
-    call site (--recursion-depth, --recursion-depth-per-call). *)
-let recursion_depth = ref 12
-let recursion_depth_per_call = ref 4
-let recursion_bound sites = !recursion_depth + (!recursion_depth_per_call * sites)
-
-(** The depth of the derivation of the hypotheses of a body specification
-    from contracts (--body-depth). *)
-let body_depth = ref 24
 
 (** A step of a Cyclist node: the kernel application, and the premises
     (by index) already closed by a derivation; these are not in the
@@ -900,6 +854,13 @@ let c_lemma name eta : CRule.t =
   in
   CRule.sequence (List.map hyp hyps @ [ main ])
 
+(** Whether f is in the antecedent, also in parts: the search splits the
+    conjunctions there (prop_l), and a formula cut in and split is not to be
+    cut in again. *)
+let rec known (s : Seq.t) f =
+  FS.mem f s.ante
+  || match f with Lab (x, And (a, b)) -> known s (norm_sf (Lab (x, a))) && known s (norm_sf (Lab (x, b))) | _ -> false
+
 (** The rules. [cuts s]: planned formulas to cut in at [s] (the first one
     missing is cut, both premises are searched); [basic_cuts s]: planned
     formulas whose first premise is a basic dependent assertion;
@@ -916,7 +877,7 @@ let c_rules ?(cuts = fun _ -> []) ?(basic_cuts = fun _ -> []) ?(lemmas = fun _ -
         | None -> Option.map (fun a -> c_ax (D.axiom s a)) (try_ (fun () -> K.mem_ax s)))
   in
   let one_app f = c_apps (fun s -> Option.to_list (f s)) in
-  let missing s = List.filter (fun f -> not (FS.mem f s.Seq.ante || FS.mem f s.Seq.succ)) in
+  let missing s = List.filter (fun f -> not (known s f || FS.mem f s.Seq.succ)) in
   let star =
     c_apps (fun s ->
         FS.elements s.ante
@@ -1028,26 +989,24 @@ let c_to_deriv (prf : CProof.t) : D.t =
   in
   go 0
 
-let cyc_search ?bound ?cuts ?basic_cuts ?lemmas ?splits ?gens ?star_l ?basic (s : Seq.t) : D.t option =
-  (* the option of the bound: a recursion has its own *)
-  let what = if bound = None then "--invariant-depth" else "--recursion-depth" in
-  let bound = match bound with Some b -> b | None -> !cyc_bound in
+let cyc_search ?cuts ?basic_cuts ?lemmas ?splits ?gens ?star_l ?basic (s : Seq.t) : D.t option =
   let ax, r = c_rules ?cuts ?basic_cuts ?lemmas ?splits ?gens ?star_l ?basic () in
   let t0 = Unix.gettimeofday () and n0 = !cctr in
   CProver.last_search_depth := 0;
   ignore n0;
   st_search_start := Some (t0, !cctr);
   st_rounds := [];
-  (* the iterative deepening of CProver.idfs 1 bound, round by round *)
+  (* the iterative deepening of CProver.idfs, round by round *)
   let rec rounds b =
     Smt.step ();
-    Smt.note_max ("Cyclist depth (" ^ what ^ ")") (b - 1);
-    if b > bound then (Smt.hit what; None)
-    else
-      let tb = Unix.gettimeofday () and nb = !cctr in
-      let res = CProver.idfs b b ax r s in
-      st_rounds := (b, !cctr - nb, Unix.gettimeofday () -. tb) :: !st_rounds;
-      match res with Some _ -> res | None -> rounds (b + 1)
+    Smt.note_max "Cyclist depth" b;
+    let tb = Unix.gettimeofday () and nb = !cctr in
+    CProver.cut_off := false;
+    let res = CProver.idfs b b ax r s in
+    st_rounds := (b, !cctr - nb, Unix.gettimeofday () -. tb) :: !st_rounds;
+    match res with
+    | Some _ -> res
+    | None -> if !CProver.cut_off then rounds (b + 1) else None
   in
   let res = rounds 1 in
   st_search_start := None;
@@ -1176,7 +1135,7 @@ let root_instance name (f : form) : D.t option =
   via_general ()
   |? fun () ->
   prefix_name := "basic." ^ name ^ ".root";
-  search !max_depth [] s
+  search [] s
 
 (* ------------------------------------------------------------------------- *)
 (* Recursion                                                                 *)
@@ -1188,12 +1147,15 @@ let uv = "_u"
     specification, each by exists-alpha-R with the witness [own].0
     ([Q] of it by a basic dependent assertion, rule frame), [alpha]R with a
     fresh frame sigma and the contract of G_j at sigma (->L); the
-    propositional steps between them, and id. *)
+    propositional steps between them, and id. A contract is used once at a
+    frame, as its consequent stays in the sequent, and not again to prove
+    its own antecedent at a frame further inside: that would need the same
+    antecedent there, without end ([used]: the contracts with the frame, or
+    with none in the proof of their antecedent). *)
 let by_contracts ~(own : st) =
   let lemmas_of g = List.filter_map (fun c -> if c.cproc = g then Some c.cname else None) !contracts in
-  let rec go depth (s : Seq.t) : D.t option =
-    if depth = 0 then (Smt.hit "--body-depth"; None)
-    else
+  let rec go used (s : Seq.t) : D.t option =
+      Smt.step ();
       close s
       |? (fun () -> Symex.close_goals s)
       |? fun () ->
@@ -1207,13 +1169,13 @@ let by_contracts ~(own : st) =
                  | Some g ->
                      List.find_map
                        (fun cn ->
-                         match try_ (fun () -> K.lemma s cn ~st:[ (wv, x) ] ~lv:[]) with
+                         match if List.mem (cn, Some x) used || List.mem (cn, None) used then None else try_ (fun () -> K.lemma s cn ~st:[ (wv, x) ] ~lv:[]) with
                          | Some ({ prems = [ (p1, _, _) ]; _ } as a1) -> (
                              match FS.elements (FS.diff p1.ante s.ante) with
                              | [ h ] when FS.mem h s.succ -> Option.map (fun d -> D.rule s a1 [ d ]) (close p1)
                              | [ (Lab (_, Imp _) as h) ] -> (
                                  match try_ (fun () -> K.imp_l p1 h) with
-                                 | Some a2 -> Option.map (fun d -> D.rule s a1 [ d ]) (all p1 a2 (go (depth - 1)))
+                                 | Some a2 -> Option.map (fun d -> D.rule s a1 [ d ]) (all p1 a2 (fun p -> go ((cn, if FS.equal p.succ p1.succ then Some x else None) :: used) p))
                                  | None -> None)
                              | _ -> None)
                          | _ -> None)
@@ -1249,7 +1211,7 @@ let by_contracts ~(own : st) =
              | Lab (_, (And _ | Not _)) as g when not (Ast.is_rigid_sf g) -> try_ (fun () -> K.prop_l s g)
              | _ -> None)
       in
-      match step with Some a -> all s a (go (depth - 1)) | None -> None
+      match step with Some a -> all s a (go used) | None -> None
   in
   go
 
@@ -1381,10 +1343,10 @@ let prove_recursive_terms ?(others = []) ?(through = []) name (p : Program.proc)
                             let rest = FS.diff p.succ seq.succ in
                             close p
                             |? fun () ->
-                            if FS.is_empty rest || FS.equal rest p.succ then by_contracts ~own:u !body_depth p
+                            if FS.is_empty rest || FS.equal rest p.succ then by_contracts ~own:u [] p
                             else
                               let p' = { p with succ = rest } in
-                              Option.map (fun d -> D.rule p (K.wk p p') [ d ]) (by_contracts ~own:u !body_depth p')
+                              Option.map (fun d -> D.rule p (K.wk p p') [ d ]) (by_contracts ~own:u [] p')
                           in
                           Option.map (fun d -> D.rule seq a1 [ d ]) (all p1 a2 prem)
                       | None -> None)
@@ -1738,13 +1700,6 @@ let prove_recursive_terms ?(others = []) ?(through = []) name (p : Program.proc)
             List.concat_map
               (fun (x : st) -> match rely_parent s x with Some (y, g) -> bound_facts s x y (Option.value ~default:(-1) (id_of ~s y)) g | None -> [])
               (called s))
-          ~bound:
-            (recursion_bound
-               (List.fold_left
-                  (fun a ((q : Program.proc), _, _) ->
-                    (* the hypotheses of a body specification count as call sites *)
-                    a + List.length (calls_of q) + match given q with Some (_, b) -> List.length b.brelies | None -> 0)
-                  0 members))
           ~cuts:(fun s ->
             (* the hypotheses at the calls of a frame (the companion, or a
                frame of another procedure of the group), before any of them
@@ -1893,17 +1848,45 @@ let contract_by_recursion (r : Plan.record) : string option =
 let steps : int option ref = ref None
 let timeout : float option ref = ref None
 
-(** A lemma was cut off by the budget: an assertion that is not proved
-    after it may lack it, so its search was not complete (TIMEOUT, not
-    FAILED). *)
-let cut_off = ref false
+(** Where the proof is, for the report of one that is stopped: Cyclist's
+    search in progress with its depth, the most frames that symbolic
+    execution entered again per procedure, the limits hit, and the goal it
+    was at. *)
+let progress () =
+  let search =
+    match !st_search_start with
+    | Some (t0, _) ->
+        [ Printf.sprintf "search: %s, at depth %d after %.1f s" !st_search_what (List.length !st_rounds + 1) (Unix.gettimeofday () -. t0) ]
+    | None -> []
+  in
+  let entered =
+    Hashtbl.fold (fun g (n, loop) acc -> (n, (Program.find_proc !K.prog g).name, loop) :: acc) Symex.entered []
+    |> List.sort (fun a b -> compare b a)
+    |> List.map (fun (n, name, loop) -> Printf.sprintf "%s %s: entered again %d times" (if loop then "loop" else "recursion") name n)
+  in
+  let goal =
+    match !Symex.current with
+    | Some s -> [ "goal: " ^ String.concat ", " (List.map string_of_sf (List.filter (fun f -> not (isQ f)) (FS.elements s.Seq.succ))) ]
+    | None -> []
+  in
+  let hits =
+    match List.sort compare (List.of_seq (Hashtbl.to_seq Smt.hits)) with
+    | [] -> []
+    | l -> [ "limits hit: " ^ String.concat ", " (List.map (fun (k, n) -> Printf.sprintf "%s %d" k n) l) ]
+  in
+  ("proving: " ^ !Symex.assertion) :: search @ entered @ hits @ goal
+
+(** A lemma was cut off by the budget, with the progress then: an assertion
+    that is not proved after it may lack it, so its search was not complete
+    (TIMEOUT, not FAILED). *)
+let cut_off : string list option ref = ref None
 
 (** [f ()], or [None] if it does not end within the budget. *)
 let timed what f =
   try Smt.with_budget ?secs:!timeout !steps f
   with Smt.Timeout ->
     tr "%s: out of the budget" what;
-    cut_off := true;
+    cut_off := Some (progress ());
     None
 
 let prepare_record ~by_recursion (r : Plan.record) =
@@ -2018,10 +2001,10 @@ let by_body name (f : form) : D.t option =
                         | Some a2 ->
                             let prem (p : Seq.t) =
                               let rest = FS.diff p.succ s1.succ in
-                              if FS.is_empty rest || FS.equal rest p.succ then go !body_depth p
+                              if FS.is_empty rest || FS.equal rest p.succ then go [] p
                               else
                                 let p' = { p with succ = rest } in
-                                Option.map (fun d -> D.rule p (K.wk p p') [ d ]) (go !body_depth p')
+                                Option.map (fun d -> D.rule p (K.wk p p') [ d ]) (go [] p')
                             in
                             Option.map (fun d -> D.rule s1 a1 [ d ]) (all p1 a2 prem)
                         | None -> None)
@@ -2054,8 +2037,8 @@ let prove_assertion ?(variant = false) name (f : form) : D.t option * D.t option
     match
       (* a variant assertion is about one iteration or call: no recursion *)
       (match if variant then None else recursive_split f with
-       | Some (p, a, pre, psi, others, through) -> ( match prove_recursive ~others ~through name p a pre psi with Some d -> Some d | None -> search !max_depth [] s)
-       | None -> search !max_depth [] s)
+       | Some (p, a, pre, psi, others, through) -> ( match prove_recursive ~others ~through name p a pre psi with Some d -> Some d | None -> search [] s)
+       | None -> search [] s)
       |? fun () -> if variant then None else by_body name f
     with
     | Some d when D.check d && not (D.uses_program d) ->
@@ -2078,7 +2061,7 @@ let prove_assertion ?(variant = false) name (f : form) : D.t option * D.t option
     | _ -> None
   in
   let root =
-    match (if general <> None then root_instance name f else (prefix_name := "basic." ^ name ^ ".root"; search !max_depth [] (Seq.mk [] [ Lab (eps, f) ]))) with
+    match (if general <> None then root_instance name f else (prefix_name := "basic." ^ name ^ ".root"; search [] (Seq.mk [] [ Lab (eps, f) ]))) with
     | Some d when D.check d && not (D.uses_program d) ->
         register (name ^ ".root") (Seq.mk [] [ Lab (eps, f) ]) (Cyclic d) [];
         Some d
@@ -2113,7 +2096,7 @@ let assume_assertion name (f : form) =
   | _ -> ()
 
 (** The result of an assertion. *)
-type outcome = Proved of D.t | Failed | Timed_out
+type outcome = Proved of D.t | Failed | Timed_out of string list  (** where it was stopped *)
 
 (** The work in the order of the call graph: the loop lemmas of a procedure
     and the assertions about it after those of the procedures it calls.
@@ -2121,15 +2104,19 @@ type outcome = Proved of D.t | Failed | Timed_out
     root, if proved). *)
 
 (** What an assertion cost: its time, steps and solver units, and the
-    bounds of the search it hit (option, times). *)
+    limits it hit (option, times). *)
 type cost = { time : float; steps : int; rlimit : int; hit : (string * int) list }
 
 let run (recs : Plan.record list) (goals : Parse.goal list) ~(report : Parse.goal -> outcome -> cost -> unit) =
   (* the cost of an assertion: its proof and the lemmas of the loop records
      it gave (proved before it) *)
   let rec_cost = Hashtbl.create 8 in
-  let measure f =
+  let measure name f =
     Hashtbl.reset Smt.hits;
+    Hashtbl.reset Symex.entered;
+    Symex.assertion := name;
+    Symex.current := None;
+    st_search_start := None;
     let t0 = Unix.gettimeofday () and s0 = !Smt.steps_count and r0 = !Smt.rlimit_used in
     let x = f () in
     (x, { time = Unix.gettimeofday () -. t0; steps = !Smt.steps_count - s0; rlimit = !Smt.rlimit_used - r0; hit = List.of_seq (Hashtbl.to_seq Smt.hits) })
@@ -2152,15 +2139,15 @@ let run (recs : Plan.record list) (goals : Parse.goal list) ~(report : Parse.goa
       | `Rec r ->
           (* the record's assertion, if the search for recursions takes it *)
           let by_recursion n = List.exists (fun (g : Parse.goal) -> g.gname = n && recursive_split g.gform <> None) goals in
-          let (), c = measure (fun () -> prepare_record ~by_recursion r) in
+          let (), c = measure r.Plan.rname (fun () -> prepare_record ~by_recursion r) in
           Hashtbl.replace rec_cost r.Plan.rname (match Hashtbl.find_opt rec_cost r.Plan.rname with Some c0 -> add c0 c | None -> c)
       | `Goal (g : Parse.goal) ->
           let outcome, c =
-            measure (fun () ->
+            measure g.gname (fun () ->
                 match Smt.with_budget ?secs:!timeout !steps (fun () -> snd (prove_assertion ~variant:(is_variant g) g.gname g.gform)) with
                 | Some d -> Proved d
-                | None -> if !cut_off then Timed_out else Failed
-                | exception Smt.Timeout -> Timed_out)
+                | None -> ( match !cut_off with Some where -> Timed_out where | None -> Failed)
+                | exception Smt.Timeout -> Timed_out (progress ()))
           in
           report g outcome (match Hashtbl.find_opt rec_cost g.gname with Some c0 -> add c0 c | None -> c))
     (Plan.schedule !K.prog !rely_edges recs goals)

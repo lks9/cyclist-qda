@@ -4,6 +4,10 @@
 
 program "phone_wrongnum.repeat";
 
+// The loop or recursion that no assertion summarizes is unrolled: without
+// this limit, the search does not end.
+options --unroll 5;
+
 // the unknown code returns
 assume inputRet: &tar == INPUT -> <#>TRUE;
 assume connectRet: &tar == CONNECT -> <#>TRUE;

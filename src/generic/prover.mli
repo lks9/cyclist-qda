@@ -7,6 +7,11 @@ module type S = sig
   module Proof : Proof.S
 
   val last_search_depth : int ref
+
+  val cut_off : bool ref
+  (** Whether [idfs] gave up a branch at its depth bound: if not, a larger
+      bound does not find a proof either. Set only, never reset. *)
+
   val idfs : int -> int -> rule_t -> rule_t -> Seq.t -> Proof.t option
 
   (* val bfs : int -> rule_t -> rule_t -> Seq.t -> Proof.t option   *)

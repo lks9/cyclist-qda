@@ -4,9 +4,8 @@
 
 program "../adt_sort.repeat";
 
-// The bounds of the search of adt_sort.qda: without them, the search of
-// the wrong contract does not end within the time of the test suite.
-options --steps 30000 --rlimit 1000000;
+// The search for the wrong contract does not end by itself.
+options --steps 10000;
 
 relation Ord/2;
 

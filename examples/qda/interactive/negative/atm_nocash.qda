@@ -3,6 +3,10 @@
 
 program "atm_nocash.repeat";
 
+// The cyclic search unrolls one more iteration at every depth: without this
+// limit, it does not end.
+options --unroll 5;
+
 // (9) the cash in the machine never becomes negative, for no customer:
 // an invariant of the iterations (Lemma 8.1 of [1]), which needs no
 // variant, as the machine serves without end

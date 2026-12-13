@@ -179,8 +179,8 @@ For `isqrtRet`, `Logic` uses the contract proved for `BISECT`:
 ### 6. Statistics
 
 `--stats` reports 4 basic dependent assertions, 18 solver calls, a recursion
-search depth of 5 (within the `12 + 4 * 1` bound), and 20 search nodes for the
-largest symbolic execution, with no bounds hit.
+search depth of 6, and 20 search nodes for the
+largest symbolic execution, with no limits hit.
 
 ---
 
@@ -208,7 +208,7 @@ On a given sequent, `Logic` applies the first matching step in priority order:
 Before handing a leaf sequent to `Symex`:
 
 1. **Weakening:** The sequent is weakened to relevant rigid and labeled
-   formulas, plus `Q(x)` for states near the succedent's targets.
+   formulas, plus `Q(x)` for the states with the same base variables.
 2. **Hypotheses:** The loop contracts of procedures called in known
    frames are added as hypotheses via lemma applications. If a hypothesis
    `Q(x) => @x phi` refers to a frame `x` that only `Symex` reaches (such as a
@@ -224,9 +224,8 @@ sequent:
 
 * **Lemma cache:** Every proved basic dependent assertion is registered as a
   lemma; identical leaves close immediately.
-* **Failure cache:** Any sequent that fails at search depth `d` under a given
-  set of available contracts and loop lemmas is skipped if encountered again at
-  depth `<= d`.
+* **Failure cache:** Any sequent that fails under a given set of available contracts
+  and loop lemmas is skipped if encountered again.
 
 So that equal sequents are equal as text:
 
@@ -312,14 +311,13 @@ Every instance of a proved lemma is sound, so this only prunes the search.
 Cyclic lemmas are proved via Cyclist's iterative-deepening search
 (`Prover.idfs`) over kernel rules, candidate cuts, and lemma applications,
 subject to Cyclist's global thread soundness condition. Cuts of rigid formulas
-discharged by arithmetic count as a single search step, so depth bounds measure
-proof choices:
+discharged by arithmetic count as a single search step, so the depth measures
+proof choices.
 
-* **Invariant search depth:** Default `24` (`--invariant-depth`; examples
-  require at most `8`).
-* **Recursion search depth:** Default `12 + 4 * k` (`--recursion-depth` +
-  `k * --recursion-depth-per-call`), scaling with the number `k` of call sites
-  (each hypothesis `R_j` of a body specification counts as a call site).
+There is no bound on the depth. The search ends when a proof is found, or when
+a round gave up no branch at its depth: a deeper round would be the same.
+Otherwise it goes on until it is stopped. A planned formula that was cut in is
+not cut in again, also if it was split into its conjuncts since.
 
 For a record with procedure `G` (and `a := $`):
 
@@ -692,7 +690,7 @@ single-pass, non-backtracking search:
    [1] at a time (`frame`, `tar`, `return`, `assign`; `repeat` acts as a
    call) up to the succedent's target states. A loop or recursion whose
    frame no hypothesis summarizes is unrolled: its next iteration or
-   recursive call is entered (up to `--unroll`, default 10, frames of a
+   recursive call is entered (with `--unroll N`, at most `N` frames of a
    procedure entered again; none in a base case).
 7. **State normalization:** Normalizes `tau.n_F` to `tau.#` and `tau.$` to
    `tau.(n_F - 1)` once `tar(tau)` is known (`tar-norm`), and makes
@@ -718,15 +716,14 @@ commits to the first applicable step without backtracking; if its premises
 fail, it tries closing rules on the sequent itself before failing. So a false
 basic dependent assertion fails after one pass through the execution.
 
-**Bounds:** Execution enters at most `--unroll` (10) frames of a procedure
-again (next iterations and recursive calls, counted per procedure; so a
-recursion with several calls does not branch beyond it either), and none in
-a base case. A basic dependent
-assertion is given up after `--symex-nodes` (2500)
-search nodes (an unrolled loop branches at every `if`); rule applications per
-branch are bounded by `--symex-fuel`, and solver queries by `--rlimit`.
+**Limits:** If the branches do not decide the number of iterations, the
+unrolling does not end. After `--unroll-warn` (10) frames of a procedure
+entered again, a warning is printed. With `--unroll N`, execution enters at
+most `N` frames of a procedure again (next iterations and recursive calls,
+counted per procedure; so a recursion with several calls does not branch beyond
+it either). Solver queries are limited by `--rlimit`.
 
-> **Note:** The bounds limit the proof search, not the executions: this is
+> **Note:** `--unroll` limits the proof search, not the executions: this is
 > not bounded model checking, which ignores longer executions (unsound for
 > them). A branch beyond `--unroll` is not proved, so the attempt fails; a
 > proof covers every execution, loops and recursion by induction. The

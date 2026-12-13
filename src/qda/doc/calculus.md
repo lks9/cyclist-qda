@@ -464,8 +464,7 @@ Two derived rules live directly in `Kernel` with a proof by hand:
      the rewrite rule of the row of Fig. 4 of [1] whose requirements `Req`
      are in the sequent (in `Gamma`, and for `re-ret` `Q(tau.(i+1))` in
      `Delta`), repeatedly (`keep_repl` is that table). Every replacement
-     refers to an earlier state (Def. 6.1 of [1]), so this terminates; a
-     budget may stop it early, which only gives fewer replacements.
+     refers to an earlier state (Def. 6.1 of [1]), so this terminates.
    * *Proof:* For each replacement, apply the rewrite rule (the requirements
      contain no basic terms, so they stay in the sequent for later
      replacements). This gives a sequent with `H'` in the antecedent and `G'`
@@ -533,4 +532,4 @@ before) are rejected.
 The `arith` rule is decided by Z3 (`Smt`) over rigid formulas with integer
 arrays per state and variable, an integer `@tau &tar` per state, and `Perm`
 with the axioms of App. C of [1]. A query that Z3 does not decide within its
-limit (`--rlimit`, or `--quick-rlimit`) counts as not valid, which is safe.
+limit (`--rlimit`) counts as not valid, which is safe.

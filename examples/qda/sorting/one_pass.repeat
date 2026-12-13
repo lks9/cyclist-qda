@@ -1,0 +1,27 @@
+// One pass of bubble sort over a[0..8], written out: 8 conditional swaps of
+// neighbors (CSWAP, as in bubble_sort.repeat) in a row, without a loop.
+
+fn PASS8(a)
+  0 j = 1
+  1 call CSWAP(ref a, j)
+  2 j = 2
+  3 call CSWAP(ref a, j)
+  4 j = 3
+  5 call CSWAP(ref a, j)
+  6 j = 4
+  7 call CSWAP(ref a, j)
+  8 j = 5
+  9 call CSWAP(ref a, j)
+  10 j = 6
+  11 call CSWAP(ref a, j)
+  12 j = 7
+  13 call CSWAP(ref a, j)
+  14 j = 8
+  15 call CSWAP(ref a, j)
+
+// swaps a[j-1] and a[j] if they are out of order
+fn CSWAP(a, j)
+  0 if a[j - 1] <= a[j] return
+  1 val = a[j - 1]
+  2 a[j - 1] = a[j]
+  3 a[j] = val

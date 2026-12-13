@@ -34,8 +34,10 @@ Three small programs about a bank account, each with a new concept:
   (1)-(3)): a loop with a break, two iterations, the contract of `print`
   inside it
 * `unroll.qda` (`unroll.repeat`): a recursion with a loop without
-  invariant inside; `--unroll` bounds the frames entered again per
+  invariant inside; `--unroll` limits the frames entered again per
   procedure (9 iterations of the loop, 2 recursive calls)
+* `unroll_long.qda` (`unroll_long.repeat`): a loop without invariant that
+  is unrolled, 30 iterations
 
 ## Arithmetic and termination (`arith/`)
 
@@ -67,6 +69,9 @@ Three small programs about a bank account, each with a new concept:
   bubble sort; two nested loops (passes and bubbling) and a conditional
   swap in a third procedure; the binder `p` names the entry of the
   bubbling loop
+* `one_pass_max.qda` and `one_pass_perm.qda` (`one_pass.repeat`): one pass
+  of bubble sort written out, 8 conditional swaps in a row: the maximum, by
+  execution, and the permutation, from a contract of the swap
 * `cmp_sort.qda` (`cmp_sort.repeat`): insertion sort by a comparison
   procedure CMP; the sort uses the contract of CMP (`cmpSpec`) at its
   calls, not its body

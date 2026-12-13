@@ -13,9 +13,7 @@ References `[n]` refer to [../README.md](../README.md#references).
 * [Options (`cyclist qda prove`)](#options-cyclist-qda-prove)
   * [Output](#output)
   * [Debugging](#debugging)
-  * [Budget](#budget)
-  * [Bounds of the Search](#bounds-of-the-search)
-  * [Effort of the Steps](#effort-of-the-steps)
+  * [Limits](#limits)
 * [Inspecting Derived Rules (`cyclist qda rules`)](#inspecting-derived-rules-cyclist-qda-rules)
 
 ---
@@ -52,11 +50,15 @@ When running `cyclist qda prove FILE`, Cyclist prints results in four stages:
    also adds search steps and Z3 `rlimit`, e.g.,
    `(4771 ms, 12289 steps, rlimit 5.4M)`):
    * `NAME: PROVED (340 ms)` — Proof succeeded.
-   * `NAME: FAILED (12 ms; --search-depth --symex-nodes)` — Search ended
-     without a proof; the listed flags are the bounds it hit, most important
-     first (raising one of them may find a proof).
-   * `NAME: TIMEOUT` — Budget (`--steps` or `--timeout`) was exhausted, or a
-     lemma it may need was cut off.
+   * `NAME: FAILED (12 ms; --unroll)` — Search ended without a proof; the
+     listed flags are the limits it hit (raising one of them may find a
+     proof).
+   * `NAME: TIMEOUT` — `--steps` or `--timeout` was exhausted, or a lemma it
+     may need was cut off. The lines below show where the proof was.
+   * `NAME: ABORTED` — The run was stopped (Ctrl-C or `kill`). The lines
+     below show where the proof was. The assertions after it are listed as
+     `not tried`: with `--steps` or `--timeout`, an assertion that does not
+     end is given up and the next one is tried.
 4. **Final Verdict** (printed below a line of dashes):
    * `VERIFIED (4 proved)` — Every assertion and every file read by
      `use_proved` is proved, with no unproved axioms or assumptions.
@@ -67,9 +69,8 @@ When running `cyclist qda prove FILE`, Cyclist prints results in four stages:
      Proved under the listed unproved assumptions.
    * `FAILURE (3 proved, 1 failed, 1 timeout)` — Verification failed.
      A failed or timed-out assertion is not shown to be
-     false and there are bounds limiting the proof search
-     (see [When a Proof Fails](#when-a-proof-fails)). Soundness implies
-     FAILURE when hitting e.g. the loop unroll bound without closing the
+     false (see [When a Proof Fails](#when-a-proof-fails)). Soundness implies
+     FAILURE when hitting e.g. the limit of loop unrolling without closing the
      proof, *unlike* in bounded model checking.
    * `FAILURE (4 proved | adt_sort.qda unverified)` — A file read is not
      proved.
@@ -92,7 +93,7 @@ When running `cyclist qda prove FILE`, Cyclist prints results in four stages:
   symbolic executions).
 * **Search trace (`--trace`):** Streams search progress to `stderr`,
   including where a search fails.
-* **Cut-off lemmas:** After a lemma is cut off by a budget limit, an
+* **Cut-off lemmas:** After a lemma is cut off by `--steps` or `--timeout`, an
   assertion that is not proved is also reported as `TIMEOUT`, as it may lack
   the lemma.
 
@@ -103,16 +104,31 @@ When running `cyclist qda prove FILE`, Cyclist prints results in four stages:
 A failed proof does not show that the assertion is false: the search may
 have been too small, or the prover may need a helper assertion. In order:
 
-1. **Bounds named after `FAILED`:** `NAME: FAILED (40.9 s; --unroll)` lists
-   the bounds the search hit, most important first. Raise the first one
-   (e.g., `--search-depth 80`); to keep the setting with the file, put it in
-   an `options` line ([specification.md](specification.md#file-level-search-options)).
-   `--stats` shows all bounds hit and how close the search came to the
-   others.
-2. **`TIMEOUT`:** Raise `--steps` or `--timeout`. If an earlier lemma was cut
-   off, the assertion may only lack that lemma; the lemma's assertion is the
-   one to look at.
-3. **`FAILED` without a bound:** The search ended within all bounds. Look for
+1. **The proof does not end:** By default the search has no limit. Stop it
+   with Ctrl-C (or set `--steps` or `--timeout`): the prover reports what it
+   was proving and how far it was, for example
+
+   ```text
+   p: loop L entered again 10 times: is an invariant missing?
+   p: ABORTED
+     proving: p
+     loop L: entered again 32 times
+     goal: @_w (<#>(m <= i0 && m <= i1))
+   ```
+
+   * `loop L: entered again N times` with a growing `N`: the loop is unrolled
+     because no invariant or contract fits. The warning (`--unroll-warn`)
+     shows this early. State an invariant (step 4), or a stronger one.
+   * `search: ..., at depth N` with a growing `N`: the cyclic search finds no
+     cycle. The invariant may not be preserved, or no term decreases at the
+     recursive calls.
+2. **Limits named after `FAILED`:** `NAME: FAILED (761 ms; --unroll)` lists
+   the limits the search hit. Raise them or leave them out; to keep a setting
+   with the file, put it in an `options` line
+   ([specification.md](specification.md#file-level-search-options)).
+   `--rlimit` is hit whenever Z3 gives up on a query, which is also common
+   for queries that are just not valid.
+3. **`FAILED` without a limit:** The search tried everything it can. Look for
    a reason with:
    * **`cyclist qda run`** on small inputs
      ([repeat.md](repeat.md#running-programs-cyclist-qda-run)): if the
@@ -149,8 +165,7 @@ each with the reason in its header comment.
 ## Options (`cyclist qda prove`)
 
 *(Also available via `cyclist qda prove --help`, ordered by kind and
-importance.)* The kinds *Budget*, *Bounds of the Search* and *Effort of the
-Steps* may also be given in the input file
+importance.)* Those under *Limits* may also be given in the input file
 ([specification.md](specification.md#file-level-search-options)).
 
 ### Output
@@ -158,7 +173,7 @@ Steps* may also be given in the input file
 | Option | Output |
 | :--- | :--- |
 | `--proofs` | Print the derivation of each proved assertion and every lemma it depends on. |
-| `--stats` | Print steps and solver units per assertion, plus summary statistics after the results (basic dependent assertions, solver calls, search rounds, bounds hit and their counts, and max depths/nodes/unrolled iterations reached) to help tune options. |
+| `--stats` | Print steps and solver units per assertion, plus summary statistics after the results (basic dependent assertions, solver calls, search rounds, limits hit and their counts, and the largest depths, nodes and unrolled iterations reached). |
 
 ### Debugging
 
@@ -171,43 +186,19 @@ Steps* may also be given in the input file
 | `--smt-dump DIR` | Write every query of the arithmetic oracle as files in `DIR`. |
 | `--records` | Print the loop records that `Plan` reads from the assertions (loop, invariant, exit assertion, variants). |
 
-### Budget
+### Limits
 
-*Budgets cap resource consumption; they are not bounds of the search.
-`--steps` and `--rlimit` are independent of machine speed; `--timeout`
-depends on it.*
+*By default only the solver queries are limited: the search goes on until it
+finds a proof, has tried everything, or is stopped. All limits but
+`--timeout` are independent of the speed of the machine.*
 
-| Option | Default | Limit |
+| Option | Default | Meaning |
 | :--- | :--- | :--- |
-| `--steps N` | *none* | Max steps per assertion and per contract/invariant lemma of a loop or recursion (search steps, cyclic rule applications, symbolic execution steps, member matching, and solver queries). |
+| `--unroll N` | *none* | Max frames that symbolic execution enters again (loop iterations and recursive calls), per procedure. An assertion that needs more is `FAILED`. |
+| `--unroll-warn N` | `10` | Print a warning on `stderr` when a procedure is entered again for the `N`th time (once per assertion and procedure; `0`: never). It does not limit the search. |
+| `--steps N` | *none* | Max steps per assertion and per contract/invariant lemma of a loop or recursion (search steps, cyclic rule applications, symbolic execution steps, member matching, and solver queries). An assertion that needs more is `TIMEOUT`. |
 | `--timeout S` | *none* | Max seconds per assertion (and per lemma, as with `--steps`). |
-| `--rlimit N` | `5000000` | Z3 resource limit (`rlimit`) per solver query (a lower value may fail queries that the default proves). |
-
-### Bounds of the Search
-
-*Search bounds determine whether a proof is found; raising them may find more
-proofs at the cost of longer runtimes (see [strategy.md](strategy.md)).*
-
-| Option | Default | Bound |
-| :--- | :--- | :--- |
-| `--search-depth N` | `60` | Proof search depth for an assertion before a leaf becomes a basic dependent assertion. |
-| `--invariant-depth N` | `24` | Cyclist's search depth for the invariant lemma of a loop. |
-| `--recursion-depth N` | `12` | Base depth of Cyclist's search for a recursion through `k` call sites (`N + M * k`). |
-| `--recursion-depth-per-call M` | `4` | Additional recursion search depth `M` added per call site. |
-| `--body-depth N` | `24` | Depth for deriving the hypotheses of a body specification from contracts. |
-| `--unroll N` | `10` | Max frames that symbolic execution enters again (loop iterations and recursive calls), per procedure. |
-
-### Effort of the Steps
-
-*Fine-grained limits that rarely decide whether a proof exists.*
-
-| Option | Default | Limit |
-| :--- | :--- | :--- |
-| `--symex-fuel N` | `3000` | Symbolic execution rule applications per branch of a basic dependent assertion. |
-| `--symex-nodes N` | `2500` | Symbolic execution search nodes per basic dependent assertion. |
-| `--smt-instances F` | `1` | Scaling factor on axiom instances sent to Z3 with a query (chains of relations of depth 5 and 400 targets; 2000 swaps for `Perm`). |
-| `--contract-instances N` | `8` | Max instances of a contract's parameters offered at a frame. |
-| `--quick-rlimit N` | `100000` | Solver `rlimit` for quick feasibility checks that decide branches. |
+| `--rlimit N` | `1000000` | Z3 resource limit (`rlimit`) per solver query. Z3 may not end on a query without it; a query that reaches it counts as not proved. |
 
 ---
 

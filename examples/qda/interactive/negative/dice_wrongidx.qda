@@ -3,6 +3,10 @@
 
 program "dice_wrongidx.repeat";
 
+// The loop or recursion that no assertion summarizes is unrolled: without
+// this limit, the search does not end.
+options --unroll 5;
+
 // (8) of [2], (6.8) of [3]: the prize is won iff it was won before or a 6
 // was rolled
 assert gameWin: &tar == GAME_BUG -> exists<0> e.

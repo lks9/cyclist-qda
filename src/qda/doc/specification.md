@@ -295,13 +295,12 @@ assume inputRet: &tar == INPUT -> <#>TRUE;       // the unknown code returns
 
 ## File-Level Search Options
 
-Proof-search bounds can be specified inside the `.qda` file using the same
-flags as the command line (see *Budget*, *Bounds of the search*, and *Effort
-of the steps* in [cli.md](cli.md#options-cyclist-qda-prove); command-line flags take
-precedence):
+Limits of the proof search can be specified inside the `.qda` file using the
+same flags as the command line (see [cli.md](cli.md#limits); command-line flags
+take precedence):
 
 ```qda
-options --steps 220000 --rlimit 1000000;
+options --steps 220000 --unroll 5;
 ```
 
 File-level options are included in the file's verification checksum and are
