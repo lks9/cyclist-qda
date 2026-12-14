@@ -246,7 +246,6 @@ val seq_names : Seq.t -> string list
 val make_schema :
   string -> conc:Seq.t -> prems:Seq.t list -> pf -> schema
 
-val schema_leaves : schema -> Seq.t list
 
 val instance : schema -> inst -> Seq.t -> Seq.t list * Seq.t list
 

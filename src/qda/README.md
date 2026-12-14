@@ -107,8 +107,8 @@ valid.
 | `Deriv` | Proof derivation trees and translation to Cyclist proofs. |
 | `Symex` | Symbolic execution prover for basic dependent assertions. |
 | `Plan` | Reads off the program its calls and exit conditions, and off the assertions their variants and body specifications. |
-| `Modal_tableau` | Tableau for modal logic with named states; proves assertions about iterations. |
-| `Logic` | Cyclic theorem prover; proves contracts of loops and recursion by the recursion scheme, asks `Symex` for the rest. |
+| `Modal_tableau` | Tableau for modal logic with named states; a program is its theory, given by `Logic`. |
+| `Logic` | Cyclic theorem prover; proves the assertions by the tableau, with the program as its theory, and asks `Symex` for basic dependent assertions. |
 | `Prove` | Implements the `prove` and `rules` CLI subcommands. |
 | `Run` | Implements the `run` CLI subcommand using `Exec`. |
 

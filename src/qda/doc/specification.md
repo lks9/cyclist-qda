@@ -205,7 +205,7 @@ assert isqrtRet: &tar == ISQRT && <0>(0 <= n)
 The precondition of `bisectRet` is what is usually called the loop invariant: it
 must hold at the start of the loop and, if it holds at the start of an iteration,
 at the start of the next one. The prover uses `bisectRet` at the next iteration
-to prove it for this one (see [strategy.md](strategy.md#recursion-scheme)).
+to prove it for this one (see [strategy.md](strategy.md#contracts)).
 
 * **`<#>` and `[#]`:** `<#>post` includes termination; `[#]post` only says
   that `post` holds if the frame returns.
@@ -463,7 +463,7 @@ assume childrenBody: &tar == CHILDREN
   ([strategy.md](strategy.md#body-specifications--callbacks)).
 * **Procedures with a body:** When stated for a procedure with a concrete
   body, the body specification is proved from its code and then used
-  in place of the code in the recursion scheme; it comes first in the file. See
+  in place of the code; it comes first in the file. See
   `examples/qda/libraries/tree_count*.qda`, and
   `examples/qda/libraries/sum.qda` and `examples/qda/libraries/fold.qda` for
   a library procedure that calls back a procedure of the program.

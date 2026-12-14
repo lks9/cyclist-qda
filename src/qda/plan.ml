@@ -147,7 +147,7 @@ let variant_terms f = List.filter_map (function Lt, t -> Some t | _ -> None) (co
 (** Body specifications: an assertion or assumption
       &tar == F /\ <0>pre /\ R_1 /\ ... /\ R_k -> psi,
       R_j = exists<0> e. [any*](&tar == G_j /\ <0>c_j -> psi_j)
-    is the body (D) of the recursion scheme for F (Sect. 8.2 of [1]) with
+    takes the place of the body in the proof of the contract of F, with
     hypotheses at the frames inside: a frame of F keeps the contract
     &tar == F /\ <0>pre -> psi if every frame of G_j inside it that c_j
     admits (c_j is about the entry e of the frame of F) keeps its own. For

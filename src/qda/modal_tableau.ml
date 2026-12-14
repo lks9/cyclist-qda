@@ -1,7 +1,6 @@
 (* A tableau for modal logic with named states: the modalities are unfolded
    letter by letter, from state to state, until a node is reached again.
-   Programs are not executed here: what depends on the program is asked
-   ([program], answered by [Symex]).
+   Nothing is known here about programs: this is left to a theory (5.).
 
    A node has a current state m, a variable. It contains
    - formulas about m;
@@ -41,21 +40,15 @@
       checks the condition again, for the whole proof.) No node is proved
       twice.
 
-   5. Ask. Without a program, nothing is known about the values in the next
-      states. With one, before the step from m:
-      - does the goal hold at the next place of z? For z in t.r*, this is t.
-        If t is not known either, as it is y.w for a y in t'.r'*, it is t'.w.
-        A goal that waits at a state below m is asked with no iteration
-        ([r*]p as p): this is the first place.
-        So the goal is the invariant at the places where z can be. If there
-        is a loop on the way from one to the next, it needs an invariant of
-        its own: an assertion proved before, [r]p on the left;
-      - which procedure is executed at the next state?
-      - exists<w> e on the right: is there a state m.w? It is e then.
-      What was proved before about the iterations of a procedure is assumed
-      where this procedure is entered. When no iteration is left to prove, the
-      rest is one question; this includes what is said of all frames below
-      ([any*]p).
+   5. The theory. What is not modal logic is left to a theory ([theory]), as
+      in an SMT solver. It owns formulas, which are not split into cases here;
+      it adds facts at some moments, also about the next states; and it proves
+      what is left when there is no goal about iterations any more. At a new
+      node, it can have facts about states below proved by the tableau, at
+      new nodes or by links, and say which values get smaller on the way
+      ([Node]). A path with a value that gets smaller again and again is
+      allowed, too. Without a theory, nothing is known about the values in
+      the next states. The theory of a program is in [Logic].
 
    Without names of states, the formulas of a node are parts of those of the
    first one, of which there are finitely many. So this ends: a node that is
@@ -118,36 +111,40 @@ let about s m f =
   | Lab (t, _) when not (is_rigid_sf f) -> t = m && not (isQ f)
   | Lab _ -> let ts = st_occ_sf f in List.mem m ts || not (List.exists (under s m) ts)
 
-(** What is known about the program: a proof without links of a sequent, the
-    same for one whose formulas are not split yet, the procedure executed at
-    m.a, and what was proved before about the
-    iterations of the procedure executed at a state, added to a sequent.
-    [None]: there is no program. *)
-type program = {
-  basic : Seq.t -> D.t option;
-  question : Seq.t -> D.t option;
-  callee : Seq.t -> st -> int option;
-  assume : st -> Seq.t -> (Seq.t -> D.t option) -> D.t option;
+(** Values that get smaller on the way to a new node: (t, t', strict) if t' there
+    is smaller than t here, or at least not larger. Both are not negative. *)
+type smaller = (term * term * bool) list
+
+(** The moments at which the theory may add facts. *)
+type moment =
+  | Node of st * (st -> smaller -> Seq.t -> D.t option)
+      (** at a new node m; a fact about a state below can be proved there, at a
+          new node or by a link: this function does it *)
+  | Exists of sf  (** Q(m.w), a state that the goal names: does it hold? *)
+  | Leave of st  (** before the step from m *)
+  | Enter of st * st  (** before the step from m to u *)
+
+(** What is not modal logic is left to a theory, as in an SMT solver. With a
+    program, this is the program ([Logic]); without one, there is none.
+    - [owns f]: f is not split into cases, as the theory handles it;
+    - [add]: facts that the theory proves, added to a sequent;
+    - [check]: the proof of a sequent where no goal about iterations is
+      left; [None]: nothing is left to a theory. *)
+type theory = {
+  owns : form -> bool;
+  add : moment -> Seq.t -> (Seq.t -> D.t option) -> D.t option;
+  check : (Seq.t -> D.t option) option;
 }
 
-let program : program option ref = ref None
+let no_theory = { owns = (fun _ -> false); add = (fun _ s k -> k s); check = None }
+let theory = ref no_theory
+let owns f = !theory.owns f
+let add moment s k = !theory.add moment s k
 
 let rec has_star = function RStar _ -> true | RSeq (a, b) | RAlt (a, b) -> has_star a || has_star b | _ -> false
 
-let rec iterates = function RStar RAny -> !program = None | RStar _ -> true | RSeq (a, b) | RAlt (a, b) -> iterates a || iterates b | _ -> false
-
-(** A formula about iterations. With a program, the formulas about all
-    frames below a state (any* ) are left to [Symex]. *)
-let iterates_sf = function
-  | Mem _ -> false
-  | Lab (_, g) ->
-      let rec go = function
-        | Dia (r, p) | Box (r, p) | ExB (r, _, p) | AllB (r, _, p) -> iterates r || go p
-        | And (a, b) | Or (a, b) | Imp (a, b) | Iff (a, b) -> go a || go b
-        | Not a | At (_, a) | ExI (_, a) | AllI (_, a) -> go a
-        | _ -> false
-      in
-      go g
+(** A star in r that the theory does not own. *)
+let iterates r = has_star r && not (owns (Box (r, Tru)))
 
 (** <r>p on the left and [r]p on the right: there is a state in m.r. *)
 let exists_state side = function Dia (r, p) when side = L -> Some (r, p) | Box (r, p) when side = R -> Some (r, p) | _ -> None
@@ -221,7 +218,7 @@ let split (s : Seq.t) (side, f) =
           let u = st_append t (Option.get (K.word_of r)) in
           mk (K.witness_r s f u) [ [ (R, norm_sf (Lab (t, subst_form ~st:[ (x, u) ] p))) ] ]
       | (Dia _ | ExB _), R when not (isQ f) -> let app, g = K.dual_r s f in mk app [ [ (L, g) ] ]
-      | (Dia (a, _) | Box (a, _)), _ when iterates a || (!program = None && exists_state side g = None && not (K.is_letter a)) ->
+      | (Dia (a, _) | Box (a, _)), _ when iterates a || ((not (owns (Box (a, Tru)))) && exists_state side g = None && not (K.is_letter a)) ->
           let app, parts = K.by_letter s f in
           mk app (List.map (List.map (fun p -> (side, p))) parts)
       | (Dia _ | Box _), _ -> Option.map fst (open_state s (side, f))
@@ -288,6 +285,9 @@ let complete n = Kernel.find_lemma n.name <> None
 type link = { above : node list; target : node; threads : threads }
 
 let links : link list ref = ref []
+
+(** The values t with 0 <= t. *)
+let values (s : Seq.t) = List.filter_map (function Lab ({ base = Eps; path = [] }, Cmp (Le, Num 0, t)) when rt t -> Some t | _ -> None) (Seq.ante s)
 
 (** The states with a position in s: on the way to a later node, they get
     closer, until they are reached or left. *)
@@ -381,82 +381,20 @@ let link (s : Seq.t) (n, e) =
     if e = [] then Some (D.bud s n.name) else rule s (K.subst s n.seq ~st:e ~lv:[]) (fun _ p -> Some (D.bud p n.name))
 
 (* ------------------------------------------------------------------------- *)
-(* 5. The questions about the program                                        *)
+(* 5. The theory                                                             *)
 (* ------------------------------------------------------------------------- *)
-
-let basic (s : Seq.t) = Option.bind !program (fun p -> p.basic s)
-
-(** f is added, if the program proves it. *)
-let ask (s : Seq.t) f k =
-  match !program with
-  | Some _ when not (FS.mem f s.ante) -> (
-      match try_ (fun () -> K.cut s f) with
-      | Some ({ prems = [ (p, _, _); (p', _, _) ]; _ } as a) -> (
-          let q = Seq.mk (Seq.ante p) [ f ] in
-          match basic q with
-          | Some d -> tr "  yes: %s" (string_of_sf f); Option.bind (weaken p q (fun _ -> Some d)) (fun d -> Option.map (fun d' -> D.rule s a [ d; d' ]) (k p'))
-          | None -> tr "  no: %s" (string_of_sf f); k s)
-      | _ -> k s)
-  | _ -> k s
-
-(** What is to be proved about z, as a formula of the state t of z; that a
-    state z.w exists is an assumption. *)
-let goal_about (s : Seq.t) z =
-  let about_z f = List.exists (fun (t : st) -> t.base = z.base) (st_occ_sf f) in
-  let forms side = List.filter_map (function Lab (t, g) as f when about_z f && f <> mkQ z && not (has_goal side g) -> Some (At (t, g)) | _ -> None) in
-  let all op = function [] -> None | f :: fs -> Some (List.fold_left op f fs) in
-  match (all (fun a b -> And (a, b)) (forms L (Seq.ante s)), all (fun a b -> Or (a, b)) (forms R (Seq.succ s))) with
-  | _, None -> None
-  | None, Some g -> Some g
-  | Some p, Some g -> Some (Imp (p, g))
 
 (** exists<w> e on the right, for a word w. *)
 let names_state = function R, (Lab (_, ExB (r, _, _)) as f) -> (not (isQ f)) && K.word_of r <> None | _ -> false
 let label = function Lab (t, _) | Mem (t, _, _) -> t
 
-(** With a program: the state t.w that such a formula names, if t is known,
-    but t.w is not: whether it exists is asked first. *)
+(** The state t.w that such a formula names, if t is known, but t.w is not:
+    whether it exists is left to the theory. *)
 let unknown_state (s : Seq.t) sf =
   match sf with
-  | _, Lab (t, ExB (r, _, _)) when !program <> None && names_state sf && Seq.hasQ s t ->
+  | _, Lab (t, ExB (r, x, _)) when owns (ExB (r, x, Tru)) && names_state sf && Seq.hasQ s t ->
       Option.bind (K.word_of r) (fun w -> let u = st_append t w in if Seq.hasQ s u then None else Some (mkQ u))
   | _ -> None
-
-(** The goals [r*]p that wait, with no iteration: p. *)
-let first_goals (s : Seq.t) m =
-  let rec none = function RStar _ -> REps | RSeq (a, b) -> ( match (none a, none b) with REps, r | r, REps -> r | a, b -> RSeq (a, b)) | RAlt (a, b) -> RAlt (none a, none b) | r -> r in
-  let rec go = function Box (r, p) -> ( match none r with REps -> go p | r -> Box (r, p)) | p -> p in
-  List.filter_map
-    (function
-      | Lab (t, g) when t <> m && List.mem t (known s) && t.base = m.base && under s m t && has_goal R g ->
-          let g = go g in
-          if has_goal R g then None else Some (norm_sf (Lab (t, g)))
-      | _ -> None)
-    (Seq.succ s)
-
-(** The goals at the next places, for z in t.r*. *)
-let next_goals (s : Seq.t) =
-  let source (x : st) = List.find_map (fun (y, t, r) -> match r with RStar _ when y = x -> Some t | _ -> None) (positions s) in
-  let rec place (t : st) = match source { t with path = [] } with Some t' -> place (st_append t' t.path) | None -> t in
-  let known = known s in
-  (* t.w, if this state exists: t is known *)
-  let rec split (t : st) w = if List.mem t known then Some (t, w) else match K.split_last t with Some (t', l) -> split t' (l :: w) | None -> None in
-  List.filter_map
-    (fun (z, t, r) ->
-      match (r, z) with
-      | RStar _, { base = SV v; path = [] } ->
-          Option.bind (goal_about s z) (fun g ->
-              Option.map
-                (fun (t, w) ->
-                  let at t = subst_form ~st:[ (v, t) ] g in
-                  if w = [] then norm_sf (Lab (t, at t))
-                  else
-                    let x = fresh "n" in
-                    let r = List.fold_right (fun l r -> if r = REps then RLet l else RSeq (RLet l, r)) w REps in
-                    norm_sf (Lab (t, AllB (r, x, at (sv x)))))
-                (split (place t) []))
-      | _ -> None)
-    (positions s)
 
 (* ------------------------------------------------------------------------- *)
 (* The search                                                                *)
@@ -465,10 +403,9 @@ let next_goals (s : Seq.t) =
 let general_sf general f = norm_sf (map_st_sf general f)
 
 (** What is said of the state u and the states below, and the values of the
-    other states named there, which become variables, as u, but for those
-    that are [fixed]. [k] gets the new
+    other states named there, which become variables, as u. [k] gets the new
     names. *)
-let leave ?(fixed = fun _ -> false) (u : st) (s : Seq.t) k =
+let leave (u : st) (s : Seq.t) k =
   let below = under s u in
   let states f = List.filter (( <> ) eps) (st_occ_sf f) in
   let here f = match f with Mem (_, t, _) -> below t | Lab (t, _) when not (is_rigid_sf f) -> below t | Lab _ -> List.exists below (states f) in
@@ -476,7 +413,7 @@ let leave ?(fixed = fun _ -> false) (u : st) (s : Seq.t) k =
   let named f = (isQ f || is_rigid_sf f) && List.for_all (fun t -> below t || List.mem t names) (states f) in
   let keep f = here f || match f with Mem _ -> false | _ -> named f in
   weaken s { Seq.ante = FS.filter keep s.ante; succ = FS.filter (function Mem _ -> false | f -> keep f) s.succ } @@ fun s ->
-  let vars = List.filter_map (fun (t : st) -> if t.path = [] || fixed t then None else Some (t, fresh "m")) (u :: names) in
+  let vars = List.filter_map (fun (t : st) -> if t.path = [] then None else Some (t, fresh "m")) (u :: names) in
   let vars = List.sort (fun ((a : st), _) ((b : st), _) -> compare (List.length b.path) (List.length a.path)) vars in
   let general (t : st) =
     match List.find_opt (fun ((c : st), _) -> c.base = t.base && is_prefix c.path t.path) vars with
@@ -495,7 +432,7 @@ let followed z (s : Seq.t) =
   else List.find_map (fun (x, _, r) -> if iterates r then Some x else None) (positions s)
 
 (** 4. The node s at m; the state z is followed. *)
-let rec node stack m z goals (s : Seq.t) : D.t option =
+let rec node ?(smaller = []) stack m z goals (s : Seq.t) : D.t option =
   let goals = star_goals goals s in
   let z = followed z s in
   tr "node %d at %s: %s" (List.length stack) (string_of_st m) (Seq.to_string s);
@@ -504,7 +441,9 @@ let rec node stack m z goals (s : Seq.t) : D.t option =
   let above = match stack with [] -> [] | n :: _ -> waiting n.seq in
   let link_to (n, e) =
     let threads = List.filter_map (fun x -> match Option.value ~default:(sv x) (List.assoc_opt x e) with { base = SV y; path = [] } when List.mem y here && List.mem y above -> Some (y, x, true) | _ -> None) (waiting n.seq) in
-    { above = stack; target = n; threads = List.sort_uniq compare threads }
+    let target t = match norm_sf (subst_sf ~st:e (Lab (eps, le (Num 0) t))) with Lab (_, Cmp (Le, Num 0, t')) -> t' | _ -> t in
+    let of_values = List.concat_map (fun v -> List.filter_map (fun (t, t', strict) -> if target v = t' then Some (t, string_of_term v, strict) else None) smaller) (values n.seq) in
+    { above = stack; target = n; threads = List.sort_uniq compare (threads @ of_values) }
   in
   let allowed (n, e) = complete n || (stack <> [] && progress (link_to (n, e) :: !links)) in
   match Lazy_list.find allowed (contained !nodes) with
@@ -515,10 +454,12 @@ let rec node stack m z goals (s : Seq.t) : D.t option =
       let again (n, e) = Seq.size n.seq = Seq.size s && List.map (fun (side, f) -> (side, norm_sf (subst_sf ~st:e f))) n.goals = goals in
       if Lazy_list.exists again (contained stack) then (tr "  no progress"; None)
       else
-        let into = List.filter_map (fun x -> if List.mem x above then Some (x, x, true) else None) here in
+        let into = List.filter_map (fun x -> if List.mem x above then Some (x, x, true) else None) here @ List.map (fun (t, t', strict) -> (t, string_of_term t', strict)) smaller in
         let n = { name = fresh "node."; seq = s; m; goals; into } in
         nodes := n :: !nodes;
-        Option.bind (state (n :: stack) m z [] goals s) (finished n)
+        let stack = n :: stack in
+        let prove u smaller s = attempt (fun () -> enter ~smaller stack u None [] s) in
+        Option.bind (add (Node (m, prove)) s (state stack m z [] goals)) (finished n)
 
 (** The rule for a formula, which is replaced by its parts, also in the goals. *)
 and apply { f; app; parts } goals (s : Seq.t) k =
@@ -532,9 +473,9 @@ and state stack m z used goals (s : Seq.t) : D.t option =
   Smt.step ();
   close s |? fun () ->
   let z = followed z s in
-  match !program with
-  (* 5. no iteration is left: all that remains is one question *)
-  | Some p when z = None && not (goal_left s) -> p.question s
+  match !theory.check with
+  (* 5. no goal about iterations is left *)
+  | Some check when z = None && not (goal_left s) -> check s
   | _ ->
   (* 2. the oldest star goal at m, opened with all its modalities; the last
      new state is followed (p may be at z.w for a word w) *)
@@ -545,15 +486,14 @@ and state stack m z used goals (s : Seq.t) : D.t option =
     | None -> state stack m z used goals s
   in
   let one sp = List.length sp.parts <= 1 in
-  (* with a program, an assumption without iterations is for the questions:
-     it is not split into cases *)
-  let for_questions (side, f) = !program <> None && side = L && not (iterates_sf f) in
+  (* an assumption that the theory owns is not split into cases *)
+  let owned (side, f) = side = L && match f with Lab (_, g) -> owns g | Mem _ -> false in
   let splits =
     List.filter_map
       (fun (side, f) ->
         let now = (about s m f && not (z = None && is_goal (side, f))) || is_rigid_sf f || (names_state (side, f) && under s m (label f)) in
         if unknown_state s (side, f) <> None || not now then None
-        else match Option.join (try_ (fun () -> split s (side, f))) with Some sp when one sp || (about s m f && not (for_questions (side, f))) -> Some sp | _ -> None)
+        else match Option.join (try_ (fun () -> split s (side, f))) with Some sp when one sp || (about s m f && not (owned (side, f))) -> Some sp | _ -> None)
       (formulas s)
   in
   let go sp = apply sp goals s (state stack m z used) in
@@ -572,16 +512,14 @@ and state stack m z used goals (s : Seq.t) : D.t option =
   let go_use (a, u) = rule s a (fun _ -> state stack m z (u :: used) goals) in
   (* 5. exists<w> e on the right: is there a state m.w? *)
   let state_asked () = List.find_opt (fun q -> not (List.mem (q, m) used)) (List.filter_map (unknown_state s) (formulas s)) in
-  let assume_here () = match (stack, !program) with [ _ ], Some p when K.tar_of s m <> None && not (List.mem (mkQ m, m) used) -> Some p | _ -> None in
   let first rules = List.find_map (fun r -> r ()) rules in
   let ( => ) find go () = Option.map (fun x () -> go x) (find ()) in
   match
     first
       [ (fun () -> List.find_opt one splits) => go;
         (fun () -> position ~branch:false m s) => go_position;
-        assume_here => (fun p -> p.assume m s (state stack m z ((mkQ m, m) :: used) goals));
         use ~last:false => go_use;
-        state_asked => (fun f -> ask s f (fun s -> state stack m z ((f, m) :: used) goals s));
+        state_asked => (fun f -> add (Exists f) s (fun s -> state stack m z ((f, m) :: used) goals s));
         goal => (fun g -> follow z g goals s);
         (fun () -> position ~branch:true m s) => go_position;
         (fun () -> List.nth_opt splits 0) => go;
@@ -596,20 +534,18 @@ and step stack m z goals (s : Seq.t) =
   let nexts = List.filter next (known s) in
   let waiting = List.find_map (function _, Lab (t, _) -> if List.exists (fun u -> under s u t) nexts then Some t else None | _ -> None) (goals @ List.filter (function R, Lab (_, g) -> has_goal R g | _ -> false) (formulas s)) in
   let first, others = List.partition (fun u -> match z |? fun () -> waiting with Some t -> under s u t | None -> false) nexts in
-  let rec asked fs (s : Seq.t) k = match fs with [] -> k s | f :: fs -> ask s f (fun s -> asked fs s k) in
-  asked (first_goals s m @ next_goals s) s @@ fun s ->
+  add (Leave m) s @@ fun s ->
   List.find_map
     (fun u ->
-      let procedure = match !program with Some { callee; _ } -> List.map (fun g -> norm_sf (Lab (u, Cmp (Eq, Tar, Num g)))) (Option.to_list (callee s u)) | None -> [] in
-      let assume s k = match !program with Some p when K.tar_of s u <> K.tar_of s m -> p.assume u s k | _ -> k s in
-      attempt (fun () -> asked procedure s (fun s -> assume s (enter stack u z goals))))
+      attempt (fun () -> add (Enter (m, u)) s (enter stack u z goals)))
     (first @ others)
 
 (** The node of the state u. *)
-and enter stack u z goals (s : Seq.t) = leave u s (fun general s -> node stack (general u) z (List.map (fun (side, f) -> (side, general_sf general f)) goals) s)
+and enter ?(smaller = []) stack u z goals (s : Seq.t) =
+  leave u s @@ fun general s ->
+  let value t = match general_sf general (Lab (eps, le (Num 0) t)) with Lab (_, Cmp (Le, Num 0, t)) -> t | _ -> t in
+  let smaller = List.map (fun (t, t', strict) -> (string_of_term t, value t', strict)) smaller in
+  node ~smaller stack (general u) z (List.map (fun (side, f) -> (side, general_sf general f)) goals) s
 
-(** Q(w) => @w phi. *)
-let prove w (s : Seq.t) =
-  nodes := [];
-  links := [];
-  node [] w None [] s
+(** The goal s at w. *)
+let prove w (s : Seq.t) = enter [] w None [] s

@@ -45,9 +45,6 @@ let n_of p = Array.length p.body
 (** F[i] for i < n_F; [None] (end) otherwise. *)
 let stmt_at p i = if 0 <= i && i < n_of p then Some p.body.(i) else None
 
-(** A call or repeat at line i: the line has a callee frame. *)
-let is_call_like = function Call _ | Repeat -> true | _ -> false
-
 (** A procedure declared by extern F(p1..pm) is unknown code (App. K of
     [1]: a procedure without description of its body): its parameters are
     known, so the rewrite rules for parameters and arguments apply at its
@@ -127,17 +124,3 @@ let string_of_stmt ?(names = []) = function
 
 (** The label of line i: $ for the last line. *)
 let label p i = if i = n_of p - 1 then "$" else string_of_int i
-
-let string_of_proc ?(names = []) p =
-  let b = Buffer.create 256 in
-  Buffer.add_string b (Printf.sprintf "fn %s(%s)\n" p.name (String.concat ", " p.params));
-  Array.iteri
-    (fun i s -> Buffer.add_string b (Printf.sprintf "  %s %s\n" (label p i) (string_of_stmt ~names s)))
-    p.body;
-  Buffer.contents b
-
-(** The whole program in the input syntax. *)
-let string_of_program prog =
-  String.concat "" (List.map (fun p -> Printf.sprintf "extern %s(%s)\n" p.name (String.concat ", " p.params)) prog.externs)
-  ^ (if prog.externs = [] then "" else "\n")
-  ^ String.concat "\n" (List.map (string_of_proc ~names:prog.names) prog.procs)

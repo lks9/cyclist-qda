@@ -10,8 +10,10 @@ References `[n]` refer to [../README.md](../README.md#references).
 * [A Worked Example: `isqrt.qda`](#a-worked-example-isqrtqda)
 * [The Cyclic Prover (`Logic`)](#the-cyclic-prover-logic)
 * [Reading Program & Assertions (`Plan`)](#reading-program--assertions-plan)
-* [Assertions About Iterations (`Modal_tableau`)](#assertions-about-iterations-modal_tableau)
-* [Recursion Scheme](#recursion-scheme)
+* [The Tableau (`Modal_tableau`)](#the-tableau-modal_tableau)
+  * [The Program as a Theory](#the-program-as-a-theory)
+  * [Invariants](#invariants)
+* [Contracts](#contracts)
   * [Variants](#variants)
   * [Contracts of Nested Loops](#contracts-of-nested-loops)
   * [Diamonds Over Iterations](#diamonds-over-iterations)
@@ -98,8 +100,8 @@ Below, `pre` and `psi` denote the precondition and consequent of
 
 ### 1. Variant
 
-`bisectRet` is a contract of a procedure that repeats, so it is proved by the
-[recursion scheme](#recursion-scheme). There is no variant assertion. From
+`bisectRet` is a contract of a procedure that repeats, so it is proved as in
+[Contracts](#contracts). There is no variant assertion. From
 the exit condition `if hi <= lo + 1 return`, `Plan` takes the term
 `t := hi - (lo + 1)` (`a - b` for `if a <= b return`). Below, `t` at a frame
 `x` means its value at the entry, `@x.0 hi - (@x.0 lo + 1)`.
@@ -131,7 +133,7 @@ with `0 <= t`.
 
 ### 3. The Cycle (`Logic`)
 
-The lemma `frame.1` is a cyclic proof of its first sequent:
+The lemma `node.5` is a cyclic proof of its first sequent:
 
 ```text
 Q(u), @u &tar == BISECT, @u.0 pre, 0 <= t(u)  =>  @u psi              [n]
@@ -145,7 +147,7 @@ Q(u), @u &tar == BISECT, @u.0 pre, 0 <= t(u)  =>  @u psi              [n]
 ```
 
 The thread `0 <= t(u)` gets smaller on the cycle, which Cyclist checks. From
-`frame.1`, `bisectRet` follows with the case `t < 0` above.
+`node.5`, `bisectRet` follows with the case `t < 0` above.
 
 ### 4. Verifying the Caller (`ISQRT`)
 
@@ -168,16 +170,16 @@ contract proved for `BISECT`:
 An assertion is proved by the first of these that applies:
 
 1. **Logic alone:** an assertion that is true in every program, by the
-   [tableau](#assertions-about-iterations-modal_tableau) without the program
+   [tableau](#the-tableau-modal_tableau) without the program
    (`second` in `examples/qda/basics/unknown.qda`). In a file without a
    program, this is all.
-2. **A contract of a procedure that can reach itself** (by calls or `repeat`):
-   by the [recursion scheme](#recursion-scheme).
+2. **A contract of a procedure that can reach itself** (by calls or `repeat`),
+   or of one with a [body specification](#body-specifications--callbacks): as
+   in [Contracts](#contracts).
 3. **Any other assertion**, also one about the iterations of a loop: by the
-   [tableau](#assertions-about-iterations-modal_tableau). If nothing is said
-   about iterations, this is one question to `Symex`.
-4. **A contract of a procedure with a body specification** on no cycle: from
-   the [specification](#body-specifications--callbacks).
+   [tableau](#the-tableau-modal_tableau) with the program as its
+   [theory](#the-program-as-a-theory). If nothing is said about iterations,
+   this is one question to `Symex`.
 
 If one fails, the next one is tried. A variant assertion is about one iteration
 or call, so it goes from 1 to 3 directly.
@@ -189,7 +191,8 @@ A proved assertion `&tar == F && ... -> ...` is then assumed at the frames of `F
 * An **invariant** (an assertion about the iterations of `F`) is assumed by the
   tableau where it enters `F`. It is no contract: it says nothing about how
   `F` ends.
-* A **variant assertion** gives terms to the recursion scheme.
+* A **variant assertion** gives terms that get smaller, for the proof of a
+  contract.
 
 ### Preparing a Leaf for `Symex`
 
@@ -251,15 +254,13 @@ plan only makes a proof fail.
 
 ---
 
-## Assertions About Iterations (`Modal_tableau`)
+## The Tableau (`Modal_tableau`)
 
-Assertions that speak of the iterations of a frame, such as the invariant
-`... -> [$*.0] I`, are proved by a tableau for modal logic: a
-modality is unfolded letter by letter, from a state to the next one, until a
-sequent is reached again. The same procedure proves formulas without a
-program (`examples/qda/modal/`). What depends on the program is asked as a basic dependent assertion.
-The comment at the top of `modal_tableau.ml` explains each step, and why
-nothing is lost by it.
+A tableau for modal logic with named states: a modality is unfolded letter by
+letter, from a state to the next one, until a sequent is reached again. It
+knows nothing about programs. Without a program, it proves the formulas in
+`examples/qda/modal/`. The comment at the top of `modal_tableau.ml` explains
+each step, and why nothing is lost by it.
 
 1. **Split:** A formula about the current state `m` is split by its first letter:
    `[a*]p` is `p` and `[a][a*]p`. What says that there is a state (`<a>p`,
@@ -273,15 +274,29 @@ nothing is lost by it.
 4. **Link:** A sequent that contains one above is proved by a link to it, if
    every endless path gets closer to some state again and again.
 
-For an invariant, this is Lemma 8.1 of [1]: the link goes from the next
-iteration `m.$` to `m`, the thread is the membership `x in m.$*`, and what must hold at `m.$` is
-asked with `Symex`. No variant is needed, also not for a loop that never ends
-(`cashBound` in `examples/qda/interactive/atm.qda`).
+### The Program as a Theory
 
-* Invariants proved before are assumed where their procedure is entered.
-* `[$*] psi` says something about the frames of the iterations instead of
-  their entries, such as a bound by the cash at the start
-  (`fillLimit` in `examples/qda/interactive/atm.qda`).
+As in an SMT solver, what is not modal logic is left to a theory. The theory
+of a program is in `Logic`; each of its answers is a basic dependent assertion,
+proved by `Symex`:
+
+| SMT solver | Here |
+| :--- | :--- |
+| Theory atoms | The tableau leaves formulas without iterations to the theory, also those about all frames below (`[any*] p`). |
+| Theory propagation | Before a step, the theory adds facts: the goal at the next iteration, the procedure called there, the invariants proved for it. |
+| New lemmas and case splits by the theory | For a [contract](#contracts), the theory asks the tableau to prove it at a call, by a link or at a new node, and then assumes it there. |
+| Theory check | When no goal about iterations is left, the theory proves the rest. |
+
+### Invariants
+
+For an invariant `... -> [$*.0] I`, this is Lemma 8.1 of [1]: the link goes from
+the next iteration `m.$` to `m`, the thread is the membership `x in m.$*`, and
+the theory adds `I` at `m.$`. No variant is needed, also not for a loop that
+never ends (`cashBound` in `examples/qda/interactive/atm.qda`).
+
+`[$*] psi` says something about the frames of the iterations instead of their
+entries, such as a bound by the cash at the start (`fillLimit` in
+`examples/qda/interactive/atm.qda`).
 
 An invariant does not give a contract of the loop. To use a loop in a caller,
 state what holds at its return:
@@ -289,12 +304,15 @@ state what holds at its return:
 
 ---
 
-## Recursion Scheme
+## Contracts
 
-This implements the recursion scheme of Sect. 8.2 of [1] (Thm. 8.2; Fig. 6
-shows the cycle for `INSERT`), for loops and recursion alike, as a `repeat` is a
-call. The terms with `t < 0`, the comparisons, and the question in step 4
-correspond to its basic dependent assertions (B), (C), and (D).
+A contract of a loop or a recursive procedure is proved by the
+[tableau](#the-tableau-modal_tableau), too, with the same nodes and links. A
+`repeat` is a call. The theory (in `Logic`) chooses the calls, and says which
+values get smaller on the way to them: a link is allowed if a value gets
+smaller, as for an invariant if a way gets shorter. This goes back to the
+recursion scheme of Sect. 8.2 of [1], where Fig. 6 shows the cycle for
+`INSERT`.
 
 For a contract `A -> psi` with `A = &tar == F && <0>pre && ...`, a **node** is
 a frame `m` of `F` with `A`, and with `0 <= t` for the [variants](#variants)
@@ -368,7 +386,7 @@ assert_helper bubPost: &tar == PASS -> exists<0> p.
   [2](&tar == BUB && <0>(... @p n ...) -> <#>(... @p n ...));
 ```
 
-It is proved by the recursion scheme for any frame of `G` and any state `p`, and
+It is proved for any frame of `G` and any state `p`, and
 used at the call in line 2 of `PASS`. A contract can name the values of
 the direct caller; what is known further up is passed on by the contracts in
 between. `exists<0> e.` after the arrow names the entry of `G` itself.
@@ -376,10 +394,9 @@ between. `exists<0> e.` after the arrow names the entry of `G` itself.
 ### Diamonds Over Iterations
 
 * **Box consequent** (`[$*.0] chi`): an invariant, proved by the
-  [tableau](#assertions-about-iterations-modal_tableau).
+  [tableau](#the-tableau-modal_tableau).
 * **Diamond consequent** (`<$*.1.2> chi`: some iteration reaches a state,
-  `examples/qda/interactive/phone.qda`): a contract proved by the recursion
-  scheme like any other. The contract assumed at the call `u.$` provides
+  `examples/qda/interactive/phone.qda`): a contract like any other. The contract assumed at the call `u.$` provides
   `<$*.1.2> chi` at `u.$`, and the goal at `u` is closed by the membership
   `x in u.$.$*.1.2` (member matching composes an atom `x in u.$.$*` with the
   words before and after it).
@@ -398,8 +415,8 @@ R_j = exists<0> e. [any*](&tar == G_j && <0>(pre_j && c_j) -> psi_j)
 ```
 
 (see [specification.md](specification.md#callbacks--body-specifications)) takes the
-place of the code of `F` in the recursion scheme: `F` calls the `G_j` in the call
-graph (for unknown code, these are the only edges out of it).
+place of the code of `F`: `F` calls the `G_j` in the call graph (for unknown
+code, these are the only edges out of it).
 
 A node of `F` has the goal `psi`, which follows from the specification by `->L` if
 the `R_j` hold. So for each `R_j`, the next frame `y` is *any* frame in
@@ -416,9 +433,9 @@ proved before (`examples/qda/libraries/sum.qda`).
   the way down (the frames below such a frame are its own, and executing them
   would not end). It must come before the assertions that use it.
 
-**Without recursion:** If `F` is on no cycle (e.g., unknown code that calls back
-procedures with proved contracts), its contract follows directly: by `->R`,
-the specification and `->L`, each `R_j` at `w` follows by `exists-alpha-R` with
+If `F` is on no cycle (e.g., unknown code that calls back procedures with
+proved contracts), there is only the first node, without links: by `->R`, the
+specification and `->L`, each `R_j` at `w` follows by `exists-alpha-R` with
 the witness `w.0` (`Q(w.0)` by a basic dependent assertion, rule `frame`),
 `[alpha]R` with a fresh frame `sigma` in `w.(any*)`, and the contract of `G_j`
 at `sigma` (`childrenPost` in `examples/qda/libraries/tree_count.qda`).
@@ -470,9 +487,8 @@ from its own frame: `[1.$*.1.$*.1]` at `SORT` is `[$*.1.$*.1]` at `SORT_LOOP` an
 Contracts quantifying over all frames below their frame (`&tar == G ->
 [any*] psi`, or with a binder `forall[any*] s.`, as in
 `examples/qda/interactive/atm.qda`, (8b): no frame below calls `DISPENSE`, or
-every one that does is `s`) are proved like any other contract, by the
-recursion scheme if `G` is on a cycle of the call graph (a loop: the
-hypothesis at the call `u.$`). Two one-level-deep mechanisms make this work:
+every one that does is `s`) are proved like any other contract
+(a loop: with the hypothesis at the call `u.$`). Two one-level-deep mechanisms make this work:
 
 1. **Splitting:** Once `Symex` has executed up to a state `x in t.(any*)`
    that the sequent is about (from `[any*]R` or `forall-any*-R` of a goal), it

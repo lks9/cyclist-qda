@@ -114,7 +114,7 @@ let rec cword (s : Seq.t) (t : st) r =
   | _ -> None
 
 (** The procedures whose frames are not entered again inside a frame of
-    theirs: in a base case of the recursion scheme (t < 0 at the entry, no
+    theirs: in the base case of a contract (t < 0 at the entry, no
     hypothesis about the next iteration or recursive call) the group is not
     unrolled. Set by Logic around such a basic dependent assertion. *)
 let no_reentry : int list ref = ref []

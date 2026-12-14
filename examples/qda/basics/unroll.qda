@@ -1,7 +1,7 @@
 // The limit --unroll (none by default) counts the frames of each procedure
 // that symbolic execution enters again: here the 9 iterations of LOOP,
 // which is unrolled, and the 2 recursive calls of REC, which the
-// hypotheses of the recursion scheme summarize. Each stays within the
+// contract assumed at the calls summarizes. Each stays within the
 // limit 10, set below; counted together (11), they would not.
 //
 // References [n] are those of src/qda/README.md.

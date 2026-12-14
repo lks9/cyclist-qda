@@ -3,10 +3,10 @@
 // values rolled in the iterations of a loop (<6.$*.2>(dice == 6)), which a
 // contract of GAME alone cannot mention without a ghost array of the
 // rolls. It is proved from two contracts of the loop, loopWin and loopOnly
-// (not in [2, 3]), by the recursion scheme with the variant count; the
-// loop invariant (10) of [2] (loopInv) gives only the direction "a 6 was
-// rolled => won". Unlike in [2, 3], the die is code: no contract of an
-// unknown roll_dice nor of a bounds check is assumed.
+// (not in [2, 3]), with the variant count; the loop invariant (10) of [2]
+// (loopInv) gives only the direction "a 6 was rolled => won". Unlike in
+// [2, 3], the die is code: no contract of an unknown roll_dice nor of a
+// bounds check is assumed.
 //
 // References [n] are those of src/qda/README.md.
 

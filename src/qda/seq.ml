@@ -35,7 +35,6 @@ let equal_upto_tags = equal
 let compare_seq a b = match FS.compare a.ante b.ante with 0 -> FS.compare a.succ b.succ | c -> c
 let ante s = FS.elements s.ante
 let succ s = FS.elements s.succ
-let in_ante s f = FS.mem (norm_sf f) s.ante
 let in_succ s f = FS.mem (norm_sf f) s.succ
 let add_ante fs s = { s with ante = FS.remove true_sf (FS.union s.ante (norm_set fs)) }
 let add_succ fs s = { s with succ = FS.remove false_sf (FS.union s.succ (norm_set fs)) }
@@ -47,9 +46,6 @@ let hasQ s tau = FS.mem (mkQ tau) s.ante
 
 (** The rigid formulas (without label) of a set. *)
 let rigid set = FS.fold (fun f acc -> match f with Lab (_, g) when is_rigid_sf f -> g :: acc | _ -> acc) set []
-
-let all_st s =
-  FS.fold (fun f acc -> st_occ_sf f @ acc) (FS.union s.ante s.succ) [] |> List.sort_uniq compare
 
 let state_vars s =
   FS.fold (fun f acc -> fst (fv_sf f) @ acc) (FS.union s.ante s.succ) [] |> List.sort_uniq compare

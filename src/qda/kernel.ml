@@ -1143,8 +1143,6 @@ let make_schema name ~conc ~prems (d : pf) =
   let eig vars = List.sort_uniq compare (List.filter (fun v -> List.exists (fun s -> List.mem v (vars s)) outer) !eigs) in
   { sname = name; sconc = conc; sprems = prems; sleaves = List.rev !leaves; seigen_st = eig Seq.state_vars; seigen_lv = eig Seq.logic_vars; skind = !kind; spf = d }
 
-let schema_leaves sc = sc.sleaves
-
 let rec inst_rel e = function
   | RMeta n -> ( match List.assoc_opt n e.i_rl with Some r -> r | None -> fail "instance: relation %s" n)
   | RSeq (a, b) -> RSeq (inst_rel e a, inst_rel e b)

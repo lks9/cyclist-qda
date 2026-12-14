@@ -338,12 +338,6 @@ let string_of_sf = function
   | Mem (t', t, r) ->
       string_of_st t' ^ u " in " " \xe2\x88\x88 " ^ string_of_st t ^ u ".(" "\xc2\xb7(" ^ string_of_rel r ^ ")"
 
-(** Run [f] with Unicode printing. *)
-let with_unicode f =
-  let old = !unicode in
-  unicode := true;
-  Fun.protect ~finally:(fun () -> unicode := old) f
-
 (* ------------------------------------------------------------------------- *)
 (* Generic traversals                                                        *)
 (* ------------------------------------------------------------------------- *)
