@@ -44,9 +44,10 @@ val wv : string
 val general : form -> Seq.t
 
 (** A contract => @w f of a procedure: a hypothesis at its calls. [cself]:
-    also at the frames of the procedure itself, for variant assertions and
-    contracts of the frames below, which only add facts. Without [cproc]: at all
-    frames, for an assertion that names no procedure. *)
+    also at the frames of the procedure itself, if it does not say how the frame
+    ends (as variant assertions and contracts of the frames below): it only adds
+    facts, and the body is still executed. Without [cproc]: at all frames, for an
+    assertion that names no procedure. *)
 type contract = { cname : string; cproc : int option; cself : bool }
 
 (** An assertion about a procedure. *)

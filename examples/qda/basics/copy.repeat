@@ -1,0 +1,8 @@
+// A loop that calls unknown code and copies its result.
+
+extern SERVER(x, y)
+
+fn COPY(x, y)
+  0 call SERVER(ref x, ref y)
+  1 y = x
+  $ repeat

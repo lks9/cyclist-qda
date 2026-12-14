@@ -49,6 +49,8 @@ Three small programs about a bank account, each with a new concept:
   assertion
 * `cases.qda` (`cases.repeat`): contracts that cover all cases only together,
   and case distinctions that are not needed
+* `copy.qda` (`copy.repeat`): what is known about the next iteration of a loop,
+  together with the body of the loop
 * `drain.qda`, `drain_end.qda` (`drain.repeat`): an invariant and a variant of
   a loop, and another file that reads and uses them
 * `unroll_long.qda` (`unroll_long.repeat`): a loop without contract that

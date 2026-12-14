@@ -240,8 +240,10 @@ Before handing a sequent to `Symex_prover`:
    `print` in (3) of [2]; `examples/qda/basics/foo.qda`). `Symex_prover`
    instantiates it at the frames of the callee that it reaches (see [Frames
    Below a Frame](#frames-below-a-frame-any)), so the call sites need not be
-   known in advance. At `x` itself, only variant assertions and contracts
-   about the frames below are added: they do not summarize the frame.
+   known in advance. At `x` itself, only what does not say how the frame
+   ends is added, such as `[$.0] p`, variant assertions, and contracts about
+   the frames below. It only adds facts, but a contract with `<#>` would be
+   used instead of the body. Assertions about iterations are for the tableau.
 3. **Discharge:** `Symex_prover` proves the leaf, and it is closed with a
    lemma application.
 

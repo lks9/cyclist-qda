@@ -119,8 +119,9 @@ let add_assertion name f ~by_logic ~call =
   match (proc, f) with
   | Some p, Imp (_, psi) ->
       let about = { name; proc = p; form = f } in
-      let variant = Plan.is_variant f in
-      if variant then add all_variants about;
+      if Plan.is_variant f then add all_variants about;
       if Plan.about_iterations psi && not (about_return psi) then add all_invariants about;
-      add all_contracts { cname = call; cproc = proc; cself = about_below f || (variant && not iterations) }
+      (* what says how the frame ends would hide its body *)
+      let cself = about_below f || not (iterations || Symex_prover.has_dia ~ending:true psi) in
+      add all_contracts { cname = call; cproc = proc; cself }
   | _ -> if not (by_logic || iterations) then add all_contracts { cname = call; cproc = None; cself = true }

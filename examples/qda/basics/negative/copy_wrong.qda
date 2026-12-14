@@ -1,0 +1,12 @@
+// NEGATIVE TEST: assertions that do not follow from what is known about x.
+
+program "../copy.repeat";
+
+assume smaller: &tar == COPY -> exists<0> e. [$.0](x < @e x && y <= 9);
+assume fromThree: &tar == COPY && <0>(x == 3) -> [$.0](1 <= x);
+
+// x == 2 is possible
+assert copySmaller: &tar == COPY && <0>(x == 3) -> [$.0](y < 2);
+
+// only if x == 3 at the entry
+assert copyFromThree: &tar == COPY -> [$.0](1 <= y);
