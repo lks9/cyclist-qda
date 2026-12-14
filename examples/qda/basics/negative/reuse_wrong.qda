@@ -16,5 +16,8 @@ assume notNegative: &tar == SERVER -> <#>(0 <= y);
 assert stronger: &tar == SERVER -> <#>(0 < y);
 assert weakerEntry: &tar == SERVER && <0>(x <= y) -> <#>(0 < x);
 
+// y == 0 is possible
+assert call: &tar == SERVER && <#>(y <= 0) -> <1>(0 == 0);
+
 // an invariant of LOOP says nothing about SERVER
 assert other: &tar == SERVER && <0>(0 <= x) -> [#](0 <= x);

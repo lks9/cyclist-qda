@@ -189,10 +189,11 @@ An assertion is proved by the first of these that applies:
    all. What is proved in this step is no assumption later: what follows from
    it, follows from the others.
 
-   Where the tableau has no step left, the rest is about the values at the
-   states known, such as `0 < x` and `0 <= x` after the same call. This is one
-   question to Z3, asked by `Symex_prover.at_known_states`: the tableau itself
-   knows no arithmetic, and no line of the program is executed.
+   If no step of the tableau proves a sequent, the values at the states known
+   may be enough: `0 <= x` follows from `0 < x` after the same call, and
+   everything follows if they contradict each other. `Symex_prover` asks Z3 for
+   this (`at_known_states`): the tableau itself knows no arithmetic, and no
+   line of the program is executed.
 2. **A contract of a procedure that can reach itself** (by calls or `repeat`),
    or of one with a [body specification](#body-specifications--callbacks): as
    in [Contracts](#contracts).

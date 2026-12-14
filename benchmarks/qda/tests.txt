@@ -39,7 +39,7 @@ basics/mutual.qda: fDouble gDouble
 basics/pingpong.qda: signs
 basics/unknown.qda: returned sameValue after second
 basics/nested_calls.qda: lastNote notBelowZero keepsX someLeaf allBelow
-basics/reuse.qda: positive notNegative both fromOne nextPositive nextArith fifth lastReturn returnArith someReturn someArith evenOdd useEven callServer ownFrame
+basics/reuse.qda: positive notNegative both fromOne noCall nextPositive nextArith fifth lastReturn returnArith someReturn someArith evenOdd useEven callServer ownFrame
 basics/cases.qda: range notPositive known decided
 basics/drain.qda: drainKeep drainLess
 basics/drain_end.qda: drainEnds sumPos

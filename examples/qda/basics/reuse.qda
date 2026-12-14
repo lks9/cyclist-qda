@@ -13,6 +13,8 @@ assume ordered: &tar == SERVER -> [#](y < x);
 assert both: &tar == SERVER -> <#>(1 < x);
 assume fromZero: &tar == SERVER && <0>(0 <= y) -> <#>(x == 3);
 assert fromOne: &tar == SERVER && <0>(0 < y) -> <#>(x == 3);
+// the values contradict each other: such a call does not exist
+assert noCall: &tar == SERVER && <#>(y < 0) -> <1>(0 == 0);
 
 // iterations, from an invariant
 assume loopInv: &tar == LOOP && <0>(0 <= x) -> [$*.0](0 <= x);

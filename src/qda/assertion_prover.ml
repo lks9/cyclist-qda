@@ -26,7 +26,7 @@ let instance_at name (f : form) (x : st) : D.t option =
                     | [ p3 ] -> (
                         let h = lab x f in
                         match try_ (fun () -> K.imp_l p3 h) with
-                        | Some a -> all p3 a Symex_prover.at_known_states |> Option.map (fun d -> [ d ])
+                        | Some a -> all p3 a by_axiom |> Option.map (fun d -> [ d ])
                         | None -> None)
                     | [] -> Some []
                     | _ -> None))))

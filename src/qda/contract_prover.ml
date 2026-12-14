@@ -247,9 +247,7 @@ let by_contracts ~(own : st) =
   let lemmas_of g = List.filter_map (fun (c : Lemmas.contract) -> if c.cproc = Some g then Some c.cname else None) (Lemmas.contracts ()) in
   let rec go used (s : Seq.t) : D.t option =
       Smt.step ();
-      Symex_prover.at_known_states s
-      |? (fun () -> Symex_prover.close_goals s)
-      |? fun () ->
+      Symex_prover.at_known_states s |? fun () ->
       (* at a frame sigma (not w) of a procedure with a
          contract: the contract at sigma, then ->L *)
       let by_contract () =
@@ -263,7 +261,7 @@ let by_contracts ~(own : st) =
                          match if List.mem (cn, Some x) used || List.mem (cn, None) used then None else try_ (fun () -> K.lemma s cn ~st:[ (Lemmas.wv, x) ] ~lv:[]) with
                          | Some ({ prems = [ (p1, _, _) ]; _ } as a1) -> (
                              match FS.elements (FS.diff p1.ante s.ante) with
-                             | [ h ] when FS.mem h s.succ -> Option.map (fun d -> D.rule s a1 [ d ]) (Symex_prover.at_known_states p1)
+                             | [ h ] when FS.mem h s.succ -> Option.map (fun d -> D.rule s a1 [ d ]) (by_axiom p1)
                              | [ (Lab (_, Imp _) as h) ] -> (
                                  match try_ (fun () -> K.imp_l p1 h) with
                                  | Some a2 -> Option.map (fun d -> D.rule s a1 [ d ]) (all p1 a2 (fun p -> go ((cn, if FS.equal p.succ p1.succ then Some x else None) :: used) p))
@@ -282,8 +280,8 @@ let by_contracts ~(own : st) =
         |> List.find_map (function
              | Lab (_, Imp _) as g -> try_ (fun () -> K.imp_r s g)
              | Lab (_, And _) as g -> try_ (fun () -> K.prop_r s g)
-             | Lab (t, ExB (RLet (L 0), _, _)) as g when Seq.hasQ s (t +/ L 0) -> try_ (fun () -> K.witness_r s g (t +/ L 0))
-             | Lab (t, ExB (RLet (L 0), _, _)) -> (
+             | Lab (t, (ExB (RLet (L 0), _, _) | Dia (RLet (L 0), _))) as g when Seq.hasQ s (t +/ L 0) -> try_ (fun () -> K.witness_r s g (t +/ L 0))
+             | Lab (t, (ExB (RLet (L 0), _, _) | Dia (RLet (L 0), _))) -> (
                  (* Q(t.0), the witness, by a basic dependent
                     assertion (rule frame) *)
                  match K.tar_of s t with
@@ -560,7 +558,7 @@ let at_call name (f : form) =
                  let v = fresh s "y" in
                  let y = match K.word_of r with Some u -> st_append x u | None -> sv v in
                  step_by s (fun s -> K.binder_r ~fresh:v s f) (go names y g')
-             | _ -> Lemmas.apply s n ((Lemmas.wv, x) :: names) (function [] -> Some [] | [ p ] -> Option.map (fun d -> [ d ]) (Symex_prover.at_known_states p) | _ -> None)
+             | _ -> Lemmas.apply s n ((Lemmas.wv, x) :: names) (function [] -> Some [] | [ p ] -> Option.map (fun d -> [ d ]) (by_axiom p) | _ -> None)
            in
            step_by (Lemmas.general f) (fun s -> K.imp_r s (List.hd (Seq.succ s))) (go [] w g)
        | _ -> None)
