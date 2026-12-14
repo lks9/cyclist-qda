@@ -1106,6 +1106,4 @@ let prove ?no_reentry:(ids = []) (s : Seq.t) : D.t option =
   let r = match at_known_states s with Some d -> Some d | None -> se [] s in
   Smt.note_max "symex nodes of a basic dependent assertion" !nodes;
   current := None;
-  match r with
-  | Some d when D.backlinks d = 0 && not (List.exists (function K.Lemma _ -> true | _ -> false) (D.kinds d)) -> Some d
-  | _ -> None
+  r

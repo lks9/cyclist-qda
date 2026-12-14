@@ -25,10 +25,12 @@ let register ?(hyps = []) name seq origin =
       if not (Seq.equal seq d.D.seq) then failwith ("register " ^ name ^ ": the derivation is of another sequent");
       D.register_lemma name d
   | Assumed -> K.assume_lemma name seq);
+  (match origin with
+  | Cyclic d when D.uses_program d -> prerr_endline ("warning: " ^ name ^ ": a program rule in a cyclic proof")
+  | _ -> ());
   Hashtbl.replace proved name { name; seq; origin; hyps }
 
-let is_cyclic d = D.check d && not (D.uses_program d)
-let register_cyclic name (d : D.t) = is_cyclic d && (register name d.seq (Cyclic d); true)
+let register_cyclic name (d : D.t) = D.check d && (register name d.seq (Cyclic d); true)
 
 let wv = "_w"
 let general f = Seq.mk [ mkQ (sv wv) ] [ lab (sv wv) f ]

@@ -55,6 +55,7 @@ sorting/mergesort.qda: hloopPost halfPost mloopPost cloopPost mergePost msSort
 modal/modal.qda: k dual det boxOr axiomT axiom4
 modal/pdl.qda: comp choice star dia ind ind2 indAny two twoBase twoMix kstar starstar diaInd swap denest dasGirlando
 modal/loop_pattern.qda: anyReturn loopPart callPart pattern
+modal/pattern_loop.qda: pattern
 modal/ladner.qda: noTree
 modal/names.qda: rename nameInd evenOdd
 
@@ -108,5 +109,6 @@ libraries/negative/adt_wrongrely.qda: insertKeep loopPerm
 sorting/negative/merge_wrongcmp.qda: hloopPost halfPost cloopPost
 modal/negative/modal_wrong.qda:
 modal/negative/loop_noend.qda:
+modal/negative/pattern_loop_noend.qda:
 modal/negative/ladner_true.qda:
 modal/negative/names_wrong.qda:

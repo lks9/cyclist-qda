@@ -189,13 +189,14 @@ Three small programs about a bank account, each with a new concept:
 ## Modal logic and PDL: formulas without a program (`modal/`)
 
 Formulas about any states, proved by the cyclic prover alone, without symbolic
-execution. The files name no program.
+execution. Only `pattern_loop.qda` names a program.
 
 * `modal.qda`: classical formulas of modal logic (K, duality, T and 4 for `1*`),
   and what holds as each letter leads to at most one state
 * `pdl.qda`: the axioms of propositional dynamic logic, induction over
   several relations, laws of `*`, and the example of Das and Girlando
 * `loop_pattern.qda`: the Basic Loop-Invariant Pattern, Theorem 1 of [2]
+* `pattern_loop.qda`: the same at a loop of a program
 * `ladner.qda`: a quantified Boolean formula as a modal formula (Ladner's
   reduction)
 * `names.qda`: named states (`exists<1*> s.`) and values

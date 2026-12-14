@@ -16,13 +16,12 @@ type lemma = {
   hyps : (string * (string * st) list) list;  (** the lemmas that give hypotheses *)
 }
 
+(** Warns if a cyclic proof uses a program rule: it is correct, but the cyclic
+    prover should leave these to [Symex_prover]. *)
 val register : ?hyps:(string * (string * st) list) list -> string -> Seq.t -> origin -> unit
 val find : string -> lemma option
 
-(** A correct derivation without program rules. *)
-val is_cyclic : Deriv.t -> bool
-
-(** Registers such a derivation; false if it is none. *)
+(** Registers a derivation if it is correct; false if not. *)
 val register_cyclic : string -> Deriv.t -> bool
 
 (** Adds lemmas without antecedent, each under a substitution, on the left. *)

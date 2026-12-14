@@ -502,7 +502,7 @@ let prove_all name (cs : (int * form * form) list) : (form * D.t) list option =
       antecedent w s @@ fun s ->
       Basic_assertions.known_state (w +/ L 0) s @@ fun s -> signs w m.terms s (prove w)
     in
-    match d with Some d when Lemmas.is_cyclic d -> Some (f, d) | _ -> tr "no proof for %s" m.p.name; None
+    match d with Some d when D.check d -> Some (f, d) | _ -> tr "no proof for %s" m.p.name; None
   in
   let rec each = function [] -> Some [] | m :: ms -> Option.bind (at_any_frame m) (fun d -> Option.map (fun ds -> d :: ds) (each ms)) in
   each (List.filteri (fun i _ -> i < List.length cs) members)

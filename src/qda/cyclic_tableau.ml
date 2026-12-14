@@ -333,8 +333,7 @@ let attempt k =
 let finished n d =
   let d = D.with_label n.name d in
   let labels = D.fold (fun l (x : D.t) -> Option.to_list x.label @ l) [] d in
-  if D.uses_program d then (tr "  a program rule in a cyclic proof"; None)
-  else if D.fold (fun b (x : D.t) -> b || match x.step with D.Bud l -> not (List.mem l labels) | _ -> false) false d then Some d
+  if D.fold (fun b (x : D.t) -> b || match x.step with D.Bud l -> not (List.mem l labels) | _ -> false) false d then Some d
   else
     match try_ (fun () -> Lemmas.register n.name d.D.seq (Cyclic d)) with
     | None -> prerr_endline "modal tableau: a cycle without progress"; None
@@ -495,9 +494,14 @@ and state stack m z used goals (s : Seq.t) : D.t option =
     let goals = List.map (fun (side, f) -> (side, norm_sf (subst_sf ~st:e f))) goals in
     rule s a (fun _ p -> weaken p (List.fold_right Seq.rem_ante replaced p) (state stack m z used goals))
   in
-  (* [a]p, forall[r] z on the left, at a state known; [last] if r is not a word *)
+  (* [a]p, forall[r] z on the left, at a state known; [last] if r is not a word.
+     Not if only the program says that the state fits (m.1 for [$]p, if 1 is the
+     last line) *)
   let use ~last () =
-    let at f t = if List.mem (f, t) used || not (under s m t) then None else Option.map (fun a -> (a, (f, t))) (try_ (fun () -> K.witness_l s f t)) in
+    let at f t =
+      if List.mem (f, t) used || not (under s m t) then None
+      else match try_ (fun () -> K.witness_l s f t) with Some a when a.kind <> Kernel.Program -> Some (a, (f, t)) | _ -> None
+    in
     List.find_map
       (function Lab (_, g) as f when about s m f && last = (match g with AllB (r, _, _) -> K.word_of r = None | _ -> false) -> List.find_map (at f) (known s) | _ -> None)
       (Seq.ante s)

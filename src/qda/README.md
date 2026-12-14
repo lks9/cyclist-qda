@@ -124,8 +124,8 @@ Soundness rests on `Kernel` (where rule applications are a private type),
 
 * **Strict Layer Separation:** Every rule application is tagged as *logical*,
   *program*, or *lemma* (a proved sequent under substitution and weakening).
-  The cyclic prover rejects derivations containing program rules;
-  `Symex_prover` rejects derivations containing back-links or lemmas.
+  The cyclic prover warns about derivations containing program rules;
+  `Symex_prover` makes no back-links and applies no lemmas.
 * **Acyclic Lemma Dependencies:** A lemma is registered only after its own
   derivation has been completely checked, preventing circular dependencies.
 * **Machine-Checked Derived Rules:** Rules beyond [1] are encoded as schemas

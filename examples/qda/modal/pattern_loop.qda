@@ -1,0 +1,18 @@
+// loop_pattern.qda at a loop of a program. That line 1 is the last line of LOOP
+// is not needed: the formula is valid without a program, too.
+//
+// References [n] are those of src/qda/README.md.
+
+program "../basics/reuse.repeat";
+
+// Corollary 3 of [2]: what holds at the return of the next iteration holds at
+// the return of this one
+define Cor3 := [any*](<$.#>inv -> <#>inv);
+
+// (5): each iteration keeps the invariant or returns with it
+define Keep := [any*](<0>inv -> <#>inv || <$.0>inv);
+// (7): there is a last iteration
+define Last := [any*](<0>inv -> <$*>!(<$>TRUE));
+
+assert pattern: &tar == LOOP -> ((<0>pre -> <1.0>inv) && Keep && (<0>pre && <1.#>inv -> <#>post)
+  && Last && Cor3 -> <0>pre -> <#>post);
