@@ -170,7 +170,7 @@ let theory ~hyps (s : Seq.t) : CT.theory =
         let procedure = List.map (K.tar_eq u) (Option.to_list (callee s u)) in
         ask_all procedure s (fun s -> if K.tar_of s u <> K.tar_of s m then assume_invariants ~hyps u s k else k s)
   in
-  { owns; add; check = Some (asked (Basic_assertions.question ~hyps)); stuck = (fun _ -> None) }
+  { owns; add; prove = asked (Basic_assertions.question ~hyps); modal = true }
 
 let prove f =
   let s = Lemmas.general f and w = sv Lemmas.wv in

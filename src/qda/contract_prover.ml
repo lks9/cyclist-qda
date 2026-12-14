@@ -381,7 +381,7 @@ let theory members : CT.theory =
     | Node (x, prove) -> at_node members prove (List.find (fun m -> K.tar_of s x = Some m.p.id) members) x s k
     | _ -> k s
   in
-  { owns = (fun _ -> true); add; check = Some Basic_assertions.ask; stuck = (fun _ -> None) }
+  { owns = (fun _ -> true); add; prove = Basic_assertions.ask; modal = true }
 
 (* ------------------------------------------------------------------------- *)
 (* The contracts of an assertion                                             *)

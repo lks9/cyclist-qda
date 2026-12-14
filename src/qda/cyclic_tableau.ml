@@ -47,7 +47,8 @@
    5. The theory. What is not modal logic is left to a theory ([theory]), as
       in an SMT solver. It owns formulas, which are not split into cases here;
       it adds facts at some moments, also about the next states; and it proves
-      what is left when there is no goal about iterations any more. At a new
+      what is left when there is no goal about iterations any more, or, if it
+      opens no modalities itself, where no step proves the sequent. At a new
       node, it can have facts about states below proved by the tableau, at
       new nodes or by links, and say which values get smaller on the way
       ([Node]). A path with a value that gets smaller again and again is
@@ -114,18 +115,19 @@ type moment =
     it, the values at the states known ([Basic_assertions.values]).
     - [owns f]: f is not split into cases, as the theory handles it;
     - [add]: facts that the theory proves, added to a sequent;
-    - [check]: the proof of a sequent where no goal about iterations is
-      left; [None]: nothing is left to a theory;
-    - [stuck]: the proof of a sequent where the tableau has no step left. *)
+    - [prove]: the proof of a sequent by the theory;
+    - [modal]: the theory opens modalities itself. It is asked as soon as no
+      goal about iterations is left. Otherwise the tableau opens them, and the
+      theory is asked where no step of the tableau proves the sequent. *)
 type theory = {
   owns : form -> bool;
   add : moment -> Seq.t -> (Seq.t -> D.t option) -> D.t option;
-  check : (Seq.t -> D.t option) option;
-  stuck : Seq.t -> D.t option;
+  prove : Seq.t -> D.t option;
+  modal : bool;
 }
 
-let no_theory = { owns = (fun _ -> false); add = (fun _ s k -> k s); check = None; stuck = (fun _ -> None) }
-let theory = ref no_theory
+(** The theory of the sequent being proved ([prover]). *)
+let theory = ref { owns = (fun _ -> false); add = (fun _ s k -> k s); prove = (fun _ -> None); modal = false }
 let owns f = !theory.owns f
 let add moment s k = !theory.add moment s k
 
@@ -463,10 +465,9 @@ and state stack m z used goals (s : Seq.t) : D.t option =
   Smt.step ();
   by_axiom s |? fun () ->
   let z = followed z s in
-  match !theory.check with
   (* 5. no goal about iterations is left *)
-  | Some check when z = None && not (goal_left ~owns s) -> check s
-  | _ ->
+  if !theory.modal && z = None && not (goal_left ~owns s) then !theory.prove s
+  else
   (* 2. the oldest star goal at m, opened with all its modalities; the last
      new state is followed (p may be at z.w for a word w) *)
   let goal () = if z <> None then None else List.find_opt (fun (_, f) -> about s m f) (star_goals goals s) in
@@ -531,7 +532,7 @@ and step stack m z goals (s : Seq.t) =
     (fun u ->
       attempt (fun () -> add (Enter (m, u)) s (enter stack u z goals)))
     (first @ others)
-  |? fun () -> !theory.stuck s
+  |? fun () -> if !theory.modal then None else !theory.prove s
 
 (** The node of the state u. *)
 and enter ?(smaller = []) stack u z goals (s : Seq.t) =

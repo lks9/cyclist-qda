@@ -22,18 +22,16 @@ type moment =
 (** What is not modal logic is left to a theory, as in an SMT solver.
     - [owns f]: f is not split into cases, as the theory handles it;
     - [add]: facts that the theory proves, added to a sequent;
-    - [check]: the proof of a sequent where no goal about iterations is left;
-      [None]: nothing is left to a theory;
-    - [stuck]: the proof of a sequent where the tableau has no step left. *)
+    - [prove]: the proof of a sequent by the theory;
+    - [modal]: the theory opens modalities itself. It is asked as soon as no
+      goal about iterations is left. Otherwise the tableau opens them, and the
+      theory is asked where no step of the tableau proves the sequent. *)
 type theory = {
   owns : form -> bool;
   add : moment -> Seq.t -> (Seq.t -> Deriv.t option) -> Deriv.t option;
-  check : (Seq.t -> Deriv.t option) option;
-  stuck : Seq.t -> Deriv.t option;
+  prove : Seq.t -> Deriv.t option;
+  modal : bool;
 }
-
-(** Logic alone. *)
-val no_theory : theory
 
 (** {1 The search} *)
 

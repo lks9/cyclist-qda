@@ -319,6 +319,11 @@ answers is a basic dependent assertion, proved by `Symex_prover`:
 | New lemmas and case splits by the theory | For a [contract](#contracts), the theory asks the tableau to prove it at a call, by a link or at a new node, and then assumes it there. |
 | Theory check | When no goal about iterations is left, the theory proves the rest. |
 
+Without the program (step 1 of the [cyclic
+prover](#the-cyclic-prover-assertion_prover)), the theory is only about values.
+It opens no modalities, so the tableau does all its steps first, and the theory
+is asked where none of them proves the sequent.
+
 ### Invariants
 
 For an invariant `... -> [$*.0] I`, this is Lemma 8.1 of [1]: the link goes from

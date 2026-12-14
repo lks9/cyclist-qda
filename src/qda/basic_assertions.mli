@@ -28,8 +28,8 @@ val prove_named : ?hyps:Lemmas.contract list -> ?no_reentry:int list -> label:st
 (** Adds Q(x): by the states below, or else by a question. *)
 val known_state : ?hyps:Lemmas.contract list -> st -> Seq.t -> (Seq.t -> Deriv.t option) -> Deriv.t option
 
-(** The theory of the tableau without the program: where it has no step left, it
-    asks for the values at the states known ([Symex_prover.at_known_states]). *)
+(** The theory of the tableau without the program: only the values at the states
+    known ([Symex_prover.at_known_states]). *)
 val values : Cyclic_tableau.theory
 
 (** A new name for a lemma about the assertion being proved. *)
