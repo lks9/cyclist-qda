@@ -61,9 +61,7 @@ let rec bodies_in f =
     there, are added. *)
 let assume_invariants ~hyps (x : st) (s : Seq.t) k =
   (* an antecedent: each part is there, or is proved without links *)
-  let rec implied (s : Seq.t) =
-    close s |? fun () ->
-    match FS.elements s.succ with [ (Lab (_, And _) as f) ] -> all s (K.prop_r s f) implied | _ -> Basic_assertions.prove ~hyps s
+  let implied (s : Seq.t) = by_axiom s |? fun () -> Basic_assertions.prove ~hyps s
   in
   let invariant (s : Seq.t) ({ name = n; form = f; _ } : Lemmas.about) =
     match (f, try_ (fun () -> K.lemma s n ~st:[ (Lemmas.wv, x) ] ~lv:[])) with

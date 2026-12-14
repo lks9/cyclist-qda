@@ -20,31 +20,7 @@ let instance_at name (f : form) (x : st) : D.t option =
           all s app (fun p ->
               let q = mkQ x in
               cut_with p q
-                ~first:(fun p1 ->
-                  (* decompose the antecedent until Q(x) *)
-                  (* each step decomposes the finite antecedent or adds
-                     Q of a prefix: it ends without a bound *)
-                  let rec dec p =
-                      close p
-                      |? (fun () -> match prefix_step p with Some a -> all p a dec | None -> None)
-                      |? fun () ->
-                      match
-                        FS.elements p.ante
-                        |> List.find_map (fun g ->
-                               if is_rigid_sf g || isQ g then None
-                               else
-                                 match g with
-                                 | Lab (_, (And _ | Not _)) -> try_ (fun () -> K.prop_l p g)
-                                 | Lab (_, (ExB _ | Dia _)) -> try_ (fun () -> K.binder_l ~fresh:(fresh p "r") p g)
-                                 | _ -> None)
-                      with
-                      | Some a -> all p a dec
-                      | None ->
-                          (* Q(x) from @x &tar == F needs tar-Q, a program
-                             rule: a basic dependent assertion *)
-                          Basic_assertions.prove ~label:".state" p
-                  in
-                  dec p1)
+                ~first:(Basic_assertions.prove ~label:".state")
                 (fun p2 ->
                   Lemmas.apply p2 name [ (Lemmas.wv, x) ] (function
                     | [ p3 ] -> (

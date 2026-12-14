@@ -1113,7 +1113,9 @@ let prove ?no_reentry:(ids = []) (s : Seq.t) : D.t option =
   Hashtbl.reset failed;
   Hashtbl.reset inst_memo;
   nodes := 0;
-  let r = se [] s in
+  (* first without execution: what is known about the values may be enough *)
+  let values = if Seq.rigid s.succ = [] then None else Option.map (D.axiom s) (try_ (fun () -> K.arith s)) in
+  let r = match values with Some d -> Some d | None -> se [] s in
   Smt.note_max "symex nodes of a basic dependent assertion" !nodes;
   current := None;
   match r with

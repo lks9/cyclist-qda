@@ -280,29 +280,16 @@ let known_state ?hyps (x : st) (s : Seq.t) k =
     | Some t -> all s (K.prefix s t x) k
     | None -> cut_with s (mkQ x) ~first:(fun p -> prove ?hyps ~focus:[ mkQ x ] ~label:".state" p) k
 
-(** A sequent without iterations is one question. Its propositional structure
-    is opened and exists<w> in the succedent gets the state named by w, but
-    the other modalities are left to [Symex_prover]. It is asked with the contracts,
-    or else without them: a contract hides the body, where the goal may be. *)
+(** A sequent without iterations is one question for each part of the goal (/\):
+    A -> B is opened, as A says which contracts matter, and exists<w> gets the
+    state named by w. All else is left to [Symex_prover]. It is asked with the
+    contracts, or else without them: a contract hides the body, where the goal
+    may be. *)
 let rec question ?hyps (s : Seq.t) : D.t option =
-  let open_ side f =
-    match (f, side) with
-    | Lab (_, (And _ | Iff _)), `L when not (is_rigid_sf f) -> try_ (fun () -> K.prop_l s f)
-    | Lab (_, Imp _), `R when not (is_rigid_sf f) -> try_ (fun () -> K.imp_r s f)
-    | Lab (_, (And _ | Iff _ | Or _ | Not _)), `R when not (is_rigid_sf f) -> try_ (fun () -> K.prop_r s f)
-    | Lab (_, AllI _), `R when not (is_rigid_sf f) -> try_ (fun () -> K.binder_r ~fresh:(fresh s "k") s f)
-    | Lab (t, ExB (r, _, _)), `R when not (isQ f) -> Option.bind (K.word_of r) (fun w -> try_ (fun () -> K.witness_r s f (st_append t w)))
-    | _ -> None
-  in
-  (* the state that exists<w> names *)
-  let state = function
-    | Lab (t, ExB (r, _, _)) as f when not (isQ f) ->
-        Option.bind (K.word_of r) (fun w ->
-            let q = mkQ (st_append t w) in
-            if FS.mem q s.ante then None else cut_with s q ~first:(fun p -> prove ?hyps ~focus:[ q ] ~label:".state" p) (question ?hyps))
-    | _ -> None
-  in
-  close s |? fun () ->
-  match List.find_map (open_ `L) (Seq.ante s) |? fun () -> List.find_map (open_ `R) (Seq.succ s) with
-  | Some a -> all s a (question ?hyps)
-  | None -> List.find_map state (Seq.succ s) |? fun () -> ask ?hyps s
+  match Seq.succ s with
+  | [ (Lab (x, Imp _) as f) ] -> step_by s (fun s -> K.imp_r s f) (fun s -> antecedent x s (question ?hyps))
+  | [ (Lab (_, (And _ | Iff _)) as f) ] when not (is_rigid_sf f) -> all s (K.prop_r s f) (question ?hyps)
+  | [ (Lab (t, ExB (r, _, _)) as f) ] when not (isQ f) && K.word_of r <> None ->
+      let u = st_append t (Option.get (K.word_of r)) in
+      known_state ?hyps u s (fun s -> step_by s (fun s -> K.witness_r s f u) (question ?hyps)) |? fun () -> ask ?hyps s
+  | _ -> by_axiom s |? fun () -> ask ?hyps s

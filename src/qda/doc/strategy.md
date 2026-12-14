@@ -570,8 +570,9 @@ membership `x in t.(any*)` is kept in the leaf for splitting in
 
 ## Symbolic Execution (`Symex_prover`)
 
-`Symex_prover` proves each basic dependent assertion via a finite derivation
-using a single-pass, non-backtracking search:
+`Symex_prover` first asks Z3 whether the values at the states known are enough.
+If not, it proves the basic dependent assertion via a finite derivation using a
+single-pass, non-backtracking search:
 
 1. **Invertible decomposition:** Applies invertible logical rules.
 2. **Box instantiation:** Instantiates antecedent boxes `[alpha]` at the known

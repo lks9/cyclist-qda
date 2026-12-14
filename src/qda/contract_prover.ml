@@ -176,7 +176,7 @@ let assume_variants m x facts (s : Seq.t) k =
               match try_ (fun () -> K.lemma q n ~st:[ (Lemmas.wv, x) ] ~lv:[]) with
               | Some ({ prems = [ (p, _, _) ]; _ } as l) ->
                   Option.bind (try_ (fun () -> K.imp_l p (lab x f))) (fun i ->
-                      all p i (fun p -> close p |? fun () -> Basic_assertions.prove { p with succ = FS.singleton (lab x a) } |> fun d -> Option.bind d (fun d -> weaken p d.D.seq (fun _ -> Some d)))
+                      all p i (fun p -> by_axiom p |? fun () -> Basic_assertions.prove { p with succ = FS.singleton (lab x a) } |> fun d -> Option.bind d (fun d -> weaken p d.D.seq (fun _ -> Some d)))
                       |> Option.map (fun d -> (lab x b, q, D.rule q l [ d ])))
               | _ -> None)
           | _ -> None
@@ -228,7 +228,7 @@ let by_spec name x (s : Seq.t) k =
                 let only = { p1 with succ = FS.diff p1.succ s.succ } in
                 let only = if FS.is_empty only.succ then p1 else only in
                 Option.bind (weaken p1 only premise) (fun d1 ->
-                    Option.map (fun d2 -> [ D.rule p a [ d1; d2 ] ]) (close p2 |? fun () -> Basic_assertions.prove p2))
+                    Option.map (fun d2 -> [ D.rule p a [ d1; d2 ] ]) (by_axiom p2 |? fun () -> Basic_assertions.prove p2))
             | _ -> None)
         | _ -> None)
     | _ -> None)

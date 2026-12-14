@@ -18,8 +18,8 @@ val prove :
     where the goal may be. *)
 val ask : ?hyps:Lemmas.contract list -> Seq.t -> Deriv.t option
 
-(** The same for a sequent that is not opened yet: its propositional structure
-    is, and exists<w> on the right gets the state named by w. *)
+(** The same for a sequent that is not opened yet: one question for each part of
+    the goal, where exists<w> gets the state named by w. *)
 val question : ?hyps:Lemmas.contract list -> Seq.t -> Deriv.t option
 
 (** Proves exactly this sequent as a lemma; its name. *)

@@ -57,21 +57,6 @@ let cut_with (s : Seq.t) f ~first k =
 let cut_arith (s : Seq.t) f k =
   cut_with s f ~first:(fun p1 -> Option.map (D.axiom p1) (try_ (fun () -> K.arith ~goals:[ (match f with Lab (_, g) -> g | _ -> Tru) ] p1))) k
 
-(** prefix: Q of the syntactic prefixes and of the sources of memberships. *)
-let prefix_step (s : Seq.t) =
-  FS.elements s.ante
-  |> List.find_map (fun f ->
-         match destQ f with
-         | Some x -> (
-             let syn = match K.split_last x with Some (t, _) when not (Seq.hasQ s t) -> try_ (fun () -> K.prefix s x t) | _ -> None in
-             syn
-             |? fun () ->
-             FS.elements s.ante
-             |> List.find_map (function
-                  | Mem (a, b, _) when a = x && not (Seq.hasQ s b) -> try_ (fun () -> K.prefix s x b)
-                  | _ -> None))
-         | None -> None)
-
 (** The antecedent of a contract at x, split into its parts. *)
 let rec antecedent x (s : Seq.t) k =
   let part = function
