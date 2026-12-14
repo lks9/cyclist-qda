@@ -2,7 +2,7 @@
 # then the assertions that are proved (all others must fail).
 tutorial/deposit.qda: pos
 tutorial/withdraw.qda: exactBalance noUnauthDispense
-tutorial/wallet.qda: payWhenCovered balInv balStrictlyDecreases
+tutorial/wallet.qda: payWhenCovered balPost balStrictlyDecreases
 basics/min.qda: aRes bRes implicit anyStep minPost
 basics/max_fixed.qda: max3res max0res implicit
 interactive/cinema.qda: dscdReg dscdJun dscdSen ppRegularNext ppJuniorNext implicit
@@ -11,13 +11,13 @@ interactive/atm.qda: authRet authOk authCard oneDispense payCash payDown withdra
 interactive/atm_live.qda: authEnds alive
 interactive/dice.qda: onceRange oneRoll loopInv loopEnd loopWin loopOnly gameWin
 basics/foo.qda: fooPost fooFromPrint
-sorting/insertion_sort.qda: sortPost sortLoopInv insertInv insertPost
-sorting/selection_sort.qda: selSort selPerm minInv ssSorted ssPerm
-basics/twice.qda: outerInv idOuterInv innerInv idInnerInv innerRet sortPost idInnerRet idPost twiceIdem
-sorting/qsort.qda: plInv partBounds partFrame partPerm partSplit qsKept qsSort
-sorting/qselect.qda: plInv partBounds partFrame partPerm partSplit partLow partHigh qlBounds qlPerm qlPart qselPost
-arith/gcd.qda: gcdRet
-arith/gcd_helper.qda: gcdRet
+sorting/insertion_sort.qda: insertSort insertKeep loopSort loopPerm sortPost
+sorting/selection_sort.qda: minPost selSort selPerm ssSorted ssPerm
+basics/twice.qda: insertSort loopSort sortPost insertId loopId idPost twiceIdem
+sorting/qsort.qda: ploopSplit ploopKeep partBounds partFrame partPerm partSplit qsKept qsSort
+sorting/qselect.qda: ploopSplit ploopKeep partBounds partFrame partPerm partSplit partLow partHigh loopPerm loopPart qselPost
+arith/gcd.qda: gcdVar gcdRet
+arith/gcd_helper.qda: gcdVar gcdRet
 arith/gcd_mod.qda: euclidRet gcdRet
 arith/isqrt.qda: bisectRet isqrtRet
 libraries/tree_count.qda: countPost childrenPost
@@ -31,29 +31,30 @@ libraries/fold.qda: foldBody
 libraries/fold_range.qda: loopPost loopKeep loopBound rangePost rangeBound
 libraries/count_compositions.qda: stepPost countPost
 libraries/sum_twice.qda: twicePost
-sorting/cmp_sort.qda: cmpSpec cOuterInv cInnerInv cInnerRet cSortPost
-libraries/adt_sort.qda: aOuterInv aInnerInv aInnerRet adtSortBody
+sorting/cmp_sort.qda: cmpSpec insertSort insertKeep loopSort loopPerm cSortPost
+libraries/adt_sort.qda: insertSort insertKeep loopSort loopPerm adtSortBody
 libraries/adt_sort_asc.qda: ordTrans ordTotal cmpPost adtSortPost
 libraries/adt_sort_desc.qda: ordTrans ordTotal cmpPost adtSortPost
 basics/mutual.qda: fDouble gDouble
 basics/unroll.qda: recEnds
 basics/unroll_long.qda: countEnd
 arith/ackermann.qda: ackGt acknGt
-sorting/bubble_sort.qda: passInv passPerm bubInv bubPerm bsSorted bsPerm
+sorting/bubble_sort.qda: bubPost passSort bubPerm passPerm bsSorted bsPerm
 sorting/one_pass_max.qda: passMax
 sorting/one_pass_perm.qda: swapPerm passPerm
-sorting/mergesort.qda: hlInv halfPost mlInv clInv mergePost msSort
+sorting/mergesort.qda: hloopPost halfPost mloopPost cloopPost mergePost msSort
 
 # negative tests: buggy programs or wrong assertions
 basics/max.qda: max0res implicit
 basics/negative/min_wrong.qda:
-sorting/negative/wrongcmp.qda:
-sorting/negative/noswap.qda:
+sorting/negative/wrongcmp.qda: insertKeep loopPerm
+sorting/negative/noswap.qda: insertSort loopSort
 sorting/negative/noinc.qda:
+sorting/negative/pos0.qda: insertSort insertKeep loopSort loopPerm
 sorting/negative/wrong_post.qda:
-sorting/negative/sel_noswap.qda:
+sorting/negative/sel_noswap.qda: minPost selPerm ssPerm
 sorting/negative/sel_minbound.qda:
-sorting/negative/sel_weak_invariant.qda:
+sorting/negative/sel_weak_invariant.qda: minPost selPerm ssPerm
 basics/negative/twice_wrong.qda:
 sorting/negative/qsort_loop.qda:
 arith/negative/gcd_noterm.qda:
@@ -81,8 +82,8 @@ interactive/negative/dice_wrongidx.qda:
 interactive/negative/dice_offbyone.qda:
 basics/negative/foo_noprint.qda:
 basics/negative/foo_nobreak.qda:
-sorting/negative/cmp_wrongcmp.qda:
+sorting/negative/cmp_wrongcmp.qda: insertKeep loopPerm
 libraries/negative/adt_wrongcmp.qda: ordTotal ordTrans
-libraries/negative/adt_wrongrely.qda:
-sorting/negative/merge_wrongcmp.qda:
+libraries/negative/adt_wrongrely.qda: insertKeep loopPerm
+sorting/negative/merge_wrongcmp.qda: hloopPost halfPost cloopPost
 

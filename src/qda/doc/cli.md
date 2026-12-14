@@ -46,7 +46,7 @@ When running `cyclist qda prove FILE`, Cyclist prints results in four stages:
 2. **Imported File Status:** Prints `FILE: VERIFIED (checksum)` if a matching
    `.verified` record exists, or `FILE: UNVERIFIED` otherwise.
 3. **Per-Assertion Results:** Each assertion is reported with its elapsed
-   time (including lemma times for assertions with loop records; `--stats`
+   time (`--stats`
    also adds search steps and Z3 `rlimit`, e.g.,
    `(4771 ms, 12289 steps, rlimit 5.4M)`):
    * `NAME: PROVED (340 ms)` — Proof succeeded.
@@ -93,9 +93,6 @@ When running `cyclist qda prove FILE`, Cyclist prints results in four stages:
   symbolic executions).
 * **Search trace (`--trace`):** Streams search progress to `stderr`,
   including where a search fails.
-* **Cut-off lemmas:** After a lemma is cut off by `--steps` or `--timeout`, an
-  assertion that is not proved is also reported as `TIMEOUT`, as it may lack
-  the lemma.
 
 ---
 
@@ -117,11 +114,9 @@ have been too small, or the prover may need a helper assertion. In order:
    ```
 
    * `loop L: entered again N times` with a growing `N`: the loop is unrolled
-     because no invariant or contract fits. The warning (`--unroll-warn`)
-     shows this early. State an invariant (step 4), or a stronger one.
-   * `search: ..., at depth N` with a growing `N`: the cyclic search finds no
-     cycle. The invariant may not be preserved, or no term decreases at the
-     recursive calls.
+     because no contract fits: there is none, its precondition does not hold
+     here, or it was not proved. The warning (`--unroll-warn`) shows this early.
+     State a contract (step 4), or one with a weaker precondition.
 2. **Limits named after `FAILED`:** `NAME: FAILED (761 ms; --unroll)` lists
    the limits the search hit. Raise them or leave them out; to keep a setting
    with the file, put it in an `options` line
@@ -141,12 +136,12 @@ have been too small, or the prover may need a helper assertion. In order:
      A missing fact there points to a missing hypothesis.
 4. **Add a helper:** State what is missing as an `assert_helper` in the same
    file. It is proved like an assertion and used for the others, but not
-   exported by `use_proved`:
-   * a loop invariant `&tar == F && <0>pre -> [i.$*.0] I` for the loop
-     called at line `i`, if the loop does not keep the facts the proof needs
-     (see [strategy.md](strategy.md#loop--recursion-records-plan));
-   * a contract `&tar == G && <0>pre -> <#>post` of a called procedure `G`,
-     if the proof needs a fact about `G` that no assertion states;
+   exported by `use_proved`. It must stand before the assertions that need it:
+   * a contract `&tar == G && <0>pre -> <#>post` of a called procedure or
+     loop `G`; for a loop, `pre` must hold at the start of every iteration
+     (see [specification.md](specification.md#contracts--invariants));
+   * a stronger `post`, if the proof needs a fact about `G` that no assertion
+     states, e.g. what `G` does not change;
    * a variant assertion, if termination is not found
      ([specification.md](specification.md#termination-variants)).
 5. **Imported file unverified:** For `FAILURE (… | FILE.qda unverified)`, prove
@@ -173,7 +168,7 @@ importance.)* Those under *Limits* may also be given in the input file
 | Option | Output |
 | :--- | :--- |
 | `--proofs` | Print the derivation of each proved assertion and every lemma it depends on. |
-| `--stats` | Print steps and solver units per assertion, plus summary statistics after the results (basic dependent assertions, solver calls, search rounds, limits hit and their counts, and the largest depths, nodes and unrolled iterations reached). |
+| `--stats` | Print steps and solver units per assertion, plus summary statistics after the results (basic dependent assertions, solver calls, limits hit and their counts, and the largest numbers of nodes and unrolled iterations reached). |
 
 ### Debugging
 
@@ -182,9 +177,7 @@ importance.)* Those under *Limits* may also be given in the input file
 | Option | Output |
 | :--- | :--- |
 | `--trace` | Print the proof search on `stderr`, including where it fails. |
-| `--trace-cyclic` | Print every rule application of Cyclist's proof searches on `stderr`. |
 | `--smt-dump DIR` | Write every query of the arithmetic oracle as files in `DIR`. |
-| `--records` | Print the loop records that `Plan` reads from the assertions (loop, invariant, exit assertion, variants). |
 
 ### Limits
 
@@ -196,8 +189,8 @@ finds a proof, has tried everything, or is stopped. All limits but
 | :--- | :--- | :--- |
 | `--unroll N` | *none* | Max frames that symbolic execution enters again (loop iterations and recursive calls), per procedure. An assertion that needs more is `FAILED`. |
 | `--unroll-warn N` | `10` | Print a warning on `stderr` when a procedure is entered again for the `N`th time (once per assertion and procedure; `0`: never). It does not limit the search. |
-| `--steps N` | *none* | Max steps per assertion and per contract/invariant lemma of a loop or recursion (search steps, cyclic rule applications, symbolic execution steps, member matching, and solver queries). An assertion that needs more is `TIMEOUT`. |
-| `--timeout S` | *none* | Max seconds per assertion (and per lemma, as with `--steps`). |
+| `--steps N` | *none* | Max steps per assertion (search steps, rule applications, symbolic execution steps, member matching, and solver queries). An assertion that needs more is `TIMEOUT`. |
+| `--timeout S` | *none* | Max seconds per assertion. |
 | `--rlimit N` | `1000000` | Z3 resource limit (`rlimit`) per solver query. Z3 may not end on a query without it; a query that reaches it counts as not proved. |
 
 ---

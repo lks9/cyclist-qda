@@ -1,9 +1,9 @@
 // Quicksort (Lomuto partitioning) with dependent assertions.
 //
-// A contract of the helper PART (four parts), whose loop
-// PLOOP (called in line 4) has an invariant anchored in PART. STEP and SWAP
-// are loop-free and executed. QSORT is recursive: its assertions are used
-// at the recursive calls, with a generated variant.
+// A contract of the helper PART (four parts) and two of its loop PLOOP
+// (called in line 4). STEP and SWAP are loop-free and executed. QSORT is
+// recursive: its assertions are used at the recursive calls; the variant is
+// read off the exit condition.
 
 program "quick.repeat";
 
@@ -25,11 +25,15 @@ define HiKept := (forall k. (@old lo <= k && k < @old hi -> @old (a[k]) <= @old 
 define partPre := &tar == PART && <0>(0 <= lo && lo < hi);
 define qsPre :=   &tar == QSORT && <0>(0 <= lo && lo <= hi);
 
-// the partitioning loop of PART (line 4), at the start of every iteration
-assert_helper plInv: partPre -> exists<0> old. [4] exists<0> e.
-  [$*.0](lo == @e lo && h == @e h && piv == @e piv
-         && 0 <= lo && lo <= i && i <= j && j <= h && Below(lo, i, piv) && Above(i, j, piv)
-         && Perm(a, @e a, 0, h) && DownE(lo) && UpE(h) && Perm(a, @e a, lo, h));
+// the partitioning loop of PART: a[lo..i) is below piv, a[i..j) is not
+define PloopPre := 0 <= lo && lo <= i && i <= j && j <= h;
+assert_helper ploopSplit: &tar == PLOOP && <0>(PloopPre && Below(lo, i, piv) && Above(i, j, piv))
+  -> exists<0> e. <#>(Below(@e lo, i, @e piv) && Above(i, @e h, @e piv));
+
+// it only permutes a[lo..h)
+assert_helper ploopKeep: &tar == PLOOP && <0>PloopPre
+  -> exists<0> e. <#>(@e lo <= i && i <= @e h && Perm(a, @e a, 0, @e h) && DownE(@e lo) && UpE(@e h)
+                      && Perm(a, @e a, @e lo, @e h));
 
 // the contract of PART, in four parts: p is in [lo, hi), a is unchanged
 // outside a[lo..hi), a permutation inside, and partitioned around a[p]

@@ -48,35 +48,16 @@ let print_stats () =
     Printf.printf "basic dependent assertions: %d cache hits, %d misses (%d of them alpha-repeats), %d not proved; symex %.1f s\n"
       !st_basic_hits !st_basic_misses !st_basic_alpha !st_basic_failed !st_symex_time;
     Printf.printf "z3: %d calls, %d cache hits, %.1f s\n" !Smt.calls !Smt.cache_hits !Smt.solver_time;
-    let running =
-      match !st_search_start with
-      | Some (t0, n0) ->
-          let done_ = List.fold_left (fun a (_, n, _) -> a + n) 0 !st_rounds in
-          let cur = List.length !st_rounds + 1 in
-          [ (!st_search_what ^ " (stopped)", Unix.gettimeofday () -. t0, List.rev ((cur, !cctr - n0 - done_, nan) :: !st_rounds), false) ]
-      | None -> []
-    in
-    st_searches := running @ !st_searches;
-    Printf.printf "cyclist searches: %d\n" (List.length !st_searches);
-    List.iter
-      (fun (w, t, rs, ok) ->
-        let n = List.fold_left (fun a (_, k, _) -> a + k) 0 rs in
-        Printf.printf "  %-55s %7.1f s %8d nodes  %s\n" w t n (if ok then "proof at depth " ^ string_of_int (List.length rs) else "none");
-        if t > 1.0 then
-          Printf.printf "    rounds (depth: nodes, s): %s\n"
-            (String.concat "  " (List.filter_map (fun (d, k, ts) -> if k > 0 then Some (Printf.sprintf "%d: %d, %.1f" d k ts) else None) rs)))
-      (List.rev !st_searches);
     (* the limits: how often each was hit, and the largest values seen *)
     let hits = List.map (fun k -> (k, Hashtbl.find Smt.hits_total k)) (List.sort compare (List.of_seq (Hashtbl.to_seq_keys Smt.hits_total))) in
     Printf.printf "limits hit: %s\n" (if hits = [] then "none" else String.concat ", " (List.map (fun (k, n) -> Printf.sprintf "%s %d" k n) hits));
     Printf.printf "largest values: %s\n%!"
       (String.concat ", " (List.map (fun (k, v) -> Printf.sprintf "%s %d" k v) (List.sort compare (List.of_seq (Hashtbl.to_seq Smt.maxima))))))
 
-let run file recursive trace print trace_cyclic print_stats_opt smt_dump show_records steps timeout solver_rlimit unroll unroll_warn =
+let run file recursive trace print print_stats_opt smt_dump steps timeout solver_rlimit unroll unroll_warn =
   Symex.max_iterations := Option.value ~default:max_int unroll;
   Symex.warn_iterations := unroll_warn;
   stats := print_stats_opt;
-  Logic.c_debug := trace_cyclic;
   (* stopped from outside (Ctrl-C, kill, the timeout of a test suite): where
      the proof was *)
   let started = ref false in
@@ -143,15 +124,6 @@ let run file recursive trace print trace_cyclic print_stats_opt smt_dump show_re
     (fun (g, path) ->
       if Parse.is_verified path then Printf.printf "%s: VERIFIED (checksum)\n%!" g else Printf.printf "%s: UNVERIFIED\n%!" g)
     read;
-  (* assumptions are not proved: no loop records from them *)
-  let recs = Plan.records inp.program (List.filter (fun (g : Parse.goal) -> not g.gassume) inp.goals) in
-  if show_records then
-  List.iter
-    (fun (r : Plan.record) ->
-      Printf.printf "record %s: loop of %s, invariant %s, exit %s, variants %s\n%!" r.rname r.g.name (string_of_form r.chi)
-        (match r.ret with Some f -> string_of_form f | None -> "-")
-        (String.concat ", " (List.map string_of_term r.variants)))
-    recs;
   Logic.steps := steps;
   Logic.timeout := timeout;
   Smt.rlimit := solver_rlimit;
@@ -173,7 +145,7 @@ let run file recursive trace print trace_cyclic print_stats_opt smt_dump show_re
        let now = !Symex.assertion in
        now :: List.filter (( <> ) now) left);
   started := true;
-  Logic.run recs inp.goals ~report:(fun g d (c : Logic.cost) ->
+  Logic.run inp.goals ~report:(fun g d (c : Logic.cost) ->
       reported := g.gname :: !reported;
       (match d with Logic.Proved _ -> incr n_proved | Logic.Failed -> incr n_failed | Logic.Timed_out _ -> incr n_timed_out);
       match d with
@@ -238,22 +210,13 @@ let cmd =
   let output = "OUTPUT OPTIONS" and debug = "DEBUGGING OPTIONS" and limits = "LIMITS" in
   let file = Arg.(required & pos 0 (some file) None & info [] ~docv:"FILE" ~doc:"A QDA input file (.qda), with the program it names.") in
   let trace = Arg.(value & flag & info [ "trace" ] ~docs:debug ~doc:"Print the search on stderr, also where it fails.") in
-  let trace_cyclic =
-    Arg.(value & flag & info [ "trace-cyclic" ] ~docs:debug ~doc:"Print every rule application of Cyclist's proof searches on stderr.")
-  in
   let print_stats_opt =
     Arg.(
       value & flag
       & info [ "stats" ] ~docs:output
           ~doc:
             "Print the steps and solver units of each assertion, and statistics after the results: basic dependent \
-             assertions, solver calls, every search with its rounds, the limits hit and the largest values reached.")
-  in
-  let show_records =
-    Arg.(
-      value & flag
-      & info [ "records" ] ~docs:debug
-          ~doc:"Print the loop records that the planner reads from the assertions: the loop, its invariant, exit assertion and variants.")
+             assertions, solver calls, the limits hit and the largest values reached.")
   in
   let smt_dump =
     Arg.(value & opt (some string) None & info [ "smt-dump" ] ~docv:"DIR" ~docs:debug ~doc:"Write every query of the arithmetic oracle to the directory $(docv).")
@@ -270,8 +233,8 @@ let cmd =
       & opt (some int) None
       & info [ "steps" ] ~docv:"N" ~docs:limits
           ~doc:
-            "The budget of each assertion (and of each contract and invariant lemma of a loop or recursion) in steps of \
-             the proof search (a search step, a rule application of the cyclic search, a step of symbolic execution \
+            "The budget of each assertion in steps of \
+             the proof search (a search step, a rule application of the tableau, a step of symbolic execution \
              or of the matching of a member, a solver query): an assertion not proved within it is $(b,TIMEOUT), one whose search \
              ends without a proof $(b,FAILED). Without it, there is no limit.")
   in
@@ -281,7 +244,7 @@ let cmd =
       & opt (some float) None
       & info [ "timeout" ] ~docv:"SECONDS" ~docs:limits
           ~doc:
-            "The time of each assertion (and of each contract and invariant lemma), as with $(b,--steps): $(b,TIMEOUT) \
+            "The time of each assertion, as with $(b,--steps): $(b,TIMEOUT) \
              if not proved within it. Unlike the steps, it depends on the speed of the machine.")
   in
   let solver_rlimit =
@@ -341,7 +304,7 @@ let cmd =
           ]
          @ man))
     Term.(
-      const run $ file $ recursive $ trace $ print $ trace_cyclic $ print_stats_opt $ smt_dump $ show_records $ steps $ timeout $ solver_rlimit $ unroll $ unroll_warn)
+      const run $ file $ recursive $ trace $ print $ print_stats_opt $ smt_dump $ steps $ timeout $ solver_rlimit $ unroll $ unroll_warn)
 
 let rules () =
   List.iter (fun sc -> print_endline (Kernel.string_of_schema sc)) (Derived.check_fixed ())

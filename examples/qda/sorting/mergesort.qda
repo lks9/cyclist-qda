@@ -1,6 +1,7 @@
 // Merge sort with dependent assertions: sortedness and the frame. The
-// loops HLOOP, MLOOP and CLOOP have invariants anchored in their callers;
-// PICK and TRYL are loop-free and executed; MSORT is recursive.
+// loops HLOOP, MLOOP and CLOOP have contracts, that of MLOOP is stated at its
+// call in MERGE (p is the entry of MERGE); PICK and TRYL are loop-free and
+// executed; MSORT is recursive.
 
 program "mergesort.repeat";
 
@@ -13,29 +14,28 @@ define mergePre := &tar == MERGE && <0>(lo < mid && mid < hi
                        && Sorted(a, lo, mid) && Sorted(a, mid, hi));
 define msPre    := &tar == MSORT && <0>(0 <= lo && lo <= hi);
 
-// HLOOP (line 2 of HALF), at the start of every iteration
-assert_helper hlInv: halfPre -> exists<0> old. [2] exists<0> e.
-  [$*.0](@old lo <= m && m <= k && k <= @old hi && m - @old lo == @old hi - k);
+// HLOOP (line 2 of HALF) moves m and k to the middle
+assert_helper hloopPost: &tar == HLOOP && <0>(m <= k) -> exists<0> e.
+  <#>(@e m <= m && m <= @e k && (@e m + 1 < @e k -> @e m < m && m < @e k));
 
 // the contract of HALF
 assert_helper halfPost: halfPre -> exists<0> old. <#>(@old lo < m && m < @old hi);
 
-// MLOOP (line 3 of MERGE): b[lo..k) is sorted and not larger than the heads
-assert_helper mlInv: mergePre -> exists<0> old. [3] exists<0> e.
-  [$*.0](@old lo <= i && i <= mid && mid <= j && j <= hi && k == i + j - mid
-         && mid == @old mid && hi == @old hi
-         && Sorted(a, @old lo, mid) && Sorted(a, mid, hi)
-         && Sorted(b, @old lo, k)
-         && (@old lo < k && i < mid -> b[k-1] <= a[i])
-         && (@old lo < k && j < hi -> b[k-1] <= a[j])
-         && forall k. (a[k] == @old (a[k])));
+// MLOOP (line 3 of MERGE): if b[lo..k) is sorted and not larger than the heads,
+// then b[lo..hi) is sorted at the end
+assert_helper mloopPost: &tar == MERGE -> exists<0> p.
+  [3](&tar == MLOOP
+      && <0>(@p lo <= i && i <= mid && mid <= j && j <= hi && k == i + j - mid
+             && Sorted(a, @p lo, mid) && Sorted(a, mid, hi) && Sorted(b, @p lo, k)
+             && (@p lo < k && i < mid -> b[k-1] <= a[i])
+             && (@p lo < k && j < hi -> b[k-1] <= a[j]))
+      -> exists<0> e. <#>Sorted(b, @p lo, @e hi));
 
-// CLOOP (line 5 of MERGE): a[lo..i) is a copy of b[lo..i)
-assert_helper clInv: mergePre -> exists<0> old. [5] exists<0> e.
-  [$*.0](@old lo <= i && i <= hi && hi == @old hi
-         && Sorted(b, @old lo, @old hi)
-         && (forall k. (@old lo <= k && k < i -> a[k] == b[k]))
-         && Down(@old lo) && Up(@old hi));
+// CLOOP (line 5 of MERGE) copies b[i..hi) to a and keeps the rest of a
+assert_helper cloopPost: &tar == CLOOP && <0>(i <= hi) -> exists<0> e.
+  <#>((forall k. (@e i <= k && k < @e hi -> a[k] == @e (b[k])))
+      && (forall k. (k < @e i -> a[k] == @e (a[k])))
+      && (forall k. (@e hi <= k -> a[k] == @e (a[k]))));
 
 // the contract of MERGE
 assert_helper mergePost: mergePre -> exists<0> old.

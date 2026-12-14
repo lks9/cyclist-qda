@@ -559,7 +559,9 @@ let return_ (s : Seq.t) (rho : st) =
   in
   match r with Some t -> expand s "return" [ mkQ t ] | None -> fail "return"
 
-let root (s : Seq.t) = expand s "root" [ mkQ eps ]
+let root (s : Seq.t) =
+  if Seq.hasQ s eps then fail "root: nothing new";
+  mk_app s "root" [ Seq.add_ante [ mkQ eps ] s ]
 
 (** tar-Q (Fig. 4 of [1]): @tau tar = G gives Q(tau). *)
 let tar_q (s : Seq.t) tau =

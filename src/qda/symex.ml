@@ -237,6 +237,13 @@ let rec entry_antecedent = function
     says how the frame ends: its consequent has a diamond. A hypothesis with
     boxes only (such as a variant assertion about the frame being executed)
     just adds facts. *)
+let rec into_call = function
+  | RLet (L i) -> i > 0
+  | RSeq (RStar _, b) -> into_call b
+  | RSeq (a, _) -> into_call a
+  | RAlt (a, b) -> into_call a && into_call b
+  | _ -> false
+
 let rec has_dia ?(ending = false) f =
   let has_dia = has_dia ~ending in
   match f with
@@ -245,6 +252,8 @@ let rec has_dia ?(ending = false) f =
      frame") where the sequent is about how the frame ends ([ending]: no
      goal state strictly inside it but its return), as a loop contract *)
   | (Box (RStar RAny, _) | AllB (RStar RAny, _, _)) when ending -> true
+  (* below a path into a call: how the frames there end *)
+  | Box (r, _) | AllB (r, _, _) when into_call r -> false
   | And (a, b) | Or (a, b) | Imp (a, b) | Iff (a, b) -> has_dia a || has_dia b
   | Not a | ExI (_, a) | AllI (_, a) | At (_, a) -> has_dia a
   | ExB (_, _, a) | AllB (_, _, a) | Box (_, a) -> has_dia a

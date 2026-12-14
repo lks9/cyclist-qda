@@ -4,33 +4,25 @@ References `[n]` refer to [../README.md](../README.md#references).
 
 ---
 
-## Unifying Invariant Search with Recursion Search
+## Finding Loop Contracts
 
-Currently, assertions over all loop iterations (`[$*.0] chi`) are proved via
-a dedicated invariant lemma (Lemma 8.1 of [1]). The recursion search could
-prove these directly as well—using `[$*.0] chi` as the goal and the
-membership `u in z.$*` as the progressing thread (a variant would require
-termination). Because this produces the same cycle as Lemma 8.1, it would
-move the cycle into the recursion search rather than eliminate it.
+The contract of a loop must be stated. It could be derived from an invariant
+and the exit condition in simple cases, but not what the loop leaves unchanged.
 
 ---
 
-## Role of Variant Assertions
+## Names from Further Up
 
-None of the positive examples currently require a manual variant assertion
-(`gcd.qda` is proved automatically via per-path parameter decrease); only the
-negative test `gcd_noterm.qda` still uses one. Variant assertions remain
-supported as user hints for termination measures that automatic inference
-does not discover.
+The contract of an inner loop can name values of the procedure that
+calls it, but not of the caller of this one: the proof is about any frame of
+the procedure and does not know where it was called from. Keeping the position
+of the frame in the goal (as `m in x.1.$*`) would allow it. So far, the contracts
+in between can always pass on what is needed.
 
 ---
 
 ## Reducing Contract & Comparison Overhead
 
-Progress comparisons at a call site symbolically execute the procedure body up
-to that call. When multiple contracts for the same procedure have different
-precondition conjuncts over a variant term's variables, this execution is
-repeated (for example, costing roughly 10 s per contract in `qselect`).
-Combining the records of a single loop into one joint search—using the
-conjunction of their invariants and exit assertions—could avoid this
-redundant work.
+The comparisons at a call symbolically execute the procedure body up to that
+call. With several contracts for the same procedure, this is repeated for each
+of them, if their preconditions differ.

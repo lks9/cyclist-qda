@@ -1,33 +1,25 @@
-// NEGATIVE: CMP compares the wrong way round: its contract does not hold
-// and the array is not sorted; nothing may be proved.
-//
-// Insertion sort by a comparison procedure: the invariants of
-// insertion_sort.qda. The sort uses the contract of CMP (cmpSpec) at its
-// calls, not its body.
+// NEGATIVE TEST: cmp_sort.qda for a program where CMP
+// compares the wrong way round (cmp_wrongcmp.repeat): cmpSpec does not hold
+// and the array does not get sorted; it is still a permutation.
 
 program "cmp_wrongcmp.repeat";
-
 define Sorted(A, l, h) := forall k. (l < k && k < h -> A[k-1] <= A[k]);
 
-define csortPre := &tar == CSORT_BUG;
-
-// the contract of the comparison
 assert_helper cmpSpec: (&tar == CMP_BUG && <0>(1 <= i)) -> exists<0> old.
   <#>(c == 1 <-> @old (a[i-1]) <= @old (a[i]));
+define InsertPre(p) := 1 <= pos && pos <= @p pos && Sorted(a, 0, pos) && Sorted(a, pos, @p pos + 1)
+                       && (pos < @p pos -> a[pos-1] <= a[pos+1]);
 
-assert_helper cOuterInv: csortPre -> exists<0> old.
-  [1.$*.0](1 <= pos && len == @old len && Sorted(a, 0, pos) && Perm(a, @old a, 0, len));
+assert_helper insertSort: &tar == CSORT_LOOP_BUG -> exists<0> p.
+  [1](&tar == CINSERT_BUG && <0>InsertPre(p) -> <#>Sorted(a, 0, @p pos + 1));
 
-assert_helper cInnerInv: csortPre -> exists<0> old. [1.$*.1] exists<0> e.
-  [$*.0](1 <= pos && pos <= @e pos && @e pos < @old len
-         && Sorted(a, 0, pos) && Sorted(a, pos, @e pos + 1)
-         && (pos < @e pos -> a[pos-1] <= a[pos+1])
-         && Perm(a, @old a, 0, @old len)
-         && forall k. (@e pos < k -> a[k] == @e (a[k])));
+assert_helper insertKeep: &tar == CINSERT_BUG && <0>(1 <= pos)
+  -> exists<0> e. <#>(Perm(a, @e a, 0, @e pos + 1) && forall k. (@e pos < k -> a[k] == @e (a[k])));
 
-assert_helper cInnerRet: csortPre -> exists<0> old. [1.$*.1] exists<0> e.
-  [#](Sorted(a, 0, @e pos + 1) && Perm(a, @old a, 0, @old len)
-      && forall k. (@e pos < k -> a[k] == @e (a[k])));
+assert_helper loopSort: &tar == CSORT_LOOP_BUG && <0>(1 <= pos && Sorted(a, 0, pos))
+  -> exists<0> e. <#>Sorted(a, 0, @e len);
 
-assert cSortPost: csortPre -> exists<0> old.
+assert_helper loopPerm: &tar == CSORT_LOOP_BUG && <0>(1 <= pos) -> exists<0> e. <#>Perm(a, @e a, 0, @e len);
+
+assert cSortPost: &tar == CSORT_BUG -> exists<0> old.
   <#>(Sorted(a, 0, @old len) && Perm(a, @old a, 0, @old len));

@@ -57,7 +57,11 @@ let schemas : (string, schema) Hashtbl.t = Hashtbl.create 64
 (** The key of a word in the key of a schema: with the parentheses of the
     sequences, since the schema of [a.(b.c)] is not one of [(a.b).c]
     (string_of_rel prints both as a.b.c) *)
-let rec word_key = function RSeq (a, b) -> "(" ^ word_key a ^ "." ^ word_key b ^ ")" | r -> string_of_rel r
+let rec word_key = function
+  | RSeq (a, b) -> "(" ^ word_key a ^ "." ^ word_key b ^ ")"
+  | RAlt (a, b) -> "(" ^ word_key a ^ "|" ^ word_key b ^ ")"
+  | RStar a -> word_key a ^ "*"
+  | r -> string_of_rel r
 
 (** The schema [key], made by [build] on first use. *)
 let schema key (build : unit -> string * Seq.t * Seq.t list * tac) =
@@ -348,7 +352,9 @@ let mem_ax (s : Seq.t) =
       let conc = mk used' [ g' ] in
       let sc =
         schema
-          ("mem " ^ Seq.to_string conc)
+          (* the relations with all parentheses: 1.(2.1) and (1.2).1 are
+             printed alike *)
+          ("mem " ^ Seq.to_string conc ^ String.concat " " (List.filter_map (function Mem (_, _, r) -> Some (word_key r) | _ -> None) (g' :: used')))
           (fun () ->
             match (g', derivable_member conc) with
             | Mem (t', t, r), Some (Mem (t1, t2, r2), m, _) when t1 = t' && t2 = t && r2 = r ->
@@ -712,6 +718,184 @@ let prefix (s : Seq.t) t' t =
     let e = inst_st [ ("?t", t) ] in
     let _, leaves = instance sc e s in
     apply sc e s (List.map mem_ax leaves))
+
+(* ------------------------------------------------------------------------- *)
+(* Modalities by their first letter                                          *)
+(* ------------------------------------------------------------------------- *)
+
+(* <alpha>P and [alpha]P for a relation alpha that is not a letter are split
+   by the first letter of alpha: [alpha]P is the conjunction of P, if eps is
+   in alpha, and of [l][beta_1]...[beta_n]P for the ways to begin alpha with
+   the letter l (the partial derivatives of alpha); <alpha>P the dual
+   disjunction. As [a*]P: P and [a][a*]P. *)
+
+let is_letter = function RLet _ | RAny | RInner | RHash | RDollar -> true | _ -> false
+let modality dual r g = if dual then Dia (r, g) else Box (r, g)
+
+(* the modalities in a schema, from primitive rules: [opened] goes to a new
+   state (<r> in the antecedent, [r] in the succedent), [used] to a state x
+   in t.r, with a derivation [m] of the membership *)
+let forget fs (k : tac) : tac = fun s -> wk_to { Seq.ante = List.fold_right Seq.FS.remove fs s.Seq.ante; succ = List.fold_right Seq.FS.remove fs s.Seq.succ } k s
+
+let opened f x (k : tac) : tac =
+  let go g k s = by1 (Kernel.binder_l ~fresh:x s g) (fun s -> by1 (q_var s x) k) in
+  match f with
+  | Lab (_, Dia _) -> unf f (go (defn f) (forget [ f ] k))
+  | Lab (t, Box (r, p)) ->
+      let d1 = defn f and dia = lab t (Dia (r, Not p)) and n = lab (sv x) (Not p) in
+      unf f (unf d1 (impr (defn d1) (unf dia (go (defn dia) (unf n (impl (defn n) (forget [ f; d1; dia; n; defn n ] k) close))))))
+  | _ -> fail "opened"
+
+let used f x (m : tac) (k : tac) : tac =
+  match f with
+  | Lab (t, Dia (r, _)) -> cut_ (Mem (x, t, r)) m (unf f (fun s -> by1 (Kernel.witness_r s (defn f) x) k))
+  | Lab (t, Box (r, p)) ->
+      let d1 = defn f and dia = lab t (Dia (r, Not p)) and n = lab x (Not p) in
+      cut_ (Mem (x, t, r)) m
+        (unf f (unf d1 (impl (defn d1) (unf dia (fun s -> by1 (Kernel.witness_r s (defn dia) x) (unf n (impr (defn n) (forget [ d1; defn d1; dia; n ] k))))) close)))
+  | _ -> fail "used"
+
+(* tau' in tau.alpha in the succedent, from the atoms of the antecedent *)
+let member : tac =
+ fun s ->
+  match derivable_member s with
+  | Some ((Mem (t', t, r) as g), m, atoms) -> wk_to (mk atoms [ g ]) (build_member atoms t' t r m) s
+  | _ -> fail "member"
+
+(* the first letter of the memberships x1 in t.r1, x2 in x1.r2, ...: [k]
+   gets the sequents where r1 is a letter or no membership is left *)
+let first_letter t (k : tac) : tac =
+  let n = ref 0 in
+  let fresh () = incr n; "?m" ^ string_of_int !n in
+  let rec go : tac =
+   fun s ->
+    Smt.step ();
+    (* an empty iteration *)
+    if FS.exists (function Mem _ as f -> FS.mem f s.succ | _ -> false) s.ante then close s
+    else
+      match List.find_opt (function Mem (_, t', r) -> t' = t && not (is_letter r) | _ -> false) (FS.elements s.ante) with
+      | None -> k s
+      | Some (Mem (_, _, r) as f) -> (
+          match r with
+          | REmpty -> ax (mem_empty_l s)
+          | REps -> by1 (rep s f) (fun p -> wk_to (Seq.rem_ante f p) go p)
+          | RSeq _ -> let v = fresh () in by1 (mem_l ~fresh:v s f) (fun s -> by1 (q_var s v) go)
+          | RAlt _ -> by2 (mem_l s f) go go
+          | RStar _ -> let v = fresh () in by2 (star_l ~fresh:v s f) go (fun s -> by1 (q_var s v) go)
+          | _ -> fail "first letter")
+      | Some _ -> assert false
+  in
+  go
+
+(* the memberships from t on: x1 in t.r1, x2 in x1.r2, ... *)
+let rec memberships t (s : Seq.t) =
+  match List.find_opt (function Mem (x, t', _) -> t' = t && x <> t | _ -> false) (FS.elements s.ante) with Some (Mem (x, _, r)) -> (x, r) :: memberships x s | _ -> []
+
+let letter_parts : (string, form list) Hashtbl.t = Hashtbl.create 64
+
+(** The parts of <r>P (dual) or [r]P, as formulas in ?P. *)
+let parts dual r =
+  let key = word_key r ^ if dual then "<" else "[" in
+  match Hashtbl.find_opt letter_parts key with
+  | Some l -> l
+  | None ->
+      let f = lab t_ (modality dual r p0) in
+      let s = if dual then mk [ f ] [] else mk [] [ f ] in
+      let acc = ref [] in
+      let k s =
+        let g = List.fold_right (fun (_, r) g -> modality dual r g) (memberships t_ s) p0 in
+        if not (List.mem g !acc) then acc := g :: !acc;
+        PLeaf
+      in
+      ignore (opened f "?x" (first_letter t_ k) s);
+      let l = List.rev !acc in
+      Hashtbl.replace letter_parts key l;
+      l
+
+(* the side on which the modality goes to a new state: a premise for each
+   part; on the other side: one premise with all parts *)
+let letter_schema dual r left =
+  schema
+    (Printf.sprintf "letter %s%s%s" (word_key r) (if dual then "<" else "[") (if left then "L" else "R"))
+    (fun () ->
+      let f = lab t_ (modality dual r p0) in
+      let gs = List.map (lab t_) (parts dual r) in
+      let name = (if dual then "<alpha>" else "[alpha]") ^ (if left then "L" else "R") ^ " by letters" in
+      let side fs = if left then mk fs [] else mk [] fs in
+      if left = dual then
+        let prems = List.map (fun g -> side [ g ]) gs in
+        let leaf_ s =
+          (* the part g of this case proves the goal *)
+          let ms = memberships t_ s in
+          let g = lab t_ (List.fold_right (fun (_, r) g -> modality dual r g) ms p0) in
+          let rec index i = function h :: hs -> if h = g then i else index (i + 1) hs | [] -> fail "part" in
+          let i = index 0 gs in
+          let rec along h = function
+            | [] -> close
+            | (x, _) :: ms -> ( match h with Lab (_, (Dia (_, p) | Box (_, p))) -> used h x close (along (lab x p) ms) | _ -> fail "part")
+          in
+          if ms = [] then prem i (List.nth prems i) s
+          else if left then cut_ g (along g ms) (prem i (List.nth prems i)) s
+          else cut_ g (prem i (List.nth prems i)) (along g ms) s
+        in
+        (name, side [ f ], prems, opened f "?x" (first_letter t_ leaf_))
+      else
+        let q = mkQ t_ in
+        let add_q (s : Seq.t) = Seq.add_ante [ q ] s in
+        let p = add_q (side gs) in
+        let rec all = function
+          | [] -> prem 0 p
+          | g :: rest ->
+              (* f and the part g: go to the states of g, and use f there *)
+              let n = ref 0 in
+              let rec along h t =
+                match h with
+                | Lab (_, (Dia (_, b) | Box (_, b))) ->
+                    incr n;
+                    let x = "?y" ^ string_of_int !n in
+                    opened h x (along (lab (sv x) b) (sv x))
+                | _ -> used f t member close
+              in
+              if left then cut_ g (along g t_) (all rest) else cut_ g (all rest) (along g t_)
+        in
+        (name, add_q (side [ f ]), [ p ], all gs))
+
+(** [f], a modality of a relation that is not a letter, by its first
+    letters; with the parts of each premise. *)
+let by_letter (s : Seq.t) f =
+  match f with
+  | Lab (tau, ((Dia (r, phi) | Box (r, phi)) as g)) when not (is_letter r) ->
+      let dual = match g with Dia _ -> true | _ -> false in
+      let left = FS.mem f s.ante in
+      let e = { no_inst with i_st = [ ("?t", tau) ]; i_fm = [ ("?P", ([], [], phi)) ] } in
+      let rec inst = function Dia (r, h) -> Dia (r, inst h) | Box (r, h) -> Box (r, inst h) | _ -> phi in
+      let gs = List.map (fun g -> lab tau (inst g)) (parts dual r) in
+      (apply (letter_schema dual r left) e s [], if left = dual then List.map (fun g -> [ g ]) gs else [ gs ])
+  | _ -> fail "by letter"
+
+(* <r>P in the succedent is [r]!P in the antecedent, exists<r> s. P is
+   forall[r] s. !P: a cut with it *)
+let dual_schema state =
+  schema
+    (if state then "exists R as forall L" else "<alpha>R as [alpha]L")
+    (fun () ->
+      let f = lab t_ (if state then ExB (rr, b0, pst (sv b0)) else Dia (rr, p0)) in
+      let g = lab t_ (if state then AllB (rr, b0, Not (pst (sv b0))) else Box (rr, Not p0)) in
+      let p = mk [ g ] [] in
+      (* g is !f: !! is simplified *)
+      let d = defn g in
+      let proof = unf g (unf d (impr (defn d) close)) in
+      ((if state then "exists-alpha-R (forall)" else "<alpha>R ([alpha])"), mk [] [ f ], [ p ], cut_ g proof (prem 0 p)))
+
+(** [f], <r>P or exists<r> s. P of the succedent, as a formula of the
+    antecedent, which can be used at several states; with this formula. *)
+let dual_r (s : Seq.t) f =
+  require_succ s f "dual";
+  let app state tau r ps phi = apply (dual_schema state) { no_inst with i_st = [ ("?t", tau) ]; i_rl = [ ("?R", r) ]; i_fm = [ ("?P", (ps, [], phi)) ] } s [] in
+  match f with
+  | Lab (tau, Dia (r, phi)) -> (app false tau r [] phi, lab tau (Box (r, Not phi)))
+  | Lab (tau, ExB (r, sg, phi)) when not (isQ f) -> (app true tau r [ sg ] phi, lab tau (AllB (r, sg, Not phi)))
+  | _ -> fail "dual"
 
 (* ------------------------------------------------------------------------- *)
 (* Lemmas                                                                    *)

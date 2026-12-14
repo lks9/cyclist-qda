@@ -28,27 +28,31 @@ define cmpSpec := &tar == CMP -> exists<0> old. <#>(c == 1 <-> Ord(@old (a[i]), 
 // the contract of a sort SORT(a, len)
 define SortSpec := exists<0> old. <#>(Sorted(a, 0, @old len) && Perm(a, @old a, 0, @old len));
 
-// CMP is a comparison (unknown code here; a proof obligation of a client
-// that implements CMP)
-define adtSortPre := &tar == SORT && [1.$*.1.$*.1] cmpSpec;
+// CMP is a comparison: unknown code here, so this is a precondition of each
+// procedure, about the calls of CMP below it (a proof obligation of a client
+// that implements CMP).
 
-// a is a permutation of the array at o, and unchanged above pos at s
-define PermKeep(o, s) := Perm(a, @o a, 0, @o len) && forall k. (@s pos < k -> a[k] == @s (a[k]));
+// INSERT at the start of an iteration, with the state p of the caller: a[0..pos)
+// and a[pos..p.pos] are sorted, and so they are without a[pos]
+define InsertPre(p) := 1 <= pos && pos <= @p pos && Sorted(a, 0, pos) && Sorted(a, pos, @p pos + 1)
+                       && (pos < @p pos -> Ord(a[pos-1], a[pos+1]));
 
-assert_helper aOuterInv: adtSortPre -> exists<0> old.
-  [1.$*.0](1 <= pos && len == @old len && Sorted(a, 0, pos) && Perm(a, @old a, 0, len));
+// INSERT, called in line 1 of SORT_LOOP at p, sorts a[0..p.pos]
+assert_helper insertSort: &tar == SORT_LOOP -> exists<0> p.
+  [1](&tar == INSERT && [$*.1] cmpSpec && <0>InsertPre(p) -> <#>Sorted(a, 0, @p pos + 1));
 
-assert_helper aInnerInv: adtSortPre -> exists<0> old. [1.$*.1] exists<0> e.
-  [$*.0](1 <= pos && pos <= @e pos && @e pos < @old len
-         && Sorted(a, 0, pos) && Sorted(a, pos, @e pos + 1)
-         && (pos < @e pos -> Ord(a[pos-1], a[pos+1]))
-         && PermKeep(old, e));
+// INSERT permutes a[0..pos] and keeps the rest
+assert_helper insertKeep: &tar == INSERT && [$*.1] cmpSpec && <0>(1 <= pos)
+  -> exists<0> e. <#>(Perm(a, @e a, 0, @e pos + 1) && forall k. (@e pos < k -> a[k] == @e (a[k])));
 
-assert_helper aInnerRet: adtSortPre -> exists<0> old. [1.$*.1] exists<0> e.
-  [#](Sorted(a, 0, @e pos + 1) && PermKeep(old, e));
+// SORT_LOOP sorts the array if a[0..pos) is sorted, and permutes it
+assert_helper loopSort: &tar == SORT_LOOP && [$*.1.$*.1] cmpSpec && <0>(1 <= pos && Sorted(a, 0, pos))
+  -> exists<0> e. <#>Sorted(a, 0, @e len);
+
+assert_helper loopPerm: &tar == SORT_LOOP && [$*.1.$*.1] cmpSpec && <0>(1 <= pos) -> exists<0> e. <#>Perm(a, @e a, 0, @e len);
 
 // depends on cmpSpec
-assert adtSortBody: adtSortPre -> SortSpec;
+assert adtSortBody: &tar == SORT && [1.$*.1.$*.1] cmpSpec -> SortSpec;
 
 // can be proven when cmpSpec is proven (e.g. in adt_sort_asc.qda)
 define adtSortSpec := &tar == SORT -> SortSpec;

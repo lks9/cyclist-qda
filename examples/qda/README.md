@@ -3,7 +3,7 @@
 Dependent assertions (QDA formulas), in folders by topic, each with its
 negative tests in `negative/`, and the examples of Chapter 10 of the thesis [3] (references as in
 `src/qda/README.md`; for the use of generative AI, see
-`src/qda/AI-DECLARATION.md`). Loop invariants and the contracts of
+`src/qda/AI-DECLARATION.md`). The contracts of loops and
 helper procedures are `assert_helper`: they are proved, but a file that
 reads the example by `use_proved` gets only its other assertions.
 
@@ -14,7 +14,7 @@ Three small programs about a bank account, each with a new concept:
 * `deposit.qda` (`deposit.repeat`): the entry (`<0>`) and the return (`<#>`)
 * `withdraw.qda` (`withdraw.repeat`): values at the entry (`exists<0> old`),
   unknown code (`extern`), and a property of the whole execution (`[any*]`)
-* `wallet.qda` (`wallet.repeat`): a loop with an invariant (`[$*.0]`), and
+* `wallet.qda` (`wallet.repeat`): the contract of a loop, and
   a call inside each iteration (`<inner.any*>`); `pay_impl.repeat`
   implements the unknown code, to run the program
 
@@ -34,20 +34,20 @@ Three small programs about a bank account, each with a new concept:
   (1)-(3)): a loop with a break, two iterations, the contract of `print`
   inside it
 * `unroll.qda` (`unroll.repeat`): a recursion with a loop without
-  invariant inside; `--unroll` limits the frames entered again per
+  contract inside; `--unroll` limits the frames entered again per
   procedure (9 iterations of the loop, 2 recursive calls)
-* `unroll_long.qda` (`unroll_long.repeat`): a loop without invariant that
+* `unroll_long.qda` (`unroll_long.repeat`): a loop without contract that
   is unrolled, 30 iterations
 
 ## Arithmetic and termination (`arith/`)
 
 * `ackermann.qda` (`ackermann.repeat`): Ackermann's function through two
   procedures that call each other; termination by the lexicographic order
-  on `(m, n)`, found from the threads `m` and `n` without an order given
-* `gcd.qda` (`gcd.repeat`): Euclid's algorithm by subtraction; no variant
-  is given: per path through the loop body `a` or `b` decreases
+  on `(m, n)`, found from the variants `m` and `n` without an order given
+* `gcd.qda` (`gcd.repeat`): Euclid's algorithm by subtraction; the
+  variant `a + b` is given (`gcdVar`), as the exit at `a == b` does not show it
 * `gcd_helper.qda` (`gcd_helper.repeat`): the same as a recursion through
-  a helper procedure without an assertion, which the search passes through
+  a helper procedure without an assertion, which the recursion passes through
 * `gcd_mod.qda` (`gcd_mod.repeat`): Euclid's algorithm by remainders
   (`a % b`) for integers of any sign (`abs`)
 * `isqrt.qda` (`isqrt.repeat`): the integer square root by binary search,
@@ -57,18 +57,18 @@ Three small programs about a bank account, each with a new concept:
 
 * `insertion_sort.qda` (`insertion_sort.repeat`, the program of Fig. 1 of
   [1]): `contr SORT` and the assertions of Table 2 of [1]; SORT_LOOP and
-  INSERT are tail-recursive (their invariants at `[2.$*.0]` and `[$*.0]`)
+  INSERT are tail-recursive and have contracts
 * `selection_sort.qda` (`selection_sort.repeat`)
 * `qsort.qda`, `qselect.qda` (`quick.repeat`): a contract of PART in four
   parts; QSORT is recursive
 * `mergesort.qda` (`mergesort.repeat`): sortedness and frame of a
   recursive merge sort with a buffer; three loops (halving, merging,
-  copying back) with invariants anchored in their callers, and a
+  copying back) with a contract each, and a
   conditional with a conjunction in the merge step
 * `bubble_sort.qda` (`bubble_sort.repeat`): sortedness and permutation of
   bubble sort; two nested loops (passes and bubbling) and a conditional
-  swap in a third procedure; the binder `p` names the entry of the
-  bubbling loop
+  swap in a third procedure; the contract of the bubbling loop names
+  values of the loop of the passes (the binder `p`)
 * `one_pass_max.qda` and `one_pass_perm.qda` (`one_pass.repeat`): one pass
   of bubble sort written out, 8 conditional swaps in a row: the maximum, by
   execution, and the permutation, from a contract of the swap
@@ -120,7 +120,7 @@ Three small programs about a bank account, each with a new concept:
   (axioms: transitivity and totality), so the elements may be of any type.
   The contract `adtSortBody` is proved from the code of SORT under the
   hypothesis that its calls of CMP (the path `1.$*.1.$*.1`) satisfy
-  `cmpSpec`, a comparison in `Ord`. The loop invariants are
+  `cmpSpec`, a comparison in `Ord`. The contracts of the loops are
   `assert_helper`. The contracts of a comparison and a sort are
   abbreviations (`CmpSpec`, `SortSpec`)
 * `adt_sort_asc.qda`, `adt_sort_desc.qda` (`adt_sort_asc.repeat`,

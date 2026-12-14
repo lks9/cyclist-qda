@@ -53,10 +53,10 @@ Verifying a program against a QDA specification happens in three steps:
                      │
                      ▼
         ┌─────────────────────────┐
-        │   1. Planning           │  Orders assertions bottom-up;
-        │      (Plan)             │  extracts loops, invariants, variants
+        │   1. Planning           │  Reads off the calls, variants and
+        │      (Plan)             │  body specifications
         └────────────┬────────────┘
-                     │  formulas & terms of the lemmas
+                     │  call structure & variants
                      ▼
         ┌─────────────────────────┐
         │  2. Cyclic Prover       │  Program-independent proof logic;
@@ -70,24 +70,16 @@ Verifying a program against a QDA specification happens in three steps:
         └─────────────────────────┘
 ```
 
-1. **Planning (`Plan`):** The planner reads your assertions and the program to
-   identify loops, loop invariants, exit conditions, and termination measures.
-   It orders the assertions from bottom to top along the call graph, so helper
-   procedures are verified before their callers, and it provides the call
-   structure of the program (the calls of each line, the call sites of a
-   recursion), so that `Logic` never reads the program itself. It generates
-   the formulas and terms the later steps work with: for each loop or
-   recursion the invariant with the frame equations, the exit assertion, the
-   hypotheses about the frames below, the candidate termination terms, and the
-   parameters of the lemmas.
-2. **Cyclic Reasoning (`Logic`):** In this order, instead of reasoning about
-   code and induction at the same time, the cyclic prover handles all
-   high-level logic (such as loop induction, recursion, and termination) on its
-   own. Whenever it reaches a point that depends on the actual program code
-   (like checking that a loop invariant holds across one iteration), it leaves
+1. **Planning (`Plan`):** Reads off the program which procedures call each other
+   and which terms may decrease (from the exit conditions and from variant
+   assertions), so that `Logic` never reads the program itself.
+2. **Cyclic Reasoning (`Logic`):** The assertions are proved in the order of the
+   file. Instead of reasoning about code and induction at the same time, the
+   cyclic prover handles all high-level logic (loop induction, recursion, and
+   termination) on its own. Whenever it reaches a point that depends on the
+   actual program code (like what one iteration of a loop does), it leaves
    that check as a small, cycle-free subgoal called a *basic dependent
-   assertion* [2]. It builds these subgoals from the formulas and terms of
-   `Plan`, with the frames, labels and hypotheses they need.
+   assertion* [2].
 3. **Symbolic Execution (`Symex`):** Each basic dependent assertion is
    handled by forward symbolic execution, which steps through program states
    and explores branches. Expressions are evaluated backward along
@@ -114,8 +106,9 @@ valid.
 | `Derived` | Derived rule schemas bundled with primitive derivations (checked by `Kernel`, not trusted); re-exports `Kernel` to provers. |
 | `Deriv` | Proof derivation trees and translation to Cyclist proofs. |
 | `Symex` | Symbolic execution prover for basic dependent assertions. |
-| `Plan` | Extracts loop invariants, exit assertions, and variants from assertions. |
-| `Logic` | Cyclic theorem prover; handles invariant lemmas and recursion/loop contract search. |
+| `Plan` | Reads off the program its calls and exit conditions, and off the assertions their variants and body specifications. |
+| `Modal_tableau` | Tableau for modal logic with named states; proves assertions about iterations. |
+| `Logic` | Cyclic theorem prover; proves contracts of loops and recursion by the recursion scheme, asks `Symex` for the rest. |
 | `Prove` | Implements the `prove` and `rules` CLI subcommands. |
 | `Run` | Implements the `run` CLI subcommand using `Exec`. |
 
@@ -140,16 +133,15 @@ Soundness rests on `Kernel` (where rule applications are a private type),
 
 ## Limitations
 
-* **Loop Invariant Discovery:** The cyclic prover only extracts loop
-  invariants explicitly stated in assertions of the form `... [w.$*.0] I`
-  (where `w` reaches a frame ending in `repeat` or a self-call). Loops and
-  recursion without a matching invariant or contract are unrolled by symbolic
-  execution (without end, unless `--unroll` limits it), which succeeds only if branch conditions determine the number
-  of iterations.
-* **Variant Generation:** Termination variants are taken first from explicit
-  variant assertions, then inferred from exit conditions (`if a <= b return`
-  and `if a < b return` yield `a - b`; `if a == b return` yields `a - b` and
-  `b - a`), and finally from the parameters of the procedure.
+* **Loop Contracts:** The contract of a loop or recursion must be stated; it is
+  not found. Without one that fits, a loop is unrolled by symbolic execution
+  (without end, unless `--unroll` limits it), which succeeds only if branch
+  conditions determine the number of iterations.
+* **Variant Generation:** Termination variants are taken from variant assertions
+  and exit conditions (`if a <= b return` and `if a < b return` yield `a - b`;
+  `if a == b return` yields `a - b` and `b - a`). Others must be stated.
+* **Values of Outer Procedures:** The contract of a loop can name values of the
+  procedure that calls the loop, but not of those further up.
 * **Oracle Incompleteness:** Because the Z3 arithmetic oracle is incomplete in
   the presence of quantifiers and `Perm`, valid basic dependent assertions may
   occasionally fail to prove.

@@ -8,10 +8,12 @@ References `[n]` refer to [../README.md](../README.md#references).
 
 * [Two-Layer Architecture](#two-layer-architecture)
 * [A Worked Example: `isqrt.qda`](#a-worked-example-isqrtqda)
-* [Cyclic Prover Search (`Logic`)](#cyclic-prover-search-logic)
-* [Loop & Recursion Records (`Plan`)](#loop--recursion-records-plan)
-* [Loop Lemmas & Variant Assertions](#loop-lemmas--variant-assertions)
+* [The Cyclic Prover (`Logic`)](#the-cyclic-prover-logic)
+* [Reading Program & Assertions (`Plan`)](#reading-program--assertions-plan)
+* [Assertions About Iterations (`Modal_tableau`)](#assertions-about-iterations-modal_tableau)
 * [Recursion Scheme](#recursion-scheme)
+  * [Variants](#variants)
+  * [Contracts of Nested Loops](#contracts-of-nested-loops)
   * [Diamonds Over Iterations](#diamonds-over-iterations)
   * [Body Specifications & Callbacks](#body-specifications--callbacks)
   * [Frames Below a Frame (`[any*]`)](#frames-below-a-frame-any)
@@ -52,13 +54,9 @@ requires no `Q` hypothesis and can therefore be taken by a basic dependent
 assertion as a hypothesis at the frame of any call of `F` before that call is
 reached.
 
-* **Alpha-Equivalence:** Abbreviations in assertions are expanded with fresh
-  bound names, so records match preconditions up to bound-variable renaming.
-* **Call-Graph Ordering:** Verification proceeds bottom-up along the call
-  graph: lemmas and assertions for a procedure are proved after those of the
-  procedures it calls. `Plan` computes this order (`Plan.schedule`), and the
-  call structure that `Logic` needs (the callees of each line, the call
-  sites into a recursion), so that `Logic` does not read the program.
+* **File order:** The assertions are proved in the order of the file. Each may
+  use those before it, so the assertions about a procedure come after those
+  of the procedures it calls.
 
 ---
 
@@ -98,124 +96,119 @@ assert isqrtRet: &tar == ISQRT && <0>(0 <= n) -> <#>(lo * lo <= n && n < (lo + 1
 Below, `pre` and `psi` denote the precondition and consequent of
 `bisectRet`, and `u` is a free frame.
 
-### 1. Ordering & Loop Records (`Logic`, `Plan`)
+### 1. Variant
 
-`ISQRT` calls `BISECT`, so `bisectRet` is proved first. Because `bisectRet`
-already has the form `&tar == BISECT && <0>pre -> psi`, no loop record is
-needed (nothing is printed under `--records`): the recursion search proves
-`bisectRet` directly (see [Loop Contract Lemma](#loop-contract-lemma)), with
-the `repeat` at line `4` as its only call site.
+`bisectRet` is a contract of a procedure that repeats, so it is proved by the
+[recursion scheme](#recursion-scheme). There is no variant assertion. From
+the exit condition `if hi <= lo + 1 return`, `Plan` takes the term
+`t := hi - (lo + 1)` (`a - b` for `if a <= b return`). Below, `t` at a frame
+`x` means its value at the entry, `@x.0 hi - (@x.0 lo + 1)`.
 
-### 2. Variant Discovery
+If `t < 0` at `u`, the goal must hold without another iteration. Here `pre`
+(`lo < hi`) contradicts `t < 0`, so `arith` closes it, and the proof goes on
+with `0 <= t`.
 
-There is no variant assertion. From the exit condition
-`if hi <= lo + 1 return`, `Plan` extracts the candidate `t := hi - (lo + 1)`
-(using `a - b` for `if a <= b return`; see
-[Recursion Scheme](#recursion-scheme)).
+### 2. Basic Dependent Assertions (`Symex`)
 
-### 3. Basic Dependent Assertions (`Symex`)
-
-* **`basic.bisectRet.base.BISECT…`** (*base*):
-  `Q(u), @u &tar == BISECT, @u.0 pre, @u.0 t < 0 => @u psi`. `Symex` applies
-  `frame`, takes the witness `u.0` for `exists<0> e.`, and branches at the
-  `if` of line 0; both branches close by `re*, arith`.
-* **`basic.bisectRet.body…`** (*body*): proves the same frame assuming the
-  contract at the call site `u.4`, with the decrease of `t` as the progress
-  condition `c`:
+* **`basic.bisectRet.2`**, the comparison: `t` is smaller in the next iteration.
 
   ```text
-  @u.4(&tar == BISECT && <0>(pre && t < @u.0 t) -> psi)
+  Q(u), @u &tar == BISECT, @u.0 pre, 0 <= t(u), Q(u.$.0)  =>  t(u.$) < t(u)
   ```
 
-  `Symex` executes lines 0–3 (`if`, `assign`), applies `tar` and `frame` at `u.4`,
-  proves the antecedent of the hypothesis by `re*, arith`, and uses its
-  consequent at the return `u.4.#` (`<alpha>L`, `in-#-L`, `return`). The goal
-  at `u.#` then closes by `re*, arith`: the rewrite rules replace the values
-  at `u.#` by those at `u.4.#`.
+  `Symex` executes the lines 0–3 and closes by `re*, arith`.
+* **`basic.bisectRet.3`**, the goal at `u` with the contract assumed at the next
+  iteration:
 
-### 4. The Cycle (`Logic`)
+  ```text
+  Q(u), @u &tar == BISECT, @u.0 pre, 0 <= t(u), @u.$(&tar == BISECT && <0>pre -> psi)  =>  @u psi
+  ```
 
-**`recursion.bisectRet`** builds a cycle around the companion
+  `Symex` executes the lines 0–3. Where the loop returns at line 0, `psi`
+  closes by `re*, arith`. Where it goes on, the hypothesis is applied at
+  `u.4` by `->L`: its antecedent holds by `re*, arith`, and its consequent at
+  the return `u.4.#` gives `psi` at `u.#`.
+
+### 3. The Cycle (`Logic`)
+
+The lemma `frame.1` is a cyclic proof of its first sequent:
 
 ```text
-Q(u), @u &tar == BISECT, @u.0 pre, 0 <= @u.0 t  =>  @u psi       [n0]
+Q(u), @u &tar == BISECT, @u.0 pre, 0 <= t(u)  =>  @u psi              [n]
+  (cut)                  the contract at u.$:
+    (->R) ...              @u.$ &tar == BISECT, @u.$.0 pre
+      (cut)                t(u.$) < t(u)             (lemma basic.bisectRet.2)
+        (cut)              0 <= t(u.$)               (arith, from pre)
+          (wk) (subst)
+            (back-link to n)
+    (lemma basic.bisectRet.3)
 ```
 
-```text
-(cut)                       cut in the hypothesis at u.4
-  (->R) ... (prefix)        decompose it
-    (cut) (arith)           pre at u.4.0
-    (cut) (arith)           t' < t   (progress)
-    (cut) (arith)           t' <= t
-    (cut) (arith)           0 <= t'  (follows from pre at u.4.0)
-    (wk)
-      (subst _u.4/_u)
-        (back-link to n0)
-  (lemma basic.bisectRet.body.BISECT)
-```
+The thread `0 <= t(u)` gets smaller on the cycle, which Cyclist checks. From
+`frame.1`, `bisectRet` follows with the case `t < 0` above.
 
-Arithmetic proves `0 <= t'` from `lo < hi` at `u.4.0`, so the cycle needs no
-*base* branch. The thread `0 <= @u.0 t` progresses via `t' < t`, which
-Cyclist checks.
+### 4. Verifying the Caller (`ISQRT`)
 
-**`bisectRet`** (the general form) splits the sign of `t`: a cut with
-`0 <= t \/ t < 0` (`arith`), then `\/L` into *base* and the recursion lemma.
-The assertion itself follows from it with `Q(eps)` (`prefix`).
-
-### 5. Verifying the Caller (`ISQRT`)
-
-For `isqrtRet`, `Logic` uses the contract proved for `BISECT`:
+`ISQRT` is not recursive, so `isqrtRet` is one question to `Symex`, with the
+contract proved for `BISECT`:
 
 * **`call.bisectRet`**: the contract `@z(&tar == BISECT && <0>pre -> psi)`,
   which needs no `Q(z)`;
-* **`call.bisectRet@2`**: by `[alpha]R`, the hypothesis `@w [2](...)` at the
-  call in line 2 of an `ISQRT` frame `w`;
-* **`basic.isqrtRet.4`** (`Symex`): executes lines 0–1, instantiates the box
-  at `w.2` (`[alpha]L`), applies `tar` and `frame` at `w.2`, and applies the
-  contract by `->L` instead of executing `BISECT`: its precondition at
-  `w.2.0` by `re*, arith`, its consequent at the return `w.2.#`. The goal
-  closes by `re*, arith`.
-
-### 6. Statistics
-
-`--stats` reports 4 basic dependent assertions, 18 solver calls, a recursion
-search depth of 6, and 20 search nodes for the
-largest symbolic execution, with no limits hit.
+* **`call.bisectRet@any*`**: the contract at all frames below a frame, as the
+  hypothesis `@w forall[any*] r. ...`;
+* **`basic.isqrtRet.4`** (`Symex`): executes lines 0–1, instantiates the
+  hypothesis at `w.2` and applies the contract by `->L` instead of executing
+  `BISECT`: its precondition at `w.2.0` by `re*, arith`, its consequent at the
+  return `w.2.#`. The goal closes by `re*, arith`.
 
 ---
 
-## Cyclic Prover Search (`Logic`)
+## The Cyclic Prover (`Logic`)
 
-On a given sequent, `Logic` applies the first matching step in priority order:
+An assertion is proved by the first of these that applies:
 
-1. **Axiomatic closure:** Close via `id`, membership axioms, or `arith`.
-2. **Invertible logical rules:** Apply propositional rules, `->R`,
-   `[alpha]R`, left binders, and membership rules (`in-.-L`, `in-a-L`,
-   `in-u-L`, `in-eps-L`). Rigid formulas are left for `arith`.
-3. **Prefix closure (`prefix`):** Add `Q(tau)` for prefixes and sources of
-   memberships.
-4. **Loop invariant cut:** For a membership `x in z.a*` (where `a` is the
-   iteration letter of a loop record), cut with `X(z)` (proved as the basic
-   dependent assertion *init*) and apply the record's invariant lemma.
-5. **State witness instantiation:** For `exists<w> s. phi` in the succedent,
-   instantiate `s` with `tau.w`; if `Q(tau.w)` is missing, emit it as the
-   basic dependent assertion *state*.
-6. **Leaf emission (`Symex`):** Otherwise, treat the sequent as a basic
-   dependent assertion.
+1. **A contract of a procedure that can reach itself** (by calls or `repeat`):
+   by the [recursion scheme](#recursion-scheme).
+2. **Any other assertion**, also one about the iterations of a loop: by the
+   [tableau](#assertions-about-iterations-modal_tableau). If nothing is said
+   about iterations, this is one question to `Symex`.
+3. **A contract of a procedure with a body specification** on no cycle: from
+   the [specification](#body-specifications--callbacks).
+
+If one fails, the next one is tried. A variant assertion is about one iteration
+or call, so it goes to 2 directly.
+
+A proved assertion `&tar == F && ... -> ...` is then assumed at the frames of `F`:
+
+* A **contract** is a hypothesis of the basic dependent assertions at the calls
+  of `F`.
+* An **invariant** (an assertion about the iterations of `F`) is assumed by the
+  tableau where it enters `F`. It is no contract: it says nothing about how
+  `F` ends.
+* A **variant assertion** gives terms to the recursion scheme.
 
 ### Preparing a Leaf for `Symex`
 
-Before handing a leaf sequent to `Symex`:
+Before handing a sequent to `Symex`:
 
 1. **Weakening:** The sequent is weakened to relevant rigid and labeled
    formulas, plus `Q(x)` for the states with the same base variables.
-2. **Hypotheses:** The loop contracts of procedures called in known
-   frames are added as hypotheses via lemma applications. If a hypothesis
-   `Q(x) => @x phi` refers to a frame `x` that only `Symex` reaches (such as a
-   call in the next iteration), `Q(x)` is introduced via a cut and proved as a
-   standalone *state* basic dependent assertion without hypotheses.
+2. **Contracts:** At each frame `x` with a known procedure (`@x &tar == F`),
+   the contract `=> @z psi` of every procedure called inside `F`
+   (transitively; for a loop or recursion also `F` itself, for its next
+   iteration or recursive call) is added as one hypothesis
+   `@x forall[any*] r. @r psi[r/z]`. It is derived by `forall-R` with a fresh
+   `r in x.(any*)` and the contract at `r` (as `[•*]` before the contract of
+   `print` in (3) of [2]; `examples/qda/basics/foo.qda`). `Symex` instantiates
+   it at the frames of the callee that it reaches (see
+   [Frames Below a Frame](#frames-below-a-frame-any)), so the call sites need
+   not be known in advance. At `x` itself, only variant assertions and
+   contracts about the frames below are added: they do not summarize the frame.
 3. **Discharge:** `Symex` proves the leaf, and `Logic` closes it with a lemma
    application.
+
+A question is asked with the contracts first and, if this fails, without them:
+a contract hides the body, where the goal may be.
 
 ### Caching & Canonicalization
 
@@ -225,7 +218,7 @@ sequent:
 * **Lemma cache:** Every proved basic dependent assertion is registered as a
   lemma; identical leaves close immediately.
 * **Failure cache:** Any sequent that fails under a given set of available contracts
-  and loop lemmas is skipped if encountered again.
+  is skipped if encountered again.
 
 So that equal sequents are equal as text:
 
@@ -236,269 +229,158 @@ So that equal sequents are equal as text:
 
 ---
 
-## Loop & Recursion Records (`Plan`)
+## Reading Program & Assertions (`Plan`)
 
-A procedure `G` **iterates** if its final line is either a `repeat` statement
-([calculus.md](calculus.md#the-repeat-statement-extension)) or a tail-recursive
-call to `G` itself (such as `SORT_LOOP` in Fig. 1 of [1]). In both cases,
-the iterations of a frame `s` are the frames `s.$*`, where `s.$` denotes the
-frame at the final line (`u.$ = {u.(n_G - 1)}`). Because `repeat` behaves
-like a tail self-call, a loop is treated as a recursion with a single call
-site on its last line, and its contract is proved by the recursion search.
+`Plan` reads off what the other modules need. Nothing here is trusted: a wrong
+plan only makes a proof fail.
 
-### Extracting Invariants & Exit Assertions
-
-`Plan` scans every assertion `A -> B` whose antecedent `A` fixes the root
-procedure (`&tar == F`). It traverses `B` through entry binders
-(`exists<0> e.`) and boxes and diamonds whose relations are words with `a*`
-for the letter `a` of the procedure, along the procedures of the call lines,
-recording:
-
-* **Invariant (`I`):** Extracted from assertions of the form `... [w.$*.0] I`
-  where `w` reaches a frame of an iterating procedure `G`.
-* **Exit assertion (`R`):** Extracted from assertions `... [w.#] R` sharing
-  the same `A` and `w`. If none is explicitly stated:
-  * For **tail recursion**, `Plan` inherits the caller's exit assertion if `G`
-    is called on the caller's final line and `R` only mentions variables
-    passed by reference to the parameters of the same name (e.g., `post SORT`
-    for `SORT_LOOP`, Sect. 8.3 of [1]).
-  * For a **loop**, `Plan` uses `I` and the exit condition (the condition of
-    its `if ... return`) when the loop exits only at line `0`.
-
-#### Frame-Level Invariants (`[w.$*] psi`)
-
-An invariant may also describe the iteration frames themselves rather than
-their entry states (`... [w.$*] psi`; Lemma 8.1 of [1] with
-`chi := tar = G /\ psi`, giving `X(x) := @x(&tar == G && psi)`). This captures
-properties of execution *within* a frame (below `x`, not below `x.0`) that
-depend on prior iterations—such as a bound by the cash at the start
-(`fillLimit` in `examples/qda/interactive/atm.qda`). Because its inductive
-step uses contracts of `G` at the next iteration, such a record is prepared
-after the other assertions about `G`, and its assertion after it. No
-termination variant is required, even for non-terminating loops.
-
-### Lemma Parameterization & Instantiation
-
-In a loop record for frame `_z` (with entry `_z.0`), `Plan` constructs:
-
-```text
-chi  =  I && y == @_z.0 y        (for every parameter y preserved across iterations)
-exit =  R && y == @_z.0 y        (for loops; R alone for recursion)
-X(x) =  @x(&tar == G && @x.0 chi)
-```
-
-Any remaining free state variables (such as an outer `old`) become lemma
-parameters:
-
-* If a variable with the same name is free in the target sequent, it is
-  instantiated directly with that variable.
-* Otherwise, if the variable was bound in the original assertion, `Plan`
-  records its **shape**: the enclosing procedure `F` and transition letter `a`
-  (e.g., `0` for `exists<0> old.`, `1` for `exists<1> mid.`). At proof time,
-  the parameter is instantiated only with states `tau.a` of known frames `tau`
-  satisfying `@tau.b &tar == F`. Other states could only give useful
-  instances by accident, and trying them costs a failed SMT query at every
-  call.
-* Without a shape, or if no frame of `F` is known, the values are the entry
-  states the sequent refers to.
-
-Every instance of a proved lemma is sound, so this only prunes the search.
+* **The program:** the calls of a procedure, in the order of its lines, and the
+  call graph. A `repeat` is a call of the procedure itself. The iterations of a
+  frame `s` are the frames `s.$*`, where `s.$` is the frame at the last line,
+  if this is a `repeat` ([calculus.md](calculus.md#the-repeat-statement-extension))
+  or a call of the procedure itself (such as `SORT_LOOP` in Fig. 1 of [1]). For
+  unknown code, the edges of the call graph come from the body
+  specifications.
+* **The assertions:** the procedure `F` of an antecedent (`&tar == F`), the
+  terms of variant assertions, and body specifications.
+* **Exit conditions:** the terms that may decrease, see [Variants](#variants).
 
 ---
 
-## Loop Lemmas & Variant Assertions
+## Assertions About Iterations (`Modal_tableau`)
 
-Cyclic lemmas are proved via Cyclist's iterative-deepening search
-(`Prover.idfs`) over kernel rules, candidate cuts, and lemma applications,
-subject to Cyclist's global thread soundness condition. Cuts of rigid formulas
-discharged by arithmetic count as a single search step, so the depth measures
-proof choices.
+Assertions that speak of the iterations of a frame, such as the invariant
+`... -> [$*.0] I`, are proved by a tableau for modal logic: a
+modality is unfolded letter by letter, from a state to the next one, until a
+sequent is reached again. The same procedure proves formulas without a
+program. What depends on the program is asked as a basic dependent assertion.
+The comment at the top of `modal_tableau.ml` explains each step, and why
+nothing is lost by it.
 
-There is no bound on the depth. The search ends when a proof is found, or when
-a round gave up no branch at its depth: a deeper round would be the same.
-Otherwise it goes on until it is stopped. A planned formula that was cut in is
-not cut in again, also if it was split into its conjuncts since.
+1. **Split:** A formula about the current state `m` is split by its first letter:
+   `[a*]p` is `p` and `[a][a*]p`. What says that there is a state (`<a>p`,
+   `exists<r> z` in the antecedent, `[a]p`, `forall[r] z` in the succedent)
+   gives a state below `m`, what speaks of all states is used at every state
+   known.
+2. **Follow:** One state or goal with a star is followed until it is reached or
+   left, then the next one, in turn.
+3. **Step:** `m` becomes the next state on the way there. What is not about this
+   state or below it is forgotten.
+4. **Link:** A sequent that contains one above is proved by a link to it, if
+   every endless path gets closer to some state again and again.
 
-For a record with procedure `G` (and `a := $`):
+For an invariant, this is Lemma 8.1 of [1]: the link goes from the next
+iteration `m.$` to `m`, the thread is the membership `x in m.$*`, and what must hold at `m.$` is
+asked with `Symex`. No variant is needed, also not for a loop that never ends
+(`cashBound` in `examples/qda/interactive/atm.qda`).
 
-### Invariant Lemma (Lemma 8.1 of [1])
+* Invariants proved before are assumed where their procedure is entered.
+* `[$*] psi` says something about the frames of the iterations instead of
+  their entries, such as a bound by the cash at the start
+  (`fillLimit` in `examples/qda/interactive/atm.qda`).
 
-```text
-Q(x), x in m.a*, X(m)  =>  X(x)
-```
-
-Proved by `in-*-L` on `x in m.a*`:
-
-* **Base case (`x = m`):** Closes immediately by `id`.
-* **Inductive step:** Obtains `X(m.a)` from `X(m)` via the basic dependent
-  assertion *step*:
-
-  ```text
-  Q(m), X(m), Q(m.a)  =>  X(m.a)
-  ```
-
-  and closes the cycle with a back-link to the companion (substituting `m.a`
-  for `m`).
-
-The membership `x in m.a*` serves as the progressing thread at `in-*-L`.
-Invariant lemmas require no variant and hold even for non-terminating loops.
-
-### Loop Contract Lemma
-
-```text
-=>  @z(&tar == G && <0>chi -> <#>R)
-```
-
-Proved by the recursion search (see [Recursion Scheme](#recursion-scheme))
-with precondition `chi` and postcondition `<#>R`. Its companion sits at any
-frame `u` of `G` with starting frame `z` (and other parameters) fixed, and the
-contract is its instance at `z`.
-
-* **Withholding other records:** While this search runs, contracts of other records of
-  `G` are withheld so they do not summarize frames of `G` that the search
-  executes.
-* **Direct proof:** If the assertion that supplied `R` already has the form
-  `&tar == G && <0>pre -> psi`, the recursion search proves that assertion
-  directly instead.
-* **Use:** At each frame `x` that a basic dependent assertion knows
-  (`@x &tar == F`), the contracts of `F` are supplied at `x` itself (where
-  the sequent is about how `x` ends), and the contract `=> @z psi` of every
-  procedure called inside `F` (transitively; for a loop or recursion, `F`
-  itself, for its next iteration or recursive call) as one hypothesis
-  `@x forall[any*] r. @r psi[r/z]`. It is derived by `forall-R` with a fresh
-  `r in x.(any*)` and the contract at `r` (as `[•*]` before the contract of
-  `print` in (3) of [2]; `examples/qda/basics/foo.qda`). `Symex` instantiates
-  it at the frames of the callee that it reaches (see
-  [Frames Below a Frame](#frames-below-a-frame-any)), so the call sites need
-  not be known in advance.
-
-### Variant Assertions
-
-An assertion `&tar == G && ... -> ...` with a conjunct
-`exists<0> s. [$.0](t < @s t)` (if there is a next iteration, `t` decreases;
-`[i.0]` for a recursive call at line `i`) is a **variant assertion**:
-
-* `Plan` places `t` first among `G`'s variant candidates.
-* Variant assertions are proved before loop records and other assertions of
-  `G`, without using the recursion scheme (since they concern a single
-  iteration or call).
-* Its contract `call.V` is instantiated both at calls to `G` and at frames of
-  `G` itself (the frame of the recursion companion). Because its consequent
-  has no diamond, it does not summarize the frame—`Symex` still executes the
-  frame and gets `0 <= t` and `t' < t` from it where a next iteration or call
-  exists.
-
-A loop contract is also instantiated at a frame of its own procedure, but only
-where the sequent is about how the frame ends (no goal state strictly inside
-the frame other than its return): there it summarizes the frame. This handles
-loops in the procedure of the assertion itself.
+An invariant does not give a contract of the loop. To use a loop in a caller,
+state what holds at its return:
+`&tar == G && <0>I -> exists<0> old. <#>R`.
 
 ---
 
 ## Recursion Scheme
 
 This implements the recursion scheme of Sect. 8.2 of [1] (Thm. 8.2; Fig. 6
-shows the cycle for `INSERT`), where *base*, the comparisons, and *body*
+shows the cycle for `INSERT`), for loops and recursion alike, as a `repeat` is a
+call. The terms with `t < 0`, the comparisons, and the question in step 4
 correspond to its basic dependent assertions (B), (C), and (D).
 
-For an assertion `A -> psi` of a recursive procedure `F` with
-`A = &tar == F && <0>pre`, possibly within a group of procedures that call
-each other (each with an assertion of this form, or none; a loop is the group
-of one procedure with the call site of its last line), the candidate threads
-`t1, ..., tk` are collected:
-
-1. from variant assertions first,
-2. then from exit conditions rewritten in terms of frame-entry values (by
-   substituting the assignments before the `if`): `a - b` for
-   `if a <= b return` or `if a < b return`; `a - b` and `b - a` for
-   `if a == b return`;
-3. if these fail to yield a cycle, the search retries with the group's
-   parameters added as candidates.
-
-The search constructs a cycle around the companion:
+For a contract `A -> psi` with `A = &tar == F && <0>pre && ...`, a **node** is
+a frame `m` of `F` with `A`, and with `0 <= t` for the [variants](#variants)
+`t` of `F`. Its goal is `psi`:
 
 ```text
-Q(u), @u &tar == F, @u.0 pre, 0 <= @u.0 t1, ..., 0 <= @u.0 tk  =>  @u psi
+Q(m), @m &tar == F, @m.0 pre, 0 <= @m.0 t1, ..., 0 <= @m.0 tk  =>  @m psi
 ```
 
-### Basic Dependent Obligations
+1. **Calls:** The calls of `m` are tried in the order of the lines. `y` is the next
+   frame of a procedure with a contract in this assertion. Procedures without
+   one are passed through: `y` is then `m.i.j...`
+   (`examples/qda/arith/gcd_helper.qda`).
+2. **Compare:** Is `t` smaller at `y` than at `m`, or at least not larger? `Symex`
+   is asked for each `t`, with the contracts assumed so far at the calls before.
+3. **Link:** The contract at `y` is proved by a link to a node above, if every
+   endless path, with this link, has a term that gets smaller again and again and
+   is never larger (the global condition of Cyclist). Otherwise `y` is a new
+   node. If this succeeds, the contract is assumed at `y`. If not, nothing
+   is assumed, and `Symex` executes the body of the call.
+4. **Ask:** The goal at `m`, with the contracts assumed, is one question to
+   `Symex`.
 
-1. **Base cases (*base*):** For every candidate term `t` and procedure in the
-   group, `Symex` checks that the procedure returns without recursion when `t`
-   is negative:
+Different paths may have different variants: lexicographic orders such as
+`(m, n)` of Ackermann's function (`examples/qda/arith/ackermann.qda`) need no
+order of the terms. On every endless path either `m` decreases again and
+again, or from some call on `m` stays and `n` decreases.
 
-   ```text
-   Q(u), @u &tar == F, @u.0 pre, @u.0 t < 0  =>  @u psi
-   ```
+**Contracts that need each other** are written as one assertion, joined by `&&`, or
+with `||` in the antecedent if they have the same consequent:
 
-   There is no hypothesis about a next iteration or a recursive call here,
-   so `Symex` does not enter the procedures of the group again (it does not
-   unroll them). Any term failing *base* is discarded.
-2. **Progress comparisons:** At each call site, a basic dependent assertion
-   determines whether each term strictly decreases (`t' < t`) or does not
-   increase (`t' <= t`). Its antecedent retains only the conjuncts of `pre`
-   about the variables of `t` and the scalar conjuncts (no quantifiers,
-   arrays, `Perm`, or relation symbols), so that it is the same for contracts
-   with different preconditions and found in the lemma cache.
-   * Where no single term decreases but multiple do not increase, another
-     query checks whether their disjunction decreases on all paths to the
-     call (e.g., `a` or `b` in `GCD`).
-   * Terms that never decrease (even disjunctively) are dropped: they cannot
-     progress on a cycle.
-   * Procedures in the group without assertions are passed through, turning
-     multi-hop call chains into path call sites `i.j...`
-     (`examples/qda/arith/gcd_helper.qda`, where `GCD -> GCD_HELPER -> GCD`
-     yields call site `2.0`). Every cycle of calls must pass through a
-     procedure with an assertion.
-3. **Step / Body obligation (*body*):** Assuming the contract with progress
-   condition `c` (the comparisons and the disjunction) at every call site
-   `x.i` into the group, `@x.i(&tar == G && <0>(pre' && c) -> psi')`, `Symex`
-   proves once per procedure:
+```qda
+assert both: (&tar == PING && <0>pre -> psi) && (&tar == PONG && <0>pre' -> psi');
+```
 
-   ```text
-   Q(u), @u &tar == F, @u.0 pre, H_1, ..., H_r  =>  @u psi
-   ```
+Such a group is not needed if one contract is enough, as the other procedures are
+passed through.
 
-   (If the calls keep their contracts, the frame keeps its own.)
+### Variants
 
-### Closing the Cycle
+The terms `t` of a procedure `F` are
 
-Without further symbolic execution, `Logic` cuts in the call-site hypotheses
-at the companion, closes with *body*, decomposes each hypothesis (`Q(x.i)`
-from `Q(x.i.0)` via `prefix`, not via the program rule `tar-Q`), cuts in the
-callee's precondition and the comparisons (the thread pairs, Def. 6.8 of
-[1]), splits any decrease disjunction, and case-splits on the sign of every
-term at the callee:
+* those of the [variant assertions](specification.md#termination-variants)
+  about `F`;
+* those of the exit conditions of `F` and of the procedures passed through, in
+  terms of the values at the entry (the assignments before the `if` are
+  substituted): `a - b` for `if a <= b return` or `if a < b return`; `a - b` and
+  `b - a` for `if a == b return`; both sides of `||`;
+* those of the conditions `t < @e t` in a body specification of `F`.
 
-* **Negative term (`t' < 0`):** Closes via *base*.
-* **Non-negative terms:** Reaches the callee's companion—closing via a
-  back-link if that companion already appears below on the branch, or
-  deriving it the same way through the callee's *body* otherwise (one
-  companion per procedure in the group, Thm. 8.2 of [1]).
+A term is used only if the goal holds directly where `t < 0`, without another
+iteration or recursive call (`Symex` does not enter the procedure again
+here).
 
-Cyclist's global thread condition verifies that every cycle makes progress—
-supporting both single decreasing variants and lexicographic orders like
-Ackermann's `(m, n)` without requiring an order of the terms: on every
-infinite path either `m` decreases infinitely often, or from some call on `m`
-stays and `n` decreases. The general form `Q(w) => @w phi` follows from *base*
-and the companion via the same sign splits at `w`.
+A **variant assertion** `&tar == F && ... -> exists<0> e. [r](t < @e t)` is about a
+later frame on the path `r` from `F` (`[$.0]`: the next iteration, `[i.0]`: the
+call at line `i`, `[2.0.0]`: through another procedure). It is proved
+before it is used, like any assertion. For contracts of several procedures,
+the paths that lead from `F` back to `F` through the others are read off the
+program, and such assertions are proved for them.
+
+### Contracts of Nested Loops
+
+The contract of an inner loop `G` may name values of the procedure `F` that
+calls it, if it is stated from there:
+
+```qda
+assert_helper bubPost: &tar == PASS -> exists<0> p.
+  [2](&tar == BUB && <0>(... @p n ...) -> <#>(... @p n ...));
+```
+
+It is proved by the recursion scheme for any frame of `G` and any state `p`, and
+used at the call in line 2 of `PASS`. A contract can name the values of
+the direct caller; what is known further up is passed on by the contracts in
+between. `exists<0> e.` after the arrow names the entry of `G` itself.
 
 ### Diamonds Over Iterations
 
-* **Box consequent** (`[$*.0] chi`): an invariant (Lemma 8.1 of [1], see
-  [Invariant Lemma](#invariant-lemma-lemma-81-of-1)).
+* **Box consequent** (`[$*.0] chi`): an invariant, proved by the
+  [tableau](#assertions-about-iterations-modal_tableau).
 * **Diamond consequent** (`<$*.1.2> chi`: some iteration reaches a state,
   `examples/qda/interactive/phone.qda`): a contract proved by the recursion
-  scheme like any other. In *body*, the hypothesis at the call `u.$` provides
+  scheme like any other. The contract assumed at the call `u.$` provides
   `<$*.1.2> chi` at `u.$`, and the goal at `u` is closed by the membership
   `x in u.$.$*.1.2` (member matching composes an atom `x in u.$.$*` with the
   words before and after it).
 * **Diamond antecedent** (`<$*.2> chi` as a precondition,
   `examples/qda/interactive/dice.qda`): `x in u.$*` is split via `in-*-L`
   (`x = u` or `x` in a later iteration) where the frame `u` is shown to stop
-  before a line (*base*: `Q(u.j)` to prove; the later iteration gives it by
-  `prefix` and `pred-line`) or where a hypothesis is about a later iteration
-  (*body*).
+  before a line or where a hypothesis is about a later iteration.
 
 ### Body Specifications & Callbacks
 
@@ -509,62 +391,31 @@ An assertion or assumption of the form
 R_j = exists<0> e. [any*](&tar == G_j && <0>(pre_j && c_j) -> psi_j)
 ```
 
-(see [specification.md](specification.md#callbacks--body-specifications)) acts as the *body* of
-`F` in the recursion scheme, placing hypotheses `R_j` at the frames inside a
-frame of `F` rather than at its call sites. `pre_j` is `G_j`'s precondition
-(needed at its companion and for its contract), and `c_j` is about the entry
-`e` of the frame of `F`; both may be any conjuncts under `<0>`. `F` calls the
-`G_j` in the call graph (for unknown code, these are the only edges out of
-it).
+(see [specification.md](specification.md#callbacks--body-specifications)) takes the
+place of the code of `F` in the recursion scheme: `F` calls the `G_j` in the call
+graph (for unknown code, these are the only edges out of it).
 
-When `F` is in a recursive group, `F` gets the contract
-`&tar == F && <0>pre -> psi`, a companion and base cases like any other
-procedure—without symbolically executing `F`'s code:
+A node of `F` has the goal `psi`, which follows from the specification by `->L` if
+the `R_j` hold. So for each `R_j`, the next frame `y` is *any* frame in
+`m.(any*)` that is a frame of `G_j` with `pre_j` and `c_j`. What `c_j` says about
+`t < @e t` answers the question whether `t` is smaller at `y`. The contract of
+`G_j` at `y` is proved by a link or a new node as above, or it is a contract
+proved before (`examples/qda/libraries/sum.qda`).
 
-* ***body*:** `Q(u), Q(u.0), @u &tar == F, @u.0 pre, R_1..R_k at u => @u psi`
-  follows directly from the specification via `->L` (the witness of
-  `exists<0> e.` is `u.0`).
-* ***base*:** With `t < 0` at `u.0`, cutting with each `R_j` yields a frame
-  `sigma in u.(any*)` of `G_j` (`[alpha]R`), and `c_j` yields `t < 0` at
-  `sigma.0` (closing by `G_j`'s base case) or a contradiction.
-* **Cycle step:** At `F`'s companion at a frame `y`, cutting in `R_j` at `y`
-  produces the call site `sigma in y.(any*)` of `G_j`, where `c_j` supplies
-  the comparisons (`arith`) before splitting signs to reach `G_j`'s companion
-  at `sigma`.
-
-The companion of `F` at a frame `y.i` (a call of `F`) is generalized by `wk`
-and `subst` to a fresh state variable, so that a frame of `F` inside it can
-link back to it (`F` calling itself back). `Q(u.0)` is in the companion: it
-is the witness of `e`.
-
-#### Proving & Scheduling Body Specifications
-
-A body specification is not itself proved by the recursion search:
-
-* For a procedure with a body, it is proved from its code, with the
-  hypotheses `R_j`. `Symex` instantiates the `[any*]` of the `R_j` at the
-  frames of known procedures below, for each procedure at the first one on
+* A procedure with a body specification that is on a cycle with the contract to
+  be proved gets the contract `&tar == F && <0>pre -> psi`, if none is proved yet.
+* For a procedure with a body, the specification is proved from its code,
+  with the hypotheses `R_j`. `Symex` instantiates the `[any*]` of the `R_j` at
+  the frames of known procedures below, for each procedure at the first one on
   the way down (the frames below such a frame are its own, and executing them
-  would not end).
-* It is then registered before the other assertions about the procedures on
-  a cycle with it, which use it instead of the code; the assertions about
-  procedures with body specifications come last.
-* The candidate terms do not come from the code of such a procedure.
+  would not end). It must come before the assertions that use it.
 
-**Without recursion:** If `F` is on no cycle through procedures without a
-proved contract (e.g., unknown code that calls back procedures with proved
-contracts), its contract needs no recursion: by `->R`, the specification and
-`->L`, each `R_j` at `w` follows by `exists-alpha-R` with the witness `w.0`
-(`Q(w.0)` by a basic dependent assertion, rule `frame`), `[alpha]R` with a
-fresh frame `sigma` in `w.(any*)`, and the contract of `G_j` at `sigma`
-(`childrenPost` in `examples/qda/libraries/tree_count.qda`).
-
-* In the order of the assertions, a procedure with a body specification
-  comes after those it may call back.
-* In a recursion, the same steps give the hypotheses `R_j` about procedures
-  outside the group (with proved contracts) in the *body* (D) of `F`; only
-  those about the group are at the companions
-  (`examples/qda/libraries/sum.qda`).
+**Without recursion:** If `F` is on no cycle (e.g., unknown code that calls back
+procedures with proved contracts), its contract follows directly: by `->R`,
+the specification and `->L`, each `R_j` at `w` follows by `exists-alpha-R` with
+the witness `w.0` (`Q(w.0)` by a basic dependent assertion, rule `frame`),
+`[alpha]R` with a fresh frame `sigma` in `w.(any*)`, and the contract of `G_j`
+at `sigma` (`childrenPost` in `examples/qda/libraries/tree_count.qda`).
 
 #### Callbacks by a Path
 
@@ -574,8 +425,8 @@ For unknown code (`extern F`), `R_j` may use a relation `alpha` other than
 (`examples/qda/libraries/fold_range.qda`: line 1, the iterations of the
 loop, its line 1), as a client sees the library (`count_compositions.qda`).
 
-* The frame `sigma in y.alpha` of `G_j` is then the call site, and its
-  membership stays an atom (it is not decomposed).
+* The next frame is then any `sigma in y.alpha` of `G_j`, and this membership
+  stays an atom (it is not decomposed).
 * The comparisons come from a library contract of the form
   `exists<0> e. [alpha](&tar == G_j -> <0>c)` (`rangeBound`): `c` at
   `sigma.0` about `y.0`, by a cut whose first premise is a basic dependent
@@ -589,7 +440,7 @@ A box conjunct `[alpha] phi` in the antecedent of an assertion
 `&tar == F && <0>pre && ... -> psi` about a procedure with a body (e.g.,
 `[$*.1](StepPre -> StepPost)` of `loopPost` in
 `examples/qda/libraries/fold_range.qda`) is part of `F`'s precondition: it is
-in the companion and in the call-site hypotheses.
+in each node and in the contracts assumed at the calls.
 
 Where such a hypothesis is applied at a frame `y` below a frame `w` with the
 same box, `@y [beta] phi` follows from `@w [alpha] phi` if `y` is a word below
@@ -604,11 +455,9 @@ same box, `@y [beta] phi` follows from `@w [alpha] phi` if `y` is a word below
 
 In `Logic`, such a goal stays whole for `Symex`.
 
-Loop records propagate these hypotheses to the frames of their loops: their
-relations are derived by the path to it (Brzozowski derivatives), e.g.,
-`[1.$*.1.$*.1]` at `SORT` becomes `[$*.1.$*.1]` at `SORT_LOOP` and
-`[$*.1]` at `INSERT` (`examples/qda/libraries/adt_sort.qda`). They are part
-of `X(x)` and of the precondition of the loop contract.
+A contract of a loop that needs such a hypothesis states it itself, with the path
+from its own frame: `[1.$*.1.$*.1]` at `SORT` is `[$*.1.$*.1]` at `SORT_LOOP` and
+`[$*.1]` at `INSERT` (`examples/qda/libraries/adt_sort.qda`).
 
 ### Frames Below a Frame (`[any*]`)
 
@@ -655,9 +504,7 @@ hypothesis at the call `u.$`). Two one-level-deep mechanisms make this work:
      at a state named by a membership or in a frame entered again (a next
      iteration or recursive call): the instance would need that goal.
 
-**In `Logic`**, goals `[any*] psi` of a recursion's own contract stay whole
-(they are what *body* and the call-site hypotheses are about). Other goals
-`[any*] psi` decompose via `[alpha]R`, and the membership `x in t.(any*)` is
+**In `Logic`**, goals `[any*] psi` decompose via `[alpha]R`, and the membership `x in t.(any*)` is
 kept in the leaf for splitting in `Symex`; goals over `alpha.any*` are left to
 `Symex` whole.
 

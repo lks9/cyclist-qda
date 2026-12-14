@@ -175,42 +175,53 @@ Relations may be grouped with parentheses.
 
 ## Contracts & Invariants
 
-Any QDA formula may be asserted, but the prover is built for two shapes:
+Any QDA formula may be asserted, but the prover is built for these shapes:
 
 | Shape | Form | Meaning |
 | :--- | :--- | :--- |
 | **Contract** of `F` | `&tar == F && <0>pre -> exists<0> old. <#>post` | Every frame of `F` entered with `pre` returns, with `post` at its return; `@old x` is the value of `x` at the entry. |
-| **Invariant** of a loop | `&tar == F && <0>pre -> [i.$*.0] I` | `I` holds at the entry of every iteration of the loop called at line `i` of `F`. |
+| **Contract** of a loop `G` | `&tar == G && <0>I -> exists<0> old. <#>post` | The same for a loop: an iteration is a frame of `G`, so `I` is what holds at the start of any iteration, and `post` what then holds at the end of the loop. `old` is the start of this iteration. |
+| **Invariant** of a loop `G` | `&tar == G && <0>pre -> [$*.0] I` | `I` holds at the entry of every iteration. |
 
 For the program `isqrt.repeat` of [States & Paths](#states--paths), where
-`ISQRT` calls the loop `BISECT` at line 2:
+`ISQRT` calls the loop `BISECT` at line 2 (`examples/qda/arith/isqrt.qda`):
 
 ```qda
-assert_helper bisectInv: &tar == ISQRT && <0>(0 <= n)
-  -> [2.$*.0](lo < hi && lo * lo <= n && n < hi * hi);
+assert_helper bisectRet: &tar == BISECT && <0>(lo < hi && lo * lo <= n && n < hi * hi)
+  -> exists<0> e. <#>(n == @e n && lo * lo <= n && n < (lo + 1) * (lo + 1));
 assert isqrtRet: &tar == ISQRT && <0>(0 <= n)
   -> <#>(lo * lo <= n && n < (lo + 1) * (lo + 1));
 ```
 
-The prover proves `bisectInv` by induction over the iterations (Lemma 8.1
-of [1]); at the exit of the loop (`hi <= lo + 1`), the invariant gives the
-contract `isqrtRet`. (`examples/qda/arith/isqrt.qda` states a contract of
-`BISECT` instead, which serves the same purpose.)
+The precondition of `bisectRet` is what is usually called the loop invariant: it
+must hold at the start of the loop and, if it holds at the start of an iteration,
+at the start of the next one. The prover uses `bisectRet` at the next iteration
+to prove it for this one (see [strategy.md](strategy.md#recursion-scheme)).
 
 * **`<#>` and `[#]`:** `<#>post` includes termination; `[#]post` only says
   that `post` holds if the frame returns.
-* **Use:** Once proved, a contract is used at every call of `F` instead of
-  executing `F`. Assertions are proved bottom-up along the call graph:
-  those about a callee before those about its callers.
-* **Helpers:** Invariants and other intermediate assertions are usually
+* **Use and order:** Once proved, a contract is used at every call of `F`
+  instead of executing `F`. The assertions are proved in the order of the file,
+  and each may use those before it: put those about a procedure after
+  those of the procedures it calls.
+* **Contract or invariant:** An invariant (`[$*.0] I`) is proved by induction
+  over the iterations (Lemma 8.1 of [1]), also for a loop that never ends
+  (`examples/qda/interactive/atm.qda`), but it says nothing about the end of
+  the loop. To use a loop in its caller, state its contract.
+* **What the loop does not change** must be said in `post` if the caller needs it,
+  e.g. `forall k. (@old pos < k -> a[k] == @old (a[k]))`.
+* **Nested loops:** The contract of an inner loop can name values of the
+  procedure that calls it, if it is stated from there: `&tar == F ->
+  exists<0> p. [i](&tar == G && <0>(... @p n ...) -> <#>(... @p n ...))`
+  (`examples/qda/sorting/bubble_sort.qda`,
+  [strategy.md](strategy.md#contracts-of-nested-loops)). This is possible for
+  the direct caller; what is known further up is passed on by the contracts
+  in between.
+* **Mutual recursion:** Contracts that need each other are one assertion,
+  joined by `&&`.
+* **Helpers:** Intermediate assertions are usually
   `assert_helper`: they are proved and used like assertions, but not
   exported by [`use_proved`](#modular-verification-use_proved).
-* **More forms**
-  ([strategy.md](strategy.md#extracting-invariants--exit-assertions)): an
-  invariant at the loop's own frame (`&tar == G -> exists<0> e. [$*.0] I`),
-  invariants of nested loops (`examples/qda/sorting/insertion_sort.qda`),
-  the return of a loop (`[i.#] R`), and the iterations' frames as a whole
-  (`[$*] psi`, which needs no variant, e.g., for a loop that never ends).
 
 A contract of a loop or recursion also needs a termination variant: found
 automatically or stated as below.
@@ -221,19 +232,20 @@ automatically or stated as below.
 
 Termination usually requires no manual variant:
 
-* **Automatic inference:** The prover first tries differences derived from
-  exit conditions. If those fail to produce a proof, it falls back to
-  procedure parameters—allowing one parameter to decrease on one path and a
-  different parameter on another (`examples/qda/arith/gcd.qda`; see
-  [strategy.md](strategy.md#recursion-scheme)).
-* **Manual variant assertions:** When automatic inference cannot find a
-  variant, supply one using an ordinary assertion:
+* **Automatic inference:** The prover takes the variants from the exit conditions
+  (`a - b` for `if a <= b return`; see
+  [strategy.md](strategy.md#variants)). Several variants may decrease on
+  different paths.
+* **Manual variant assertions:** Where the exit conditions do not give a
+  variant, as for `if a == b return` in `examples/qda/arith/gcd.qda`, supply one
+  by an ordinary assertion:
 
   ```qda
   // Loop variant: t decreases from this iteration entry to the next
   assert V: &tar == G && <0>I -> exists<0> s. [$.0](t < @s t);
 
   // Recursive call variant: t decreases at the recursive call on line i
+  // (or on a path through other procedures, as [2.0.0])
   assert V: &tar == G && <0>I -> exists<0> s. [i.0](t < @s t);
   ```
 
@@ -241,9 +253,8 @@ Termination usually requires no manual variant:
   termination proof establishes non-negativity where needed (excluding the
   final exiting iteration).
 * **How it works:** `V` describes a single iteration or call and is proved
-  like any other assertion. Once proved, it becomes a hypothesis at every
-  frame of `G`, and `t` is tried first as `G`'s variant. An invalid variant
-  assertion fails to prove and is ignored.
+  like any other assertion. State it before the contract that needs it. If
+  it is not proved, it is not used.
 
 ---
 
@@ -393,7 +404,7 @@ library can be instantiated with concrete definitions:
      if every frame of `CMP` that `SORT` reaches through its two loops
      satisfies `cmpSpec` (a callback by a path), `SORT` returns a sorted
      permutation. It is
-     proved from the code of `SORT`; the loop invariants are `assert_helper`
+     proved from the code of `SORT`; the contracts of the loops are `assert_helper`
      and not exported.
 2. **The client** (`adt_sort_asc.qda`, program `adt_sort_asc.repeat`, in
    which `SORT` is `extern` and `CMP` has a body):
@@ -442,8 +453,8 @@ assume childrenBody: &tar == CHILDREN
   through `CHILDREN`, the body specification acts as the body of `CHILDREN`
   ([strategy.md](strategy.md#body-specifications--callbacks)).
 * **Procedures with a body:** When stated for a procedure with a concrete
-  body, the body specification is proved from its code first and then used
-  in place of the code during the recursion search. See
+  body, the body specification is proved from its code and then used
+  in place of the code in the recursion scheme; it comes first in the file. See
   `examples/qda/libraries/tree_count*.qda`, and
   `examples/qda/libraries/sum.qda` and `examples/qda/libraries/fold.qda` for
   a library procedure that calls back a procedure of the program.

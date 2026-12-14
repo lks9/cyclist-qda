@@ -1,10 +1,10 @@
 // Quickselect with dependent assertions.
 //
 // PART has a contract in four parts and two short contracts saying that
-// it only permutes a[lo..hi); its loop PLOOP has an invariant
-// anchored in PART, as in qsort.qda. The loop QSEL_LOOP (called in
-// line 2 of QSELECT) has an invariant anchored in QSELECT; UPLO and UPHI
-// are loop-free and executed. The variants are generated.
+// it only permutes a[lo..hi); its loop PLOOP has the contracts of qsort.qda.
+// The loop QSEL_LOOP (called in line 2 of QSELECT) has two contracts; UPLO
+// and UPHI are loop-free and executed. The variants are read off the exit
+// conditions.
 
 program "quick.repeat";
 
@@ -22,11 +22,15 @@ define SufGe(h) := forall x. forall y. (0 <= y && y < h && h <= x && x < len -> 
 
 define partPre := &tar == PART && <0>(0 <= lo && lo < hi);
 
-// the partitioning loop of PART (line 4), at the start of every iteration
-assert_helper plInv: partPre -> exists<0> old. [4] exists<0> e.
-  [$*.0](lo == @e lo && h == @e h && piv == @e piv
-         && 0 <= lo && lo <= i && i <= j && j <= h && Below(lo, i, piv) && Above(i, j, piv)
-         && Perm(a, @e a, 0, h) && DownE(lo) && UpE(h) && Perm(a, @e a, lo, h));
+// the partitioning loop of PART: a[lo..i) is below piv, a[i..j) is not
+define PloopPre := 0 <= lo && lo <= i && i <= j && j <= h;
+assert_helper ploopSplit: &tar == PLOOP && <0>(PloopPre && Below(lo, i, piv) && Above(i, j, piv))
+  -> exists<0> e. <#>(Below(@e lo, i, @e piv) && Above(i, @e h, @e piv));
+
+// it only permutes a[lo..h)
+assert_helper ploopKeep: &tar == PLOOP && <0>PloopPre
+  -> exists<0> e. <#>(@e lo <= i && i <= @e h && Perm(a, @e a, 0, @e h) && DownE(@e lo) && UpE(@e h)
+                      && Perm(a, @e a, @e lo, @e h));
 
 // the contract of PART, in four parts: p is in [lo, hi), a is unchanged
 // outside a[lo..hi), a permutation inside, and partitioned around a[p]
@@ -48,15 +52,16 @@ assert_helper partHigh: partPre -> exists<0> old.
 
 define qselPre := &tar == QSELECT && <0>(0 <= k && k < len);
 
-// the selection loop, at the start of every iteration; the invariant is
-// split into three assertions (bounds, permutation, partition), so that each
-// loop contract is small. len and k are not changed by the loop: the prover
-// adds len == @old len and k == @old k itself.
+// the selection loop: k stays in [lo, hi)
 define Bounds := 0 <= lo && lo <= k && k < hi && hi <= len;
 
-assert_helper qlBounds: qselPre -> exists<0> old. [2.$*.0](Bounds);
-assert_helper qlPerm:   qselPre -> exists<0> old. [2.$*.0](Bounds && Perm(a, @old a, 0, len));
-assert_helper qlPart:   qselPre -> exists<0> old. [2.$*.0](Bounds && PreLe(lo) && SufGe(hi));
+assert_helper loopPerm: &tar == QSEL_LOOP && <0>Bounds -> exists<0> e. <#>Perm(a, @e a, 0, @e len);
+
+// if the elements below lo and from hi on are on their side already, all
+// are partitioned around a[k] at the end
+assert_helper loopPart: &tar == QSEL_LOOP && <0>(Bounds && PreLe(lo) && SufGe(hi)) -> exists<0> old.
+  <#>((forall x. (0 <= x && x < @old k -> a[x] <= a[@old k]))
+      && (forall x. (@old k < x && x < @old len -> a[@old k] <= a[x])));
 
 // the k-th smallest element is at position k
 assert qselPost: qselPre -> exists<0> old.

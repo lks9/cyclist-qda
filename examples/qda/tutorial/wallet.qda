@@ -1,5 +1,5 @@
-// Tutorial, example 3: calls inside an iteration (<inner.any*>) and a loop
-// invariant ([$*.0]).
+// Tutorial, example 3: calls inside an iteration (<inner.any*>) and the
+// contract of a loop.
 
 program "wallet.repeat";
 
@@ -15,9 +15,10 @@ assume payContract: &tar == PAY -> exists<0> e. <#>(bal == @e bal - @e amt);
 assert payWhenCovered: &tar == PAY_BILLS && <0>(i < n && bills[i] <= bal)
   -> <inner.any*>(&tar == PAY);
 
-// the loop invariant: positive bills never increase the balance
-assert_helper balInv: &tar == PAY_BILLS && <0>(0 <= i && PosBills)
-  -> exists<0> old. [$*.0](0 <= i && PosBills && bal <= @old bal);
+// the contract of the loop, for the start of any iteration: if the bills are
+// positive, the balance is not higher at the end
+assert_helper balPost: &tar == PAY_BILLS && <0>(0 <= i && PosBills)
+  -> exists<0> old. <#>(bal <= @old bal);
 
 // the balance decreases if the first bill is covered
 assert balStrictlyDecreases: canPayFirst
