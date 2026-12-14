@@ -77,13 +77,15 @@ let dependencies (d : D.t) : lemma list =
 (* What an assertion is used for                                             *)
 (* ------------------------------------------------------------------------- *)
 
-type contract = { cname : string; cproc : int; cself : bool }
+type contract = { cname : string; cproc : int option; cself : bool }
 type about = { name : string; proc : int; form : form }
 
+let all_assertions : (string * int option) list ref = ref []
 let all_contracts : contract list ref = ref []
 let all_invariants : about list ref = ref []
 let all_variants : about list ref = ref []
 let all_specifications : (string * Plan.body_spec) list ref = ref []
+let assertions () = !all_assertions
 let contracts () = !all_contracts
 let invariants () = !all_invariants
 let variants () = !all_variants
@@ -108,17 +110,17 @@ let about_below (f : form) =
       match (Plan.pre_proc a, Plan.pre_proc ga) with Some p, Some g -> p <> g | _ -> false)
   | _ -> false
 
-let add_assertion name f ~call =
+let add_assertion name f ~by_logic ~call =
   let add l x = l := !l @ [ x ] in
+  let proc = match f with Imp (a, _) -> Plan.pre_proc a | _ -> None in
+  let iterations = Plan.about_iterations f in
+  if not by_logic then add all_assertions (name, proc);
   Option.iter (fun b -> add all_specifications (name, b)) (Plan.body_spec_of !K.prog f);
-  match f with
-  | Imp (a, psi) ->
-      Option.iter
-        (fun proc ->
-          let variant = Plan.is_variant f and iterations = Plan.about_iterations psi in
-          let about = { name; proc; form = f } in
-          if variant then add all_variants about;
-          if iterations && not (about_return psi) then add all_invariants about;
-          add all_contracts { cname = call; cproc = proc; cself = about_below f || (variant && not (Plan.about_iterations f)) })
-        (Plan.pre_proc a)
-  | _ -> ()
+  match (proc, f) with
+  | Some p, Imp (_, psi) ->
+      let about = { name; proc = p; form = f } in
+      let variant = Plan.is_variant f in
+      if variant then add all_variants about;
+      if Plan.about_iterations psi && not (about_return psi) then add all_invariants about;
+      add all_contracts { cname = call; cproc = proc; cself = about_below f || (variant && not iterations) }
+  | _ -> if not (by_logic || iterations) then add all_contracts { cname = call; cproc = None; cself = true }

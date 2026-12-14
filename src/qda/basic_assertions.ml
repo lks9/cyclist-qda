@@ -74,7 +74,7 @@ let frame_facts contracts (s : Seq.t) : (st * Program.proc) list =
           List.filter_map
             (function
               | Lab (_, (Cmp (Eq, Num n, LocTar x) | Cmp (Eq, LocTar x, Num n)))
-                when Program.declared prog n || List.exists (fun (c : Lemmas.contract) -> c.cproc = n) contracts ->
+                when Program.declared prog n || List.exists (fun (c : Lemmas.contract) -> c.cproc = Some n) contracts ->
                   Some (x, Program.find_proc prog n)
               | _ -> None)
             (split_conj f)
@@ -119,8 +119,8 @@ let hyp_instances contracts (s : Seq.t) =
   List.concat_map
     (fun (x, (p : Program.proc)) ->
       let inside = Plan.called_inside !K.prog p in
-      List.filter_map (fun (c : Lemmas.contract) -> if c.cproc = p.id && c.cself then Some (c.cname, [ (Lemmas.wv, x) ]) else None) contracts
-      @ List.filter_map (fun (c : Lemmas.contract) -> if List.mem c.cproc inside then Option.map (fun n -> (n, [ ("_y", x) ])) (star_lemma c) else None) contracts)
+      List.filter_map (fun (c : Lemmas.contract) -> if (c.cproc = Some p.id || c.cproc = None) && c.cself then Some (c.cname, [ (Lemmas.wv, x) ]) else None) contracts
+      @ List.filter_map (fun (c : Lemmas.contract) -> match c.cproc with Some q when List.mem q inside -> Option.map (fun n -> (n, [ ("_y", x) ])) (star_lemma c) | _ -> None) contracts)
     (frame_facts contracts s)
 
 (** A hypothesis n[eta] whose lemma is => @z psi, with eta(z) = b.w for a

@@ -44,6 +44,8 @@ Three small programs about a bank account, each with a new concept:
   the call, it has returned, with the values at its return
 * `nested_calls.qda` (`nested_calls.repeat`): what holds in all nested calls of
   a recursion, and what some of them reaches, for one and two recursive calls
+* `reuse.qda` (`reuse.repeat`): what follows by logic from assertions before
+  it, without the program; contracts that are joined in one assertion
 * `drain.qda`, `drain_end.qda` (`drain.repeat`): an invariant and a variant of
   a loop, and another file that reads and uses them
 * `unroll_long.qda` (`unroll_long.repeat`): a loop without contract that

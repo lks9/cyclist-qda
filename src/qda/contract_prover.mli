@@ -11,3 +11,7 @@ val edges : (int * int) list ref
     if f is such a contract, several of them, or one for the calls of a
     procedure in another one. *)
 val prove : string -> Ast.form -> Deriv.t option
+
+(** The contracts that f joins, by /\ or with the same consequent for several
+    procedures, if there are several. *)
+val joined : Ast.form -> Ast.form list

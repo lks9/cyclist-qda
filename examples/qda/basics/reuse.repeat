@@ -1,0 +1,25 @@
+// Unknown code, a loop that calls it, and two procedures that call each other.
+
+extern SERVER(x, y)
+
+fn LOOP(x, y)
+  0 call SERVER(ref x, ref y)
+  $ repeat
+
+fn MAIN(x, y)
+  0 call SERVER(ref x, ref y)
+  $ pass
+
+fn EVEN(n, r)
+  0 if n == 0 return
+  1 n = n - 1
+  $ call ODD(n, ref r)
+
+fn ODD(n, r)
+  0 if n == 0 return
+  1 n = n - 1
+  $ call EVEN(n, ref r)
+
+fn USE(n, r)
+  0 call EVEN(n, ref r)
+  $ pass

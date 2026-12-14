@@ -18,7 +18,10 @@
       first letter, too. What is said of all states ([a]p, forall[r] z on
       the left; <a>p, exists<r> z on the right are [a]!p, forall[r] z. !p on
       the left) is used at every state known.
-      The order: first what does not branch, then what does. Last comes
+      The order: first what does not branch, then what does. A formula does
+      not branch if all cases but one contradict what is known (A -> B, if A
+      is known), and it is dropped if one case is known (A -> B, if B is
+      known): what says nothing here costs no case distinction. Last comes
       forall[r] z on the left, if r is not a word: what it says of one state
       can give new states, for which it is used again, without end.
       Nothing is lost by this: the premises hold if the conclusion does, but
@@ -466,7 +469,12 @@ and state stack m z used goals (s : Seq.t) : D.t option =
     | Some (sp, u) -> apply sp goals s (follow (Some { u with path = [] }) (List.hd (List.hd sp.parts)))
     | None -> state stack m z used goals s
   in
-  let one sp = List.length sp.parts <= 1 in
+  let there (side, f) = FS.mem (norm_sf f) (on side s) in
+  (* a case that contradicts what is known closes at once *)
+  let closed = List.exists (fun (side, f) -> there ((match side with L -> R | R -> L), f)) in
+  let one sp = match sp.parts with [] | [ _ ] -> true | parts -> List.compare_length_with (List.filter (fun p -> not (closed p)) parts) 1 <= 0 in
+  (* a case that is known: the formula says nothing new *)
+  let nothing_new sp = (not (is_goal sp.f)) && match sp.parts with [] | [ _ ] -> false | parts -> List.exists (List.for_all there) parts in
   (* an assumption that the theory owns is not split into cases *)
   let owned (side, f) = side = L && match f with Lab (_, g) -> owns g | Mem _ -> false in
   let splits =
@@ -478,6 +486,7 @@ and state stack m z used goals (s : Seq.t) : D.t option =
       (formulas s)
   in
   let go sp = apply sp goals s (state stack m z used) in
+  let drop { f = side, f; _ } = weaken s (if side = L then Seq.rem_ante f s else Seq.rem_succ f s) (state stack m z used goals) in
   let go_position (a, e) =
     let replaced = List.map (fun (z, t) -> Mem (sv z, t, REps)) e in
     let goals = List.map (fun (side, f) -> (side, norm_sf (subst_sf ~st:e f))) goals in
@@ -497,7 +506,8 @@ and state stack m z used goals (s : Seq.t) : D.t option =
   let ( => ) find go () = Option.map (fun x () -> go x) (find ()) in
   match
     first
-      [ (fun () -> List.find_opt one splits) => go;
+      [ (fun () -> List.find_opt nothing_new splits) => drop;
+        (fun () -> List.find_opt one splits) => go;
         (fun () -> position ~branch:false m s) => go_position;
         use ~last:false => go_use;
         state_asked => (fun f -> add (Exists f) s (fun s -> state stack m z ((f, m) :: used) goals s));

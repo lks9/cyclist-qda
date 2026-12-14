@@ -243,7 +243,7 @@ let by_spec name x (s : Seq.t) k =
     antecedent there, without end ([used]: the contracts with the frame, or
     with none in the proof of their antecedent). *)
 let by_contracts ~(own : st) =
-  let lemmas_of g = List.filter_map (fun (c : Lemmas.contract) -> if c.cproc = g then Some c.cname else None) (Lemmas.contracts ()) in
+  let lemmas_of g = List.filter_map (fun (c : Lemmas.contract) -> if c.cproc = Some g then Some c.cname else None) (Lemmas.contracts ()) in
   let rec go used (s : Seq.t) : D.t option =
       Smt.step ();
       close s
@@ -427,7 +427,7 @@ let specified (cs : (int * form * form) list) =
   List.filter_map
     (fun (name, (b : Plan.body_spec)) ->
       let h = b.bproc in
-      let proved = List.exists (fun (c : Lemmas.contract) -> c.cproc = h && not c.cself && c.cname <> name && c.cname <> "call." ^ name) (Lemmas.contracts ()) in
+      let proved = List.exists (fun (c : Lemmas.contract) -> c.cproc = Some h && not c.cself && c.cname <> name && c.cname <> "call." ^ name) (Lemmas.contracts ()) in
       if List.exists (fun (n, _, _) -> n = h) cs || proved || not (on_cycle h) then None
       else Some (h, conj (Cmp (Eq, Tar, Num h) :: (if b.bpre = Tru then [] else [ Dia (RLet (L 0), b.bpre) ])), b.bpsi))
     (Lemmas.specifications ())
@@ -566,3 +566,5 @@ let at_call name (f : form) =
   | _ -> None
 
 let prove name f = at_call name f |? fun () -> directly name f
+
+let joined f = match contracts_of f with Some (_ :: _ :: _ as cs) -> List.map (fun (_, a, psi) -> Imp (a, psi)) cs | _ -> []

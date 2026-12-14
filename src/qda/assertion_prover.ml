@@ -56,17 +56,39 @@ let instance_at name (f : form) (x : st) : D.t option =
                     | _ -> None))))
   | _ -> None
 
+(** Q(w) => @w f by logic, from the assertions [known] at w. *)
+let from known (f : form) =
+  let w = sv Lemmas.wv and s = Lemmas.general f in
+  let prove (s : Seq.t) = Lemmas.add_hypotheses s (List.map (fun name -> (name, [ (Lemmas.wv, w) ])) (known s)) (Cyclic_tableau.prover Cyclic_tableau.no_theory w) in
+  match f with
+  | Imp _ -> step_by s (fun s -> K.imp_r s (List.hd (Seq.succ s))) (fun s -> antecedent w s prove)
+  | _ -> prove s
+
 (** From now on, f can be used: the lemma [name] is Q(w) => @w f. For the calls,
     the contract => @w f is better: it is usable at frames not known to be
-    reached. *)
-let offer name f =
-  let call = "call." ^ name in
-  let known = match instance_at name f (sv Lemmas.wv) with Some d -> Lemmas.register_cyclic call d | None -> false in
-  Lemmas.add_assertion name f ~call:(if known then call else name)
+    reached. If f joins several contracts, each of them is used instead. *)
+let rec offer ?(by_logic = false) name f =
+  match Contract_prover.joined f with
+  | [] ->
+      let call = "call." ^ name in
+      let known = match instance_at name f (sv Lemmas.wv) with Some d -> Lemmas.register_cyclic call d | None -> false in
+      Lemmas.add_assertion name f ~by_logic ~call:(if known then call else name)
+  | contracts ->
+      List.iteri
+        (fun i g ->
+          let part = Printf.sprintf "%s.%d" name (i + 1) in
+          match from (fun _ -> [ name ]) g with Some d when Lemmas.register_cyclic part d -> offer ~by_logic part g | _ -> ())
+        contracts
 
-(** f for any frame w: Q(w) => @w f. *)
-let prove_at_any_frame name (f : form) =
-  Cyclic_tableau.prover Cyclic_tableau.no_theory (sv Lemmas.wv) (Lemmas.general f) |? fun () ->
+(** Q(w) => @w f by logic, from what was proved or assumed before at w. *)
+let by_logic =
+  from (fun s ->
+      (* not those about another procedure: their antecedent is false *)
+      let here (_, proc) = match (proc, K.tar_of s (sv Lemmas.wv)) with Some p, Some q -> p = q | _ -> true in
+      List.map fst (List.filter here (Lemmas.assertions ())))
+
+(** Q(w) => @w f with the program. *)
+let by_program name (f : form) =
   if !K.prog.procs = [] && !K.prog.externs = [] then None
   else
     (* a variant assertion is about one iteration or call *)
@@ -76,9 +98,10 @@ let prove_at_any_frame name (f : form) =
 (** f for any frame, which makes it usable for the next assertions, and then for
     the root: => @eps f. *)
 let prove name (f : form) : D.t option =
-  match prove_at_any_frame name f with
+  let logic = by_logic f in
+  match logic |? fun () -> by_program name f with
   | Some d when Lemmas.register_cyclic name d ->
-      offer name f;
+      offer ~by_logic:(logic <> None) name f;
       let root = Seq.mk [] [ Lab (eps, f) ] in
       step_by root K.root (fun p -> Lemmas.apply p name [ (Lemmas.wv, eps) ] (function [] -> Some [] | _ -> None))
   | _ -> None

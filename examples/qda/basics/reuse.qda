@@ -1,0 +1,27 @@
+// Assertions that follow from those before them. The code of SERVER is not
+// known, so the program alone does not prove them.
+
+program "reuse.repeat";
+
+// a part of a contract
+assume serverPost: &tar == SERVER -> <#>(0 < x && 0 < y);
+assert positive: &tar == SERVER -> <#>(0 < x);
+
+// iterations, from an invariant
+assume loopInv: &tar == LOOP && <0>(0 <= x) -> [$*.0](0 <= x);
+assert nextPositive: &tar == LOOP && <0>(0 <= x) -> [$.0](0 <= x);
+assert fifth: &tar == LOOP && <0>(0 <= x) -> [$.$.$.$.$.0](0 <= x);
+
+// the same for the returns of SERVER, and for some iteration
+assume loopReturn: &tar == LOOP -> [$*.0.#](y == 1);
+assert lastReturn: &tar == LOOP -> [$.$*.0.#](y == 1);
+assume loopSome: &tar == LOOP -> <$*.0.#>(x == 3 && y == 1);
+assert someReturn: &tar == LOOP -> <$*.0.#>(x == 3);
+
+// two contracts in one assertion; USE needs that of EVEN
+assert evenOdd: (&tar == EVEN || &tar == ODD) && <0>(0 <= n) -> exists<0> e. <#>(r == @e r);
+assert useEven: &tar == USE && <0>(0 <= n) -> exists<0> e. <$>(r == @e r);
+
+// no procedure is named: at every frame
+assume small: [any*](&tar == SERVER -> <#>(x < 10));
+assert callServer: &tar == MAIN -> <$>(x < 10);

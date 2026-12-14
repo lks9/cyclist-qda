@@ -181,10 +181,13 @@ with the contract proved for `BISECT`:
 
 An assertion is proved by the first of these that applies:
 
-1. **Logic alone:** an assertion that is true in every program, by the
-   [tableau](#the-tableau-cyclic_tableau) without the program
-   (`second` in `examples/qda/basics/unknown.qda`). In a file without a
-   program, this is all.
+1. **Logic:** by the [tableau](#the-tableau-cyclic_tableau) without the
+   program, from what was proved or assumed before for the same procedure, or
+   without a procedure (`examples/qda/basics/reuse.qda`). An assertion that is
+   true in every program needs none of it (`second` in
+   `examples/qda/basics/unknown.qda`). In a file without a program, this is
+   all. What is proved in this step is no assumption later: what follows from
+   it, follows from the others.
 2. **A contract of a procedure that can reach itself** (by calls or `repeat`),
    or of one with a [body specification](#body-specifications--callbacks): as
    in [Contracts](#contracts).
@@ -210,6 +213,11 @@ and so is one that is assumed or read from another file
   `F` ends.
 * A **variant assertion** gives terms that get smaller, for the proof of a
   contract.
+
+If an assertion joins several contracts (by `&&`, or `||` in the antecedent),
+each of them is used like an assertion of its own. An assertion that names no
+procedure, such as `[any*](&tar == SERVER -> psi)`, is a hypothesis at every
+frame.
 
 ### Preparing a Leaf for `Symex_prover`
 
@@ -283,7 +291,8 @@ top of `cyclic_tableau.ml` explains each step, and why nothing is lost by it.
    `[a*]p` is `p` and `[a][a*]p`. What says that there is a state (`<a>p`,
    `exists<r> z` in the antecedent, `[a]p`, `forall[r] z` in the succedent)
    gives a state below `m`, what speaks of all states is used at every state
-   known.
+   known. If `A` is known, `A -> B` is no case distinction, and if `B` is
+   known, it is dropped.
 2. **Follow:** One state or goal with a star is followed until it is reached or
    left, then the next one, in turn.
 3. **Step:** `m` becomes the next state on the way there. What is not about this

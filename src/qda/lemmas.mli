@@ -45,16 +45,23 @@ val general : form -> Seq.t
 
 (** A contract => @w f of a procedure: a hypothesis at its calls. [cself]:
     also at the frames of the procedure itself, for variant assertions and
-    contracts of the frames below, which only add facts. *)
-type contract = { cname : string; cproc : int; cself : bool }
+    contracts of the frames below, which only add facts. Without [cproc]: at all
+    frames, for an assertion that names no procedure. *)
+type contract = { cname : string; cproc : int option; cself : bool }
 
 (** An assertion about a procedure. *)
 type about = { name : string; proc : int; form : form }
 
 (** The assertion f is proved or assumed, as the lemma [name]; [call] is the
     lemma => @w f, or also [name]. From now on it is used as a contract, an
-    invariant, a variant, or a body specification, or as several of them. *)
-val add_assertion : string -> form -> call:string -> unit
+    invariant, a variant, or a body specification, or as several of them.
+    [by_logic]: it was proved by logic from [assertions]. *)
+val add_assertion : string -> form -> by_logic:bool -> call:string -> unit
+
+(** The assertions proved or assumed, with the procedure that they are about, if
+    any; without those proved by logic from others: what follows from them,
+    follows from the others. *)
+val assertions : unit -> (string * int option) list
 
 val contracts : unit -> contract list
 
