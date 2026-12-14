@@ -333,7 +333,8 @@ let attempt k =
 let finished n d =
   let d = D.with_label n.name d in
   let labels = D.fold (fun l (x : D.t) -> Option.to_list x.label @ l) [] d in
-  if D.fold (fun b (x : D.t) -> b || match x.step with D.Bud l -> not (List.mem l labels) | _ -> false) false d then Some d
+  if D.uses_program d then (tr "  a program rule in a cyclic proof"; None)
+  else if D.fold (fun b (x : D.t) -> b || match x.step with D.Bud l -> not (List.mem l labels) | _ -> false) false d then Some d
   else
     match try_ (fun () -> Lemmas.register n.name d.D.seq (Cyclic d)) with
     | None -> prerr_endline "modal tableau: a cycle without progress"; None

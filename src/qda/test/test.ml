@@ -249,6 +249,15 @@ let () =
   let in_o_r o a tars = let f = Mem (h +/ a, h, o) in K.mem_o_r (Seq.mk tars [ f ]) f in
   accepts "in-$-R: h.$ in h.$ for unknown code" (fun () -> unknown (); in_o_r RDollar Dollar [ K.tar_eq h 2 ]);
   accepts "in-#-R: h.# in h.# for unknown code" (fun () -> unknown (); in_o_r RHash Hash [ K.tar_eq h 2 ]);
+  (* it is logical if no line number is read from the program *)
+  let kind what k t' =
+    accepts what (fun () ->
+        K.prog := Parse.parse_program_string "fn F(x)\n  0 x = 1\n  $ repeat\n";
+        let f = Mem (t', h, RDollar) in
+        if (K.mem_o_r (Seq.mk [ K.tar_eq h 1 ] [ f ]) f).kind <> k then K.fail "another kind")
+  in
+  kind "in-$-R: logical for h.$ in h.$" K.Logical (h +/ Dollar);
+  kind "in-$-R: a program rule for h.1 in h.$" K.Program (h +/ L 1);
   rejects "in-$-R: not without tar(h)" (fun () -> unknown (); in_o_r RDollar Dollar []);
   rejects "in-$-R: not h.# in h.$" (fun () -> unknown (); in_o_r RDollar Hash [ K.tar_eq h 2 ]);
   rejects "in-$-R: not h.0 in h.$ for unknown code" (fun () -> unknown (); in_o_r RDollar (L 0) [ K.tar_eq h 2 ]);

@@ -53,8 +53,8 @@ the two proving layers:
 
 | Kind | Rules |
 | :--- | :--- |
-| **logical** | Fig. 2 of [1] (`id`, `wk`, `subst`, `cut`, `->L`, `->R`, `arith`), Fig. 3 of [1] (membership rules including `in-eps-L` and `prefix`, label and binder rules), abbreviation definitions, and derived rules built solely from them. |
-| **program** | Fig. 4 of [1] (see [Program Rules](#program-rules)), including at a `repeat` (see [The `repeat` Statement](#the-repeat-statement-extension)); `re*, arith`; and any derived rule whose derivation uses a program rule. |
+| **logical** | Fig. 2 of [1] (`id`, `wk`, `subst`, `cut`, `->L`, `->R`, `arith`), Fig. 3 of [1] (membership rules including `in-eps-L` and `prefix`, label and binder rules), `in-o-L` and, for a state written `tau.o`, `in-o-R`, abbreviation definitions, and derived rules built solely from them. |
+| **program** | The other rules of Fig. 4 of [1] (see [Program Rules](#program-rules)), including at a `repeat` (see [The `repeat` Statement](#the-repeat-statement-extension)); `re*, arith`; and any derived rule whose derivation uses a program rule. |
 | **lemma** | A proved sequent applied via `subst` and `wk` (and the derived lemma rule built on it). |
 
 * The **cyclic prover** uses no `program` rule.
@@ -243,8 +243,10 @@ returns (App. K of [1]):
   tau.n_o.eps` if `F` is declared. If `tau'` is written `tau.o`, the number
   `n_o` is not needed, so `F` may also be `extern`: whatever its code is, it
   has a last line (`n_F >= 1`), so `tau.o` denotes the one state of the
-  relation. `@tau &tar == F` must be in the antecedent, as `tau` might be no
-  frame otherwise, and the relation empty.
+  relation. Nothing is read from the program then, so this case is logical:
+  the cyclic prover needs it to go from an iteration to the next one, `tau.$`.
+  `@tau &tar == F` must be in the antecedent, as `tau` might be no frame
+  otherwise, and the relation empty.
 * **No syntactic distinction:** Since `n_F` may be any number while `F` is
   unknown, no rule may tell `tau.#` or `tau.$` from `tau.k` syntactically:
   `free` only distinguishes two numeric final letters.
@@ -287,7 +289,7 @@ returns (App. K of [1]):
 | `tar-norm` (ext.) | Symbolic execution | `tar_norm` |
 | `pred-return` | Branching | `pred_return` |
 | `in-o-tar` (`∈otar`) | Branching | `mem_o_tar` |
-| `in-o-R` (`∈oR`) | Branching (1 premise) | `mem_o_r` (`F` may be `extern` if `tau'` is `tau.o`) |
+| `in-o-R` (`∈oR`) | Branching (1 premise) | `mem_o_r` (logical if `tau'` is `tau.o`; `F` may be `extern` then) |
 | `no-child`, `no-call`, `no-line` | Closing | `closing` |
 | `re-param`, `re-arg`, `re-return`, `re-keep`, `re-assign`, `re-ifnext`, `re-ret` | Rewrite rules | `keep_repl` (inside `re*, arith`) |
 
@@ -410,7 +412,7 @@ sequent-formula metavariables.
   is a premise `Pi` or a leaf, and only schema variables are introduced;
   `subst`, lemmas, and applications of other derived rules are not allowed.
   A schema whose derivation uses a program rule (e.g., a membership axiom
-  with `in-o-R`) is a program rule itself, so the cyclic prover cannot use
+  with `in-o-R` for a line number) is a program rule itself, so the cyclic prover cannot use
   it. (`cyclist qda rules` prints all schemas with their derivations;
   `cyclist qda prove` checks the schemas of fixed shape at startup.)
 * **Instantiation (`Kernel.apply`):** To apply a schema to a sequent `S`

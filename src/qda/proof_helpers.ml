@@ -16,7 +16,6 @@ let trace_as who fmt = Printf.ksprintf (fun s -> if !trace then prerr_endline ("
 let try_ f = try Some (f ()) with K.Inapplicable _ | Kernel.Inapplicable _ | D.Mismatch _ -> None
 let ( |? ) a b = match a with Some _ -> a | None -> b ()
 let fresh = Symex_prover.fresh
-let by_axiom = Symex_prover.by_axiom
 let lab = K.lab
 let sv v = { base = SV v; path = [] }
 
@@ -29,6 +28,10 @@ let rule (s : Seq.t) (a : K.app) k =
   go 0 [] a.prems
 
 let weaken (s : Seq.t) (p : Seq.t) k = if Seq.equal s p then k s else rule s (K.wk s p) (fun _ -> k)
+
+(** By an axiom of logic. One that needs the program (x.1 in x.$, if 1 is the
+    last line) is a question to [Symex_prover]. *)
+let by_axiom (s : Seq.t) = match Symex_prover.by_axiom s with Some d when not (D.uses_program d) -> Some d | _ -> None
 
 (** The rule [a], all its premises proved by [k]. *)
 let all (s : Seq.t) a k = rule s a (fun _ -> k)

@@ -17,8 +17,9 @@
 
    Every application has a kind:
    - [Logical]: the structural, logical and arithmetic rules (Fig. 2 of
-     [1]), the membership, label and binder rules (Fig. 3 of [1]), the
-     definitions, and the rules derived from them;
+     [1]), the membership, label and binder rules (Fig. 3 of [1]), of those
+     for # and $ (Fig. 4 of [1]) in-o-L, and in-o-R for a state written
+     tau.o, the definitions, and the rules derived from them;
    - [Program]: the program rules (Fig. 4 of [1]): symbolic execution
      rules (forward and backward, branching, among them in-any-L, and
      closing) and rewrite rules (re-r); and re*, arith;
@@ -596,14 +597,15 @@ let mem_o_tar (s : Seq.t) f =
 
 (** in-o-R (Fig. 4 of [1]): with @tau tar = F and End_F(n) in the
     antecedent, tau' in tau.o follows from tau' in tau.n_o.eps. If tau' is
-    written tau.o, the number n_o is not needed, so F may be extern. *)
+    written tau.o, the number n_o is not needed, so F may be extern. Nothing is
+    read from the program then: the rule is logical, as in-o-L is. *)
 let mem_o_r (s : Seq.t) f =
   require_succ s f "in-o-R";
   match f with
   | Mem (t', tau, ((RHash | RDollar) as o)) -> (
-      let by a = papp s ("in-" ^ string_of_rel o ^ "-R") [ Seq.add_succ [ Mem (t', tau +/ a, REps) ] (Seq.rem_succ f s) ] in
+      let by ?(kind = Program) a = mk_app ~kind s ("in-" ^ string_of_rel o ^ "-R") [ Seq.add_succ [ Mem (t', tau +/ a, REps) ] (Seq.rem_succ f s) ] in
       match cur_proc s tau with
-      | _ when st_suffix ~prefix:tau t' = Some [ letter_o o ] && tar_of s tau <> None -> by (letter_o o)
+      | _ when st_suffix ~prefix:tau t' = Some [ letter_o o ] && tar_of s tau <> None -> by ~kind:Logical (letter_o o)
       | Some p -> by (L (n_o o (n_of p)))
       | None -> fail "in-o-R: procedure of %s unknown" (string_of_st tau))
   | _ -> fail "in-o-R"
