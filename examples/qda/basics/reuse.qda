@@ -7,6 +7,10 @@ program "reuse.repeat";
 assume serverPost: &tar == SERVER -> <#>(0 < x && 0 < y);
 assert positive: &tar == SERVER -> <#>(0 < x);
 
+// with arithmetic in between: the helper states it, the rest is logic
+assert_helper weaker: &tar == SERVER -> [#](0 < x -> 0 <= x);
+assert notNegative: &tar == SERVER -> <#>(0 <= x);
+
 // iterations, from an invariant
 assume loopInv: &tar == LOOP && <0>(0 <= x) -> [$*.0](0 <= x);
 assert nextPositive: &tar == LOOP && <0>(0 <= x) -> [$.0](0 <= x);

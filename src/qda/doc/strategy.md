@@ -188,6 +188,11 @@ An assertion is proved by the first of these that applies:
    `examples/qda/basics/unknown.qda`). In a file without a program, this is
    all. What is proved in this step is no assumption later: what follows from
    it, follows from the others.
+
+   This step is pure logic: `0 < x` is only a name here, and `0 <= x` does not
+   follow from it. If arithmetic comes in between, a helper states it
+   (`weaker` in `reuse.qda`): `Symex_prover` proves the helper, and this step
+   proves the rest.
 2. **A contract of a procedure that can reach itself** (by calls or `repeat`),
    or of one with a [body specification](#body-specifications--callbacks): as
    in [Contracts](#contracts).
