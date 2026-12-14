@@ -916,6 +916,9 @@ let rec mentions env names seen e =
    holds the files read for the input file (and the input file), so a
    file read twice, by a cycle or by two ways (a diamond), is an error.
    The program of each file must be compatible with [prog]. *)
+(* an input file that names no program *)
+let no_program : program = { procs = []; externs = []; vars = []; names = [] }
+
 (* the extern procedures of the program of each file read by use_proved *)
 let file_externs : (string, string list) Hashtbl.t = Hashtbl.create 8
 
@@ -925,12 +928,9 @@ let rec read_assumed ~(prog : program) ~seen ~from gf : (pre_item * string) list
   seen := canon :: !seen;
   let items = p_items { toks = lex gf (fst (split_options (read_file gf))); pos = 0; file = gf } in
   let rel_to g = if Filename.is_relative g then Filename.concat (Filename.dirname gf) g else g in
-  (match List.find_map (function IProgram s -> Some s | _ -> None) items with
-  | Some pf ->
-      let gp = parse_program_file (rel_to pf) in
-      Hashtbl.replace file_externs gf (List.map (fun (q : proc) -> q.name) gp.externs);
-      check_compatible ~file:from gp prog
-  | None -> raise (Parse_error (gf ^ ": no program given")));
+  let gp = match List.find_map (function IProgram s -> Some s | _ -> None) items with Some pf -> parse_program_file (rel_to pf) | None -> no_program in
+  Hashtbl.replace file_externs gf (List.map (fun (q : proc) -> q.name) gp.externs);
+  check_compatible ~file:from gp prog;
   let defined n = List.find_map (function IDefine (n', ps, _) when n' = n -> Some (List.length ps) | _ -> None) items in
   List.concat_map
     (fun it ->
@@ -972,7 +972,8 @@ let tar_proc (f : form) =
 let proc_name (prog : program) id = match List.find_opt (fun (_, i) -> i = id) prog.names with Some (n, _) -> n | None -> ""
 
 (** Parse an input file. If it names a program file (relative to the input
-    file) and no program is given, that program is loaded. *)
+    file) and no program is given, that program is loaded; without either, the
+    formulas are about any states ([no_program]). *)
 let parse_input_file ?program (f : string) : input =
   let s = fst (split_options (read_file f)) in
   let p = { toks = lex f s; pos = 0; file = f } in
@@ -985,7 +986,7 @@ let parse_input_file ?program (f : string) : input =
     match (program, pfile) with
     | Some pr, _ -> pr
     | None, Some pf -> parse_program_file pf
-    | None, None -> raise (Parse_error (f ^ ": no program given"))
+    | None, None -> no_program
   in
   let env = ref { procs = prog.names; macros = Hashtbl.create 16; lvars = []; svars = []; in_program = false; file = f; rels = [] } in
   let goals = ref [] and defs = ref [] and axioms = ref [] in

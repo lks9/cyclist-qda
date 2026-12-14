@@ -253,7 +253,7 @@ Assertions that speak of the iterations of a frame, such as the invariant
 `... -> [$*.0] I`, are proved by a tableau for modal logic: a
 modality is unfolded letter by letter, from a state to the next one, until a
 sequent is reached again. The same procedure proves formulas without a
-program. What depends on the program is asked as a basic dependent assertion.
+program (`examples/qda/modal/`). What depends on the program is asked as a basic dependent assertion.
 The comment at the top of `modal_tableau.ml` explains each step, and why
 nothing is lost by it.
 

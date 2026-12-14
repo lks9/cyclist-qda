@@ -1,0 +1,29 @@
+// Standard formulas of propositional dynamic logic (PDL), without a program.
+// The assertions about * need induction.
+
+// --- the axioms of PDL ------------------------------------------------------
+assert comp: <1.2>p <-> <1><2>p;
+assert choice: <1|2>p <-> <1>p || <2>p;
+assert star: [1*]p <-> p && [1][1*]p;
+assert dia: <1*>p <-> p || <1><1*>p;
+assert ind: p && [1*](p -> [1]p) -> [1*]p;
+
+// --- induction over other relations ------------------------------------------
+assert ind2: p && [(1|2)*](p -> [1|2]p) -> [(1|2)*]p;
+assert indAny: p && [any*](p -> [any]p) -> [any*]p;
+// two steps at once
+assert two: p && [(1.1)*](p -> [1.1]p) -> [(1.1)*]p;
+assert twoBase: p && [1]p && [1*](p -> [1][1]p) -> [1*]p;
+assert twoMix: p && q && [(1.1)*](p && q -> [1]q && [1.1](p && q)) -> [1*]q;
+
+// --- consequences -------------------------------------------------------------
+assert kstar: [1*](p -> q) -> [1*]p -> [1*]q;
+assert starstar: [1**]p <-> [1*]p;
+// the first state with p is the start, or comes after a state without p
+assert diaInd: <1*>p -> p || <1*>(!p && <1>p);
+assert swap: [(1.2)*.1]p <-> [1.(2.1)*]p;
+assert denest: <(1|2)*>p <-> <1*.(2.1*)*>p;
+
+// <(aa|aba)+>p -> <a+((ba+)+|a)>p for a = 1, b = 2: an example of Das and Girlando,
+// Cyclic Proofs, Hypersequents, and Transitive Closure Logic (IJCAR 2022)
+assert dasGirlando: <(1.1|1.2.1).(1.1|1.2.1)*>p -> <1.1*.((2.1.1*).(2.1.1*)*|1)>p;

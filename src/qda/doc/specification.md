@@ -34,7 +34,8 @@ assert sortPost: sortPre -> exists<0> old.
 ```
 
 * **`program "file.repeat";`:** Names the target `Repeat_arr` program (path
-  relative to the `.qda` file).
+  relative to the `.qda` file). Without it, the formulas are about any states, as
+  in modal logic (`examples/qda/modal/`).
 * **`define`:** Introduces abbreviations for formulas or terms, expanded with
   fresh bound names wherever used.
 * **`assert`:** States a QDA formula to verify.

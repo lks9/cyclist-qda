@@ -43,6 +43,11 @@ sorting/bubble_sort.qda: bubPost passSort bubPerm passPerm bsSorted bsPerm
 sorting/one_pass_max.qda: passMax
 sorting/one_pass_perm.qda: swapPerm passPerm
 sorting/mergesort.qda: hloopPost halfPost mloopPost cloopPost mergePost msSort
+modal/modal.qda: k dual det boxOr axiomT axiom4
+modal/pdl.qda: comp choice star dia ind ind2 indAny two twoBase twoMix kstar starstar diaInd swap denest dasGirlando
+modal/loop_pattern.qda: anyReturn loopPart callPart pattern
+modal/ladner.qda: noTree
+modal/names.qda: rename nameInd evenOdd
 
 # negative tests: buggy programs or wrong assertions
 basics/max.qda: max0res implicit
@@ -86,4 +91,7 @@ sorting/negative/cmp_wrongcmp.qda: insertKeep loopPerm
 libraries/negative/adt_wrongcmp.qda: ordTotal ordTrans
 libraries/negative/adt_wrongrely.qda: insertKeep loopPerm
 sorting/negative/merge_wrongcmp.qda: hloopPost halfPost cloopPost
-
+modal/negative/modal_wrong.qda:
+modal/negative/loop_noend.qda:
+modal/negative/ladner_true.qda:
+modal/negative/names_wrong.qda:
