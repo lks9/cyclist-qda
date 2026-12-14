@@ -14,3 +14,4 @@ keeps its name.
 |---|---|
 | `min_wrong.qda` | `aRes` assumes `a >= b` instead of `a <= b`; `minPost` with the branches of `?:` swapped |
 | `twice_wrong.qda` | `twice.qda` with two wrong assertions: `old` instead of `mid` (sorting twice is not the identity) and `mid` bound to line 0 |
+| `pingpong_wrong.qda` (uses `../pingpong.repeat`) | the contract of PING says that `r` does not increase, but `PING(1, r)` adds 1 |

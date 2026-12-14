@@ -1,0 +1,18 @@
+// Two loops that call each other: PING adds 1 and subtracts the result of PONG,
+// and PONG subtracts that of PING.
+
+fn PING(n, r)
+  0 if n <= 0 return
+  1 n = n - 1
+  2 y = 0
+  3 call PONG(n, ref y)
+  4 r = r - y + 1
+  5 repeat
+
+fn PONG(k, s)
+  0 if k <= 0 return
+  1 k = k - 1
+  2 x = 0
+  3 call PING(k, ref x)
+  4 s = s - x
+  5 repeat

@@ -1,0 +1,11 @@
+// NEGATIVE TEST: pingpong.qda with the contract that PING does not increase r.
+// It does: PING(1, r) adds 1.
+
+program "../pingpong.repeat";
+
+// a loop whose contract is not proved is unrolled: without this limit, the
+// search does not end
+options --unroll 5;
+
+assert signs: (&tar == PING -> exists<0> old. <#>(r <= @old r))
+           && (&tar == PONG -> exists<0> old. <#>(s <= @old s));

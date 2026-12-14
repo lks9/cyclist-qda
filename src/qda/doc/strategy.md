@@ -326,6 +326,8 @@ with `||` in the antecedent if they have the same consequent:
 assert both: (&tar == PING && <0>pre -> psi) && (&tar == PONG && <0>pre' -> psi');
 ```
 
+(`examples/qda/basics/pingpong.qda`; with `||`: `examples/qda/arith/lex_loops.qda`).
+
 Such a group is not needed if one contract is enough, as the other procedures are
 passed through.
 

@@ -22,6 +22,8 @@ Three small programs about a bank account, each with a new concept:
 
 * `mutual.qda` (`mutual.repeat`): mutual recursion; F and G call each
   other, and each assertion is proved with the other one at its call
+* `pingpong.qda` (`pingpong.repeat`): two loops that call each other, with two
+  contracts that need each other, as one assertion joined by `&&`
 * `twice.qda` (`twice.repeat`): sorting twice; the second call does not
   change the array (the binder `mid` names the state between the calls)
 * `min.qda` (`min.repeat`): Example 9 of [3], and an assertion about every
@@ -44,6 +46,9 @@ Three small programs about a bank account, each with a new concept:
 * `ackermann.qda` (`ackermann.repeat`): Ackermann's function through two
   procedures that call each other; termination by the lexicographic order
   on `(m, n)`, found from the variants `m` and `n` without an order given
+* `lex_loops.qda` (`lex_loops.repeat`): two loops that call each other and end,
+  with one assertion for both (`&tar == A || &tar == B -> ...`); different variants
+  decrease on different paths
 * `gcd.qda` (`gcd.repeat`): Euclid's algorithm by subtraction; the
   variant `a + b` is given (`gcdVar`), as the exit at `a == b` does not show it
 * `gcd_helper.qda` (`gcd_helper.repeat`): the same as a recursion through

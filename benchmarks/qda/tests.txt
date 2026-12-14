@@ -36,6 +36,8 @@ libraries/adt_sort.qda: insertSort insertKeep loopSort loopPerm adtSortBody
 libraries/adt_sort_asc.qda: ordTrans ordTotal cmpPost adtSortPost
 libraries/adt_sort_desc.qda: ordTrans ordTotal cmpPost adtSortPost
 basics/mutual.qda: fDouble gDouble
+basics/pingpong.qda: signs
+arith/lex_loops.qda: first later ends
 basics/unroll.qda: recEnds
 basics/unroll_long.qda: countEnd
 arith/ackermann.qda: ackGt acknGt
@@ -61,6 +63,7 @@ sorting/negative/sel_noswap.qda: minPost selPerm ssPerm
 sorting/negative/sel_minbound.qda:
 sorting/negative/sel_weak_invariant.qda: minPost selPerm ssPerm
 basics/negative/twice_wrong.qda:
+basics/negative/pingpong_wrong.qda:
 sorting/negative/qsort_loop.qda:
 arith/negative/gcd_noterm.qda:
 arith/negative/gcd_noabs.qda:

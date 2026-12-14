@@ -1,0 +1,18 @@
+// Two loops that call each other. In each iteration n decreases for the call,
+// then m decreases and n gets any value.
+
+fn A(m, n)
+  0 if m <= 0 || n <= 0 return
+  1 n = n - 1
+  2 call B(m, n)
+  3 m = m - 1
+  4 n = rand
+  5 repeat
+
+fn B(m, n)
+  0 if m <= 0 || n <= 0 return
+  1 n = n - 1
+  2 call A(m, n)
+  3 m = m - 1
+  4 n = rand
+  5 repeat
