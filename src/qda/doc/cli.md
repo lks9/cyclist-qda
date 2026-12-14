@@ -44,7 +44,8 @@ When running `cyclist qda prove FILE`, Cyclist prints results in four stages:
    (`NAME: ASSUMED`) of `FILE` and those of the files it reads that are not
    proved here.
 2. **Imported File Status:** Prints `FILE: VERIFIED (checksum)` if a matching
-   `.verified` record exists, or `FILE: UNVERIFIED` otherwise.
+   `.verified` record exists, otherwise `FILE: MISSING PROOF` (no record) or
+   `FILE: OUTDATED PROOF` (the record has the checksum of an earlier version).
 3. **Per-Assertion Results:** Each assertion is reported with its elapsed
    time (`--stats`
    also adds search steps and Z3 `rlimit`, e.g.,
@@ -72,8 +73,10 @@ When running `cyclist qda prove FILE`, Cyclist prints results in four stages:
      false (see [When a Proof Fails](#when-a-proof-fails)). Soundness implies
      FAILURE when hitting e.g. the limit of loop unrolling without closing the
      proof, *unlike* in bounded model checking.
-   * `FAILURE (4 proved | adt_sort.qda unverified)` — A file read is not
-     proved.
+   * `FAILURE (4 proved | adt_sort.qda: missing proof)` — The assertions are
+     proved, but a file read by `use_proved` is not. It is
+     `adt_sort.qda: outdated proof` if this file, its program or a file that it
+     reads was changed after its proof.
 
    Each list names the first two; all are listed above. Axioms about
    relations defined in `FILE` and assumptions about procedures implemented in
@@ -144,13 +147,12 @@ have been too small, or the prover may need a helper assertion. In order:
      states, e.g. what `G` does not change;
    * a variant assertion, if termination is not found
      ([specification.md](specification.md#termination-variants)).
-5. **Imported file unverified:** For `FAILURE (… | FILE.qda unverified)`, prove
-   the `FILE.qda` first, or pass `--recursive`. It got imported by
-   `use_proved "FILE.qda";` and counts as proved if its checksum file
-   `FILE.qda.verified` matches the current checksum. The
-   checksum comes from `FILE.qda`, and all programs and all specifications
-   it depends on. A run that verifies a file automatically writes this
-   record.
+5. **Imported file not proved:** For `FAILURE (… | FILE.qda: missing proof)` or
+   `FAILURE (… | FILE.qda: outdated proof)`, prove `FILE.qda` first, or pass
+   `--recursive`. It got imported by `use_proved "FILE.qda";` and counts as
+   proved if its checksum file `FILE.qda.verified` matches the current checksum.
+   The checksum comes from `FILE.qda`, and all programs and all specifications
+   it depends on. A run that verifies a file automatically writes this record.
 
 The negative examples (`examples/qda/*/negative/`) show typical failures,
 each with the reason in its header comment.

@@ -1168,10 +1168,15 @@ let rec file_sum (f : string) : string =
 (** The file that records that an input file is proved: its checksum. *)
 let verified_file (f : string) = f ^ ".verified"
 
-(** Is [f] proved, with the checksum of its present contents? *)
-let is_verified (f : string) =
-  try
+(** Why [f] does not count as proved: there is no record of a proof, or it has
+    another checksum, as [f], its program or a file that it reads changed
+    after the proof. [None]: it is proved, with its present contents. *)
+let not_verified (f : string) : string option =
+  match
     let ic = open_in (verified_file f) in
-    let line = Fun.protect ~finally:(fun () -> close_in ic) (fun () -> input_line ic) in
-    String.trim line = file_sum f
-  with Sys_error _ | End_of_file | Parse_error _ -> false
+    Fun.protect ~finally:(fun () -> close_in ic) (fun () -> input_line ic)
+  with
+  | exception (Sys_error _ | End_of_file) -> Some "missing proof"
+  | line ->
+      let same = try String.trim line = file_sum f with Sys_error _ | Parse_error _ -> false in
+      if same then None else Some "outdated proof"

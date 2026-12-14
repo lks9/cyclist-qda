@@ -122,7 +122,8 @@ let run file recursive trace print print_stats_opt smt_dump steps timeout solver
   (* the files read: proved, with the checksum of their present contents *)
   List.iter
     (fun (g, path) ->
-      if Parse.is_verified path then Printf.printf "%s: VERIFIED (checksum)\n%!" g else Printf.printf "%s: UNVERIFIED\n%!" g)
+      Printf.printf "%s: %s\n%!" g
+        (match Parse.not_verified path with None -> "VERIFIED (checksum)" | Some why -> String.uppercase_ascii why))
     read;
   Logic.steps := steps;
   Logic.timeout := timeout;
@@ -169,7 +170,7 @@ let run file recursive trace print print_stats_opt smt_dump steps timeout solver
      the checksum of its present contents); the assumptions that are not
      proved: those of the file and of the files read, without the proof
      obligations proved here *)
-  let unverified = List.filter_map (fun (g, path) -> if Parse.is_verified path then None else Some g) read in
+  let not_verified = List.filter_map (fun (g, path) -> Option.map (fun why -> g ^ ": " ^ why) (Parse.not_verified path)) read in
   (* the counts that are not 0, and what follows them *)
   let counts = List.filter_map (fun (n, w) -> if n > 0 then Some (Printf.sprintf "%d %s" n w) else None)
       [ (!n_proved, "proved"); (!n_failed, "failed"); (!n_timed_out, "timeout") ] in
@@ -179,7 +180,7 @@ let run file recursive trace print print_stats_opt smt_dump steps timeout solver
     | parts -> Printf.printf "%s (%s)\n%!" word (String.concat " | " parts)
   in
   Printf.printf "%s\n" (String.make 20 '-');
-  (if unverified <> [] then verdict "FAILURE" [ String.concat ", " unverified ^ " unverified" ]
+  (if not_verified <> [] then verdict "FAILURE" [ String.concat ", " not_verified ]
    else if !n_failed = 0 && !n_timed_out = 0 then (
      (* the assumptions not proved make the result conditional; the axioms
         about uninterpreted relations only say for which relations it
