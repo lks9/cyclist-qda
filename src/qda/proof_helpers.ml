@@ -32,9 +32,6 @@ let weaken (s : Seq.t) (p : Seq.t) k = if Seq.equal s p then k s else rule s (K.
 (** By an axiom of logic. *)
 let by_axiom (s : Seq.t) = try_ (fun () -> K.id s) |? (fun () -> try_ (fun () -> K.mem_ax s)) |> Option.map (D.axiom s)
 
-(** By an axiom of logic or by arithmetic. *)
-let close (s : Seq.t) = by_axiom s |? fun () -> if Seq.rigid s.succ = [] then None else Option.map (D.axiom s) (try_ (fun () -> K.arith s))
-
 (** The rule [a], all its premises proved by [k]. *)
 let all (s : Seq.t) a k = rule s a (fun _ -> k)
 
@@ -52,10 +49,6 @@ let cut_with (s : Seq.t) f ~first k =
         | Some d1 -> ( match k p2 with Some d2 -> Some (D.rule s a [ d1; d2 ]) | None -> None)
         | None -> None)
     | _ -> None
-
-(** A rigid consequence F of the rigid formulas, added by cut and arith. *)
-let cut_arith (s : Seq.t) f k =
-  cut_with s f ~first:(fun p1 -> Option.map (D.axiom p1) (try_ (fun () -> K.arith ~goals:[ (match f with Lab (_, g) -> g | _ -> Tru) ] p1))) k
 
 (** The antecedent of a contract at x, split into its parts. *)
 let rec antecedent x (s : Seq.t) k =

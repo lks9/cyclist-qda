@@ -23,11 +23,13 @@ type moment =
     - [owns f]: f is not split into cases, as the theory handles it;
     - [add]: facts that the theory proves, added to a sequent;
     - [check]: the proof of a sequent where no goal about iterations is left;
-      [None]: nothing is left to a theory. *)
+      [None]: nothing is left to a theory;
+    - [stuck]: the proof of a sequent where the tableau has no step left. *)
 type theory = {
   owns : form -> bool;
   add : moment -> Seq.t -> (Seq.t -> Deriv.t option) -> Deriv.t option;
   check : (Seq.t -> Deriv.t option) option;
+  stuck : Seq.t -> Deriv.t option;
 }
 
 (** Logic alone. *)

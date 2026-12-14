@@ -110,18 +110,21 @@ type moment =
   | Enter of st * st  (** before the step from m to u *)
 
 (** What is not modal logic is left to a theory, as in an SMT solver. With a
-    program, this is the program ([Iteration_prover], [Contract_prover]); without one, there is none.
+    program, this is the program ([Iteration_prover], [Contract_prover]); without
+    it, the values at the states known ([Basic_assertions.values]).
     - [owns f]: f is not split into cases, as the theory handles it;
     - [add]: facts that the theory proves, added to a sequent;
     - [check]: the proof of a sequent where no goal about iterations is
-      left; [None]: nothing is left to a theory. *)
+      left; [None]: nothing is left to a theory;
+    - [stuck]: the proof of a sequent where the tableau has no step left. *)
 type theory = {
   owns : form -> bool;
   add : moment -> Seq.t -> (Seq.t -> D.t option) -> D.t option;
   check : (Seq.t -> D.t option) option;
+  stuck : Seq.t -> D.t option;
 }
 
-let no_theory = { owns = (fun _ -> false); add = (fun _ s k -> k s); check = None }
+let no_theory = { owns = (fun _ -> false); add = (fun _ s k -> k s); check = None; stuck = (fun _ -> None) }
 let theory = ref no_theory
 let owns f = !theory.owns f
 let add moment s k = !theory.add moment s k
@@ -528,6 +531,7 @@ and step stack m z goals (s : Seq.t) =
     (fun u ->
       attempt (fun () -> add (Enter (m, u)) s (enter stack u z goals)))
     (first @ others)
+  |? fun () -> !theory.stuck s
 
 (** The node of the state u. *)
 and enter ?(smaller = []) stack u z goals (s : Seq.t) =

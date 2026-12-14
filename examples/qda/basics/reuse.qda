@@ -7,20 +7,26 @@ program "reuse.repeat";
 assume serverPost: &tar == SERVER -> <#>(0 < x && 0 < y);
 assert positive: &tar == SERVER -> <#>(0 < x);
 
-// with arithmetic in between: the helper states it, the rest is logic
-assert_helper weaker: &tar == SERVER -> [#](0 < x -> 0 <= x);
+// with arithmetic about the values at the return, or at the entry
 assert notNegative: &tar == SERVER -> <#>(0 <= x);
+assume ordered: &tar == SERVER -> [#](y < x);
+assert both: &tar == SERVER -> <#>(1 < x);
+assume fromZero: &tar == SERVER && <0>(0 <= y) -> <#>(x == 3);
+assert fromOne: &tar == SERVER && <0>(0 < y) -> <#>(x == 3);
 
 // iterations, from an invariant
 assume loopInv: &tar == LOOP && <0>(0 <= x) -> [$*.0](0 <= x);
 assert nextPositive: &tar == LOOP && <0>(0 <= x) -> [$.0](0 <= x);
+assert nextArith: &tar == LOOP && <0>(0 < x) -> [$.0](0 - 1 < x);
 assert fifth: &tar == LOOP && <0>(0 <= x) -> [$.$.$.$.$.0](0 <= x);
 
 // the same for the returns of SERVER, and for some iteration
 assume loopReturn: &tar == LOOP -> [$*.0.#](y == 1);
 assert lastReturn: &tar == LOOP -> [$.$*.0.#](y == 1);
+assert returnArith: &tar == LOOP -> [$*.0.#](0 < y);
 assume loopSome: &tar == LOOP -> <$*.0.#>(x == 3 && y == 1);
 assert someReturn: &tar == LOOP -> <$*.0.#>(x == 3);
+assert someArith: &tar == LOOP -> <$*.0.#>(y < x);
 
 // two contracts in one assertion; USE needs that of EVEN
 assert evenOdd: (&tar == EVEN || &tar == ODD) && <0>(0 <= n) -> exists<0> e. <#>(r == @e r);
@@ -29,3 +35,4 @@ assert useEven: &tar == USE && <0>(0 <= n) -> exists<0> e. <$>(r == @e r);
 // no procedure is named: at every frame
 assume small: [any*](&tar == SERVER -> <#>(x < 10));
 assert callServer: &tar == MAIN -> <$>(x < 10);
+assert ownFrame: &tar == SERVER -> <#>(x <= 10);

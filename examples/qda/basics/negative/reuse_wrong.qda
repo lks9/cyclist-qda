@@ -11,5 +11,10 @@ assert always: &tar == SERVER -> <#>(0 < x);
 // only if 0 <= x at the entry
 assert anyStart: &tar == LOOP -> [$.0](0 <= x);
 
+// 0 < x does not follow from 0 <= x, and neither the other way at the entry
+assume notNegative: &tar == SERVER -> <#>(0 <= y);
+assert stronger: &tar == SERVER -> <#>(0 < y);
+assert weakerEntry: &tar == SERVER && <0>(x <= y) -> <#>(0 < x);
+
 // an invariant of LOOP says nothing about SERVER
 assert other: &tar == SERVER && <0>(0 <= x) -> [#](0 <= x);

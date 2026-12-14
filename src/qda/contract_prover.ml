@@ -84,9 +84,10 @@ let rec signs x terms (s : Seq.t) k =
       if FS.mem (not_neg t x) s.ante then signs x terms s k
       else
         let either = norm_sf (Lab (eps, Or (lt (dist_t (x +/ L 0) t) (Num 0), le (Num 0) (dist_t (x +/ L 0) t)))) in
+        let only f (p : Seq.t) = weaken p { p with succ = FS.singleton f } Symex_prover.at_known_states in
         let next (s : Seq.t) = if FS.mem (not_neg t x) s.ante then signs x terms s k else Lemmas.apply s base [ (uv, x) ] (function [] -> Some [] | _ -> None) in
-        cut_with s (not_neg t x) ~first:(fun p -> Option.map (D.axiom p) (try_ (fun () -> K.arith ~goals:[ (match not_neg t x with Lab (_, g) -> g | _ -> Tru) ] p))) next
-        |? fun () -> cut_arith s either (fun s -> match try_ (fun () -> K.prop_l s either) with Some a -> all s a next | None -> None)
+        cut_with s (not_neg t x) ~first:(only (not_neg t x)) next
+        |? fun () -> cut_with s either ~first:(only either) (fun s -> match try_ (fun () -> K.prop_l s either) with Some a -> all s a next | None -> None)
 
 (** What is said on the left of all states in m.r ([r]phi) is brought to
     the state ext x path, but for the formulas [but]. *)
@@ -203,7 +204,7 @@ let assume_variants m x facts (s : Seq.t) k =
     at a frame y of G in x.r. *)
 let by_spec name x (s : Seq.t) k =
   let rec premise (s : Seq.t) =
-    close s |? fun () ->
+    Symex_prover.at_known_states s |? fun () ->
     match FS.elements s.succ with
     | [ (Lab (_, And _) as f) ] when not (is_rigid_sf f) -> all s (K.prop_r s f) premise
     | [ (Lab (t, ExB (RLet (L 0), _, _)) as f) ] when t = x && not (isQ f) ->
@@ -246,7 +247,7 @@ let by_contracts ~(own : st) =
   let lemmas_of g = List.filter_map (fun (c : Lemmas.contract) -> if c.cproc = Some g then Some c.cname else None) (Lemmas.contracts ()) in
   let rec go used (s : Seq.t) : D.t option =
       Smt.step ();
-      close s
+      Symex_prover.at_known_states s
       |? (fun () -> Symex_prover.close_goals s)
       |? fun () ->
       (* at a frame sigma (not w) of a procedure with a
@@ -262,7 +263,7 @@ let by_contracts ~(own : st) =
                          match if List.mem (cn, Some x) used || List.mem (cn, None) used then None else try_ (fun () -> K.lemma s cn ~st:[ (Lemmas.wv, x) ] ~lv:[]) with
                          | Some ({ prems = [ (p1, _, _) ]; _ } as a1) -> (
                              match FS.elements (FS.diff p1.ante s.ante) with
-                             | [ h ] when FS.mem h s.succ -> Option.map (fun d -> D.rule s a1 [ d ]) (close p1)
+                             | [ h ] when FS.mem h s.succ -> Option.map (fun d -> D.rule s a1 [ d ]) (Symex_prover.at_known_states p1)
                              | [ (Lab (_, Imp _) as h) ] -> (
                                  match try_ (fun () -> K.imp_l p1 h) with
                                  | Some a2 -> Option.map (fun d -> D.rule s a1 [ d ]) (all p1 a2 (fun p -> go ((cn, if FS.equal p.succ p1.succ then Some x else None) :: used) p))
@@ -382,7 +383,7 @@ let theory members : CT.theory =
     | Node (x, prove) -> at_node members prove (List.find (fun m -> K.tar_of s x = Some m.p.id) members) x s k
     | _ -> k s
   in
-  { owns = (fun _ -> true); add; check = Some Basic_assertions.ask }
+  { owns = (fun _ -> true); add; check = Some Basic_assertions.ask; stuck = (fun _ -> None) }
 
 (* ------------------------------------------------------------------------- *)
 (* The contracts of an assertion                                             *)
@@ -527,7 +528,7 @@ let directly name (f : form) =
       let w = sv Lemmas.wv in
       let rec cut_all ds (s : Seq.t) =
         match ds with
-        | [] -> CT.prover CT.no_theory w s
+        | [] -> CT.prover Basic_assertions.values w s
         | (g, d) :: ds -> cut_with s (lab w g) ~first:(fun p -> weaken p d.D.seq (fun _ -> Some d)) (cut_all ds)
       in
       cut_all ds (Lemmas.general f)
@@ -559,7 +560,7 @@ let at_call name (f : form) =
                  let v = fresh s "y" in
                  let y = match K.word_of r with Some u -> st_append x u | None -> sv v in
                  step_by s (fun s -> K.binder_r ~fresh:v s f) (go names y g')
-             | _ -> Lemmas.apply s n ((Lemmas.wv, x) :: names) (function [] -> Some [] | [ p ] -> Option.map (fun d -> [ d ]) (close p) | _ -> None)
+             | _ -> Lemmas.apply s n ((Lemmas.wv, x) :: names) (function [] -> Some [] | [ p ] -> Option.map (fun d -> [ d ]) (Symex_prover.at_known_states p) | _ -> None)
            in
            step_by (Lemmas.general f) (fun s -> K.imp_r s (List.hd (Seq.succ s))) (go [] w g)
        | _ -> None)

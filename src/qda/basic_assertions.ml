@@ -280,6 +280,9 @@ let known_state ?hyps (x : st) (s : Seq.t) k =
     | Some t -> all s (K.prefix s t x) k
     | None -> cut_with s (mkQ x) ~first:(fun p -> prove ?hyps ~focus:[ mkQ x ] ~label:".state" p) k
 
+(** The theory of values: for logic without the program. *)
+let values : Cyclic_tableau.theory = { Cyclic_tableau.no_theory with stuck = Symex_prover.at_known_states }
+
 (** A sequent without iterations is one question for each part of the goal (/\):
     A -> B is opened, as A says which contracts matter, and exists<w> gets the
     state named by w. All else is left to [Symex_prover]. It is asked with the

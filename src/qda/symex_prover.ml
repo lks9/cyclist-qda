@@ -318,6 +318,13 @@ let close_trivial (s : Seq.t) =
       | Some a -> Some (D.axiom s a)
       | None -> Option.map (D.axiom s) (try_ (fun () -> K.closing s)))
 
+(** What is known about the values at the states of s is enough: by an axiom, or
+    one question to Z3 about the plain formulas (0 < @w.# x). Nothing is opened
+    and nothing is executed, so that a "no" is quick. *)
+let at_known_states (s : Seq.t) : D.t option =
+  let first rules = List.find_map (fun rule -> Option.map (D.axiom s) (try_ rule)) rules in
+  first ([ (fun () -> K.id s); (fun () -> K.mem_ax s) ] @ if Seq.rigid s.succ = [] then [] else [ (fun () -> K.arith s) ])
+
 (** The antecedent is contradictory (quick check with the quantifier-free
     hypotheses, and those that are quantifier-free below leading
     existentials: in a hypothesis, Z3 only skolemizes them). *)
@@ -1113,9 +1120,7 @@ let prove ?no_reentry:(ids = []) (s : Seq.t) : D.t option =
   Hashtbl.reset failed;
   Hashtbl.reset inst_memo;
   nodes := 0;
-  (* first without execution: what is known about the values may be enough *)
-  let values = if Seq.rigid s.succ = [] then None else Option.map (D.axiom s) (try_ (fun () -> K.arith s)) in
-  let r = match values with Some d -> Some d | None -> se [] s in
+  let r = match at_known_states s with Some d -> Some d | None -> se [] s in
   Smt.note_max "symex nodes of a basic dependent assertion" !nodes;
   current := None;
   match r with

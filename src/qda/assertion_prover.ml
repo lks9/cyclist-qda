@@ -26,7 +26,7 @@ let instance_at name (f : form) (x : st) : D.t option =
                     | [ p3 ] -> (
                         let h = lab x f in
                         match try_ (fun () -> K.imp_l p3 h) with
-                        | Some a -> all p3 a close |> Option.map (fun d -> [ d ])
+                        | Some a -> all p3 a Symex_prover.at_known_states |> Option.map (fun d -> [ d ])
                         | None -> None)
                     | [] -> Some []
                     | _ -> None))))
@@ -35,7 +35,7 @@ let instance_at name (f : form) (x : st) : D.t option =
 (** Q(w) => @w f by logic, from the assertions [known] at w. *)
 let from known (f : form) =
   let w = sv Lemmas.wv and s = Lemmas.general f in
-  let prove (s : Seq.t) = Lemmas.add_hypotheses s (List.map (fun name -> (name, [ (Lemmas.wv, w) ])) (known s)) (Cyclic_tableau.prover Cyclic_tableau.no_theory w) in
+  let prove (s : Seq.t) = Lemmas.add_hypotheses s (List.map (fun name -> (name, [ (Lemmas.wv, w) ])) (known s)) (Cyclic_tableau.prover Basic_assertions.values w) in
   match f with
   | Imp _ -> step_by s (fun s -> K.imp_r s (List.hd (Seq.succ s))) (fun s -> antecedent w s prove)
   | _ -> prove s
