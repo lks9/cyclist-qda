@@ -1,0 +1,18 @@
+// A call of unknown code. How many lines SERVER has is not known, but its
+// return state 0.# is the one by which CLIENT gets to its next line ($).
+// This needs the rule in-#-R at a frame of unknown code
+// (src/qda/doc/calculus.md).
+
+program "unknown.repeat";
+
+// if CLIENT gets past the call, SERVER has returned
+assert returned: &tar == CLIENT && <$>TRUE -> <0.#>TRUE;
+
+// and x has the value that it had there (a reference parameter)
+assert sameValue: &tar == CLIENT && <$>TRUE -> exists<0.#> r. [$](x == @r x);
+
+// what holds at each return of SERVER holds after the call
+assert after: &tar == CLIENT && [0.#](0 < x) -> [$](0 < x);
+
+// true in every program, by logic alone: 0.$.1 is one of the paths 0.$*.1
+assert second: &tar == CLIENT && [0.$*.1](0 < x) -> [0.$.1](0 < x);

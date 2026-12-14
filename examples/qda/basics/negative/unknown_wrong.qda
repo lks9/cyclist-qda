@@ -1,0 +1,15 @@
+// NEGATIVE TEST: wrong assertions about a call of unknown code.
+
+program "../unknown.repeat";
+
+// SERVER may never return
+assert returns: &tar == CLIENT && <0>TRUE -> <0.#>TRUE;
+
+// SERVER may return before its last line, by an if
+assert lastLine: &tar == CLIENT && <$>TRUE -> <0.$>TRUE;
+
+// SERVER may change x
+assert unchanged: &tar == CLIENT -> exists<0> e. [$](x == @e x);
+
+// the first iteration is not among the later ones
+assert first: &tar == CLIENT && [0.$.$*.1](0 < x) -> [0.1](0 < x);

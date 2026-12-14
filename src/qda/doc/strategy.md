@@ -167,16 +167,20 @@ contract proved for `BISECT`:
 
 An assertion is proved by the first of these that applies:
 
-1. **A contract of a procedure that can reach itself** (by calls or `repeat`):
+1. **Logic alone:** an assertion that is true in every program, by the
+   [tableau](#assertions-about-iterations-modal_tableau) without the program
+   (`second` in `examples/qda/basics/unknown.qda`). In a file without a
+   program, this is all.
+2. **A contract of a procedure that can reach itself** (by calls or `repeat`):
    by the [recursion scheme](#recursion-scheme).
-2. **Any other assertion**, also one about the iterations of a loop: by the
+3. **Any other assertion**, also one about the iterations of a loop: by the
    [tableau](#assertions-about-iterations-modal_tableau). If nothing is said
    about iterations, this is one question to `Symex`.
-3. **A contract of a procedure with a body specification** on no cycle: from
+4. **A contract of a procedure with a body specification** on no cycle: from
    the [specification](#body-specifications--callbacks).
 
 If one fails, the next one is tried. A variant assertion is about one iteration
-or call, so it goes to 2 directly.
+or call, so it goes from 1 to 3 directly.
 
 A proved assertion `&tar == F && ... -> ...` is then assumed at the frames of `F`:
 

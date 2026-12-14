@@ -1,0 +1,7 @@
+// A client of a server whose code is unknown.
+
+extern SERVER(x)
+
+fn CLIENT(x)
+  0 call SERVER(ref x)
+  $ pass

@@ -595,17 +595,16 @@ let mem_o_tar (s : Seq.t) f =
   | _ -> fail "in-o-tar"
 
 (** in-o-R (Fig. 4 of [1]): with @tau tar = F and End_F(n) in the
-    antecedent, tau' in tau.o follows from tau' in tau.n_o.eps. *)
+    antecedent, tau' in tau.o follows from tau' in tau.n_o.eps. If tau' is
+    written tau.o, the number n_o is not needed, so F may be extern. *)
 let mem_o_r (s : Seq.t) f =
   require_succ s f "in-o-R";
   match f with
   | Mem (t', tau, ((RHash | RDollar) as o)) -> (
+      let by a = papp s ("in-" ^ string_of_rel o ^ "-R") [ Seq.add_succ [ Mem (t', tau +/ a, REps) ] (Seq.rem_succ f s) ] in
       match cur_proc s tau with
-      | Some p ->
-          let k = n_o o (n_of p) in
-          (* tau.n_o, or its abbreviation tau.o if t' is written so *)
-          let t1 = if st_suffix ~prefix:tau t' = Some [ letter_o o ] then tau +/ letter_o o else tau +/ L k in
-          papp s ("in-" ^ string_of_rel o ^ "-R") [ Seq.add_succ [ Mem (t', t1, REps) ] (Seq.rem_succ f s) ]
+      | _ when st_suffix ~prefix:tau t' = Some [ letter_o o ] && tar_of s tau <> None -> by (letter_o o)
+      | Some p -> by (L (n_o o (n_of p)))
       | None -> fail "in-o-R: procedure of %s unknown" (string_of_st tau))
   | _ -> fail "in-o-R"
 

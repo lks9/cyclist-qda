@@ -225,6 +225,21 @@ let () =
   rejected "the label $ at an assignment" "fn F(x)\n  $ x = 1\n";
   rejected "the label $ before the last line" "fn F(x)\n  $ pass\n  1 x = 1\n";
 
+  (* in-o-R at a frame of unknown code: u.$ is in u.$ and u.# in u.#, as
+     every procedure has a last line; not without tar(u) *)
+  let unknown () = K.prog := Parse.parse_program_string "extern U(x)\nfn F(x)\n  0 call U(x)\n  $ pass\n" in
+  let in_o_r o a tars = let f = Mem (h +/ a, h, o) in K.mem_o_r (Seq.mk tars [ f ]) f in
+  accepts "in-$-R: h.$ in h.$ for unknown code" (fun () -> unknown (); in_o_r RDollar Dollar [ K.tar_eq h 2 ]);
+  accepts "in-#-R: h.# in h.# for unknown code" (fun () -> unknown (); in_o_r RHash Hash [ K.tar_eq h 2 ]);
+  rejects "in-$-R: not without tar(h)" (fun () -> unknown (); in_o_r RDollar Dollar []);
+  rejects "in-$-R: not h.# in h.$" (fun () -> unknown (); in_o_r RDollar Hash [ K.tar_eq h 2 ]);
+  rejects "in-$-R: not h.0 in h.$ for unknown code" (fun () -> unknown (); in_o_r RDollar (L 0) [ K.tar_eq h 2 ]);
+  accepts "members: x in h.$.$*, y in x.1 give y in h.$.$*.1 for unknown code" (fun () ->
+      unknown ();
+      let r = RSeq (RDollar, RSeq (RStar RDollar, RLet (L 1))) in
+      let s = Seq.mk [ K.tar_eq h 2; Mem (x, h +/ Dollar, RStar RDollar) ] [ Mem (x +/ L 1, h, r) ] in
+      ignore (Derived.mem_ax s));
+
   (* / and % as in SMT-LIB: Euclidean, 0 <= a % b < |b| *)
   report
     (List.for_all

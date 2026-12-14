@@ -1286,7 +1286,7 @@ let rec question (s : Seq.t) : D.t option =
   | Some a -> all s a question
   | None -> List.find_map state (Seq.succ s) |? fun () -> by_basic s |? fun () -> by_basic ~with_hyps:false s
 
-(** Q(w) => @w phi by [Modal_tableau]. *)
+(** Q(w) => @w phi by [Modal_tableau], with the program. *)
 let by_tableau (s : Seq.t) =
   let w = sv wv in
   Modal_tableau.trace := !trace;
@@ -1307,11 +1307,19 @@ let by_tableau (s : Seq.t) =
     Option.bind (K.split_last u) (fun (m, a) -> Option.bind (K.cur_proc s m) (fun p -> Option.bind (K.line_of s m a) (K.callee_at p)))
   in
   (Modal_tableau.register := fun n d -> register n d.D.seq (Cyclic d) []);
-  Modal_tableau.program := if !K.prog.procs = [] && !K.prog.externs = [] then None else Some { basic = asked by_basic; question = asked question; callee; assume = assume_invariants };
+  Modal_tableau.program := Some { basic = asked by_basic; question = asked question; callee; assume = assume_invariants };
   Modal_tableau.prove w s
 
 let () = way_by_tableau := by_tableau
 
+
+(** The goal s at w by logic alone: the tableau without the program. *)
+let by_logic w (s : Seq.t) =
+  let program = !Modal_tableau.program in
+  Modal_tableau.trace := !trace;
+  (Modal_tableau.register := fun n d -> register n d.D.seq (Cyclic d) []);
+  Modal_tableau.program := None;
+  Fun.protect ~finally:(fun () -> Modal_tableau.program := program) (fun () -> Modal_tableau.prove w s)
 
 (** f is proved by the recursion rule: its contracts, if one is about a
     recursive procedure and not about its iterations. *)
@@ -1331,11 +1339,7 @@ let by_recursion name (f : form) (s : Seq.t) =
     | _ ->
         let w = sv wv in
         let rec cut_all (s : Seq.t) = function
-          | [] ->
-              (* propositional *)
-              let program = !Modal_tableau.program in
-              Modal_tableau.program := None;
-              Fun.protect ~finally:(fun () -> Modal_tableau.program := program) (fun () -> Modal_tableau.prove w s)
+          | [] -> by_logic w s
           | (g, d) :: ds -> cut_with s (lab w g) ~first:(fun p -> weaken_to p d.D.seq (fun _ -> Some d)) (fun s -> cut_all s ds)
         in
         cut_all s ds
@@ -1384,7 +1388,9 @@ let prove_assertion name (f : form) : D.t option * D.t option =
   let general =
     match
       (* a variant assertion is about one iteration or call: no recursion *)
-      if variant then by_tableau s
+      by_logic w s |? fun () ->
+      if !K.prog.procs = [] && !K.prog.externs = [] then None
+      else if variant then by_tableau s
       else by_inner_contract name f s |? (fun () -> by_recursion name f s) |? (fun () -> by_tableau s) |? fun () -> by_body name f
     with
     | Some d when D.check d && not (D.uses_program d) ->

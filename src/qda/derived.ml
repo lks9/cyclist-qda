@@ -126,8 +126,9 @@ type member_match =
 
 let splits v = List.init (List.length v + 1) (fun k -> (List.filteri (fun i _ -> i < k) v, List.filteri (fun i _ -> i >= k) v))
 
-(** n_F for a frame t with @t tar = F in [s] (F declared). *)
-let n_at_of (s : Seq.t) (t : st) = Option.map n_of (cur_proc s t)
+(** For a frame t with @t tar = F in [s]: Some (Some n_F), or Some None if F
+    is extern. *)
+let n_at_of (s : Seq.t) (t : st) = Option.map (fun _ -> Option.map n_of (cur_proc s t)) (tar_of s t)
 
 (** [n_at_of s], remembered for the states asked (a match asks for the
     same frames many times). *)
@@ -141,23 +142,22 @@ let n_at_memo (s : Seq.t) =
         Hashtbl.add h t n;
         n
 
-(** tau.v in tau.alpha for v in L(alpha); [n_at] gives n_F of a frame
-    (for # and $). *)
+(** tau.v in tau.alpha for v in L(alpha); [n_at] as [n_at_of] (for #, $
+    and inner). *)
 let rec match_word n_at t v r =
   let match_word = match_word n_at in
-  let in_l t v r = in_rel ~n_at:(fun w -> n_at { t with path = t.path @ w }) [] v r in
+  let in_l t v r = in_rel ~n_at:(fun w -> Option.join (n_at { t with path = t.path @ w })) [] v r in
   match r with
   | REps -> if v = [] then Some MEps else None
   | RLet a -> if v = [ a ] then Some (MLet MEps) else None
   | RAny -> ( match v with [ a ] -> Some (MAny (a, MLet MEps)) | _ -> None)
-  | RInner -> ( match (v, n_at t) with [ L i ], Some n when i < n - 1 -> Some (MAny (L i, MLet MEps)) | _ -> None)
+  | RInner -> ( match (v, n_at t) with [ L i ], Some (Some n) when i < n - 1 -> Some (MAny (L i, MLet MEps)) | _ -> None)
   | RHash | RDollar -> (
       match n_at t with
-      | Some n ->
-          (* tau.n_o, or its abbreviation tau.o *)
-          if v = [ L (if r = RHash then n else n - 1) ] || v = [ (if r = RHash then Hash else Dollar) ] then Some (MO MEps)
-          else None
-      | None -> None)
+      (* the abbreviation tau.o of tau.n_o, or tau.n_o *)
+      | Some _ when v = [ (if r = RHash then Hash else Dollar) ] -> Some (MO MEps)
+      | Some (Some n) when v = [ L (if r = RHash then n else n - 1) ] -> Some (MO MEps)
+      | _ -> None)
   | RSeq (a, b) ->
       List.find_map
         (fun (v1, v2) ->

@@ -239,6 +239,12 @@ returns (App. K of [1]):
   unique state of the relation; it never closes the branch as `n_F >= 1`, see
   [`pass`](#the-pass-statement-extension)). `in-eps-L` then substitutes
   `tau.o` for `tau'`.
+* **Memberships (`in-o-R`):** `tau' in tau.o` follows from `tau' in
+  tau.n_o.eps` if `F` is declared. If `tau'` is written `tau.o`, the number
+  `n_o` is not needed, so `F` may also be `extern`: whatever its code is, it
+  has a last line (`n_F >= 1`), so `tau.o` denotes the one state of the
+  relation. `@tau &tar == F` must be in the antecedent, as `tau` might be no
+  frame otherwise, and the relation empty.
 * **No syntactic distinction:** Since `n_F` may be any number while `F` is
   unknown, no rule may tell `tau.#` or `tau.$` from `tau.k` syntactically:
   `free` only distinguishes two numeric final letters.
@@ -281,7 +287,7 @@ returns (App. K of [1]):
 | `tar-norm` (ext.) | Symbolic execution | `tar_norm` |
 | `pred-return` | Branching | `pred_return` |
 | `in-o-tar` (`∈otar`) | Branching | `mem_o_tar` |
-| `in-o-R` (`∈oR`) | Branching (1 premise) | `mem_o_r` |
+| `in-o-R` (`∈oR`) | Branching (1 premise) | `mem_o_r` (`F` may be `extern` if `tau'` is `tau.o`) |
 | `no-child`, `no-call`, `no-line` | Closing | `closing` |
 | `re-param`, `re-arg`, `re-return`, `re-keep`, `re-assign`, `re-ifnext`, `re-ret` | Rewrite rules | `keep_repl` (inside `re*, arith`) |
 
@@ -376,8 +382,9 @@ with this reading:
   descriptions `param G_k = p_k` are known but none of its body (App. K of
   [1]: a procedure without description). So `re-param`, `re-arg`, and
   `re-return` apply at calls to `G` as at the calls of any procedure, while
-  no program rule applies in its frames and `in-o-L` does not apply to them
-  (no `End_G(n)` is known): its return state stays `tau.#`.
+  no program rule that reads a line applies in its frames. No `End_G(n)` is
+  known, so its return state stays `tau.#` (and its last line `tau.$`);
+  `in-o-L` and `in-o-R` apply to them in this form.
 * **Tests:** The kernel tests check `tar`, `re-param` and `re-arg` at a
   `repeat`, `in-#-L`, `in-$-L`, `tar-norm`, that `free` and `tar-norm` do not
   relate `tau.#` and `tau.k` without `tar(tau)`, and the replacements at the
