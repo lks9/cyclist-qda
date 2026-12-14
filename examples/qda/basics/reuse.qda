@@ -30,6 +30,9 @@ assume loopSome: &tar == LOOP -> <$*.0.#>(x == 3 && y == 1);
 assert someReturn: &tar == LOOP -> <$*.0.#>(x == 3);
 assert someArith: &tar == LOOP -> <$*.0.#>(y < x);
 
+// nothing before is needed; <1> at the state 0 is opened only once
+assert boxOnce: &tar == MAIN && [0]<1>(x <= 5) -> <0.1>(x <= 6);
+
 // two contracts in one assertion; USE needs that of EVEN
 assert evenOdd: (&tar == EVEN || &tar == ODD) && <0>(0 <= n) -> exists<0> e. <#>(r == @e r);
 assert useEven: &tar == USE && <0>(0 <= n) -> exists<0> e. <$>(r == @e r);

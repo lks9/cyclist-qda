@@ -549,12 +549,13 @@ let hyp_goals (s : Seq.t) =
     let goals = goals @ via_mem false @ List.filter_map next_iter goals in
   (entry_goals, goals)
 
-(** The formulas an instance of a hypothesis (formula, state) added when
-    it was made: where they are all known, it adds nothing, without
-    building it again. *)
-let inst_memo : (sf * st, sf list) Hashtbl.t = Hashtbl.create 64
+(** The boxes used at a state on the current branch (a stack, as [applied]).
+    Once is enough: what the instance says stays, even if it is opened, as
+    <1>p of [0]<1>p. *)
+let used : (sf * st) list ref = ref []
 
-(** [w]L and forall-w-L for known states: adds the instance. *)
+(** [w]L and forall-w-L for known states: adds the instance, with the box and the
+    state. *)
 let box_instances (s : Seq.t) =
   (* the frames with a known procedure (K.tar_of), once per node *)
   let tars =
@@ -565,13 +566,14 @@ let box_instances (s : Seq.t) =
   in
   let hgoals = lazy (hyp_goals s) in
   let rec star = function RStar _ -> true | RSeq (a, b) | RAlt (a, b) -> star a || star b | _ -> false in
-  (* an instance is known if its formulas are in the antecedent, also when
-     a conjunction among them has been split by /\L *)
-  let rec known f =
-    FS.mem f s.ante
-    || match f with Lab (tau, And (a, b)) -> known (norm_sf (Lab (tau, a))) && known (norm_sf (Lab (tau, b))) | _ -> false
+  let adds_nothing (p : Seq.t) = FS.subset p.ante s.ante && FS.subset p.succ s.succ in
+  let instance f y =
+    if List.mem (f, y) !used then None
+    else
+      match try_ (fun () -> K.witness_l s f y) with
+      | Some a when not (List.exists (fun (p, _, _) -> adds_nothing p) a.prems) -> Some (a, (f, y))
+      | _ -> None
   in
-  let adds_nothing (p : Seq.t) = FS.for_all known p.ante && FS.subset p.succ s.succ in
   (* [alpha]L at a state y below tau after in-*-L (doc/strategy.md,
      "Frames below a frame"): y in tau.(any* ) or below a state of such an
      atom, where y in tau.alpha is an atom or derivable from atoms *)
@@ -596,10 +598,7 @@ let box_instances (s : Seq.t) =
            | Lab (tau, (Box (r, _) | AllB (r, _, _))) ->
                FS.elements s.ante
                |> List.find_map (function
-                    | Mem (y, tau', r') when tau' = tau && r' = r && Seq.hasQ s y -> (
-                        match try_ (fun () -> K.witness_l s f y) with
-                        | Some a when not (List.exists (fun (p, _, _) -> adds_nothing p) a.prems) -> Some a
-                        | _ -> None)
+                    | Mem (y, tau', r') when tau' = tau && r' = r && Seq.hasQ s y -> instance f y
                     | _ -> None)
            | _ -> None)
   in
@@ -612,13 +611,7 @@ let box_instances (s : Seq.t) =
       |> List.find_map (fun f ->
              match f with
              | Lab (tau, (Box (r, _) | AllB (r, _, _))) when star r ->
-                 below
-                 |> List.find_map (fun y ->
-                        if y = tau then None
-                        else
-                          match try_ (fun () -> K.witness_l s f y) with
-                          | Some a when not (List.exists (fun (p, _, _) -> adds_nothing p) a.prems) -> Some a
-                          | _ -> None)
+                 List.find_map (fun y -> if y = tau then None else instance f y) below
              | _ -> None)
   in
   if at_atoms <> None then at_atoms
@@ -630,11 +623,7 @@ let box_instances (s : Seq.t) =
              match cword s tau r with
              | Some w ->
                  let t' = st_append tau w in
-                 if Seq.hasQ s t' then
-                   match try_ (fun () -> K.witness_l s f t') with
-                   | Some a when not (List.exists (fun (p, _, _) -> adds_nothing p) a.prems) -> Some a
-                   | _ -> None
-                 else None
+                 if Seq.hasQ s t' then instance f t' else None
              | None when star r ->
                  (* a relation with a star (as [any*] in the antecedent of a
                     specification of callbacks): the known frames below
@@ -652,18 +641,6 @@ let box_instances (s : Seq.t) =
                    | _ ->
                        let rec go (x : st) = match K.split_last x with Some (y, _) when y <> tau -> tar_of y <> g && go y | _ -> true in
                        go t'
-                 in
-                 let inst t' =
-                   match Hashtbl.find_opt inst_memo (f, t') with
-                   | Some fs when List.for_all known fs -> None
-                   | _ -> (
-                       match try_ (fun () -> K.witness_l s f t') with
-                       | Some a ->
-                           (match a.prems with
-                            | [ (p, _, _) ] -> let d = FS.elements (FS.diff p.ante s.ante) in if d <> [] then Hashtbl.replace inst_memo (f, t') d
-                            | _ -> ());
-                           if List.exists (fun (p, _, _) -> adds_nothing p) a.prems then None else Some a
-                       | None -> None)
                  in
                  (* also at a state variable sigma of a membership atom
                     with a goal at sigma, where sigma in tau.r is derivable
@@ -702,9 +679,9 @@ let box_instances (s : Seq.t) =
                        fun t' -> not (List.mem (t' +/ L 0) eg || (reentry s t' && List.mem (t' +/ L 0) goals))
                    | _ -> fun _ -> true
                  in
-                 (match tars |> List.find_map (fun (t', _) -> if t' <> tau && is_prefix tau t' && Seq.hasQ s t' && first t' && allows t' && entry_ok t' then inst t' else None) with
+                 (match tars |> List.find_map (fun (t', _) -> if t' <> tau && is_prefix tau t' && Seq.hasQ s t' && first t' && allows t' && entry_ok t' then instance f t' else None) with
                  | Some a -> Some a
-                 | None -> List.find_map inst goal_vars)
+                 | None -> List.find_map (instance f) goal_vars)
              | None -> None)
          | _ -> None)
 
@@ -986,7 +963,14 @@ let rec se (unroll : st list) (s : Seq.t) : D.t option =
       (* the state terms in normal form (tau.#, tau.(n_F - 1)) *)
       (fun () -> Option.map continue1 (try_ (fun () -> K.tar_norm s)));
       (fun () -> Option.map continue1 (invertible s));
-      (fun () -> Option.map continue1 (box_instances s));
+      (fun () ->
+        Option.map
+          (fun (a, use) ->
+            used := use :: !used;
+            let r = continue1 a in
+            used := List.tl !used;
+            r)
+          (box_instances s));
       (fun () ->
         match apply_hyp s with
         | Some (app, d1, f) ->
@@ -1117,7 +1101,7 @@ let prove ?no_reentry:(ids = []) (s : Seq.t) : D.t option =
   no_reentry := ids;
   applied := [];
   Hashtbl.reset failed;
-  Hashtbl.reset inst_memo;
+  used := [];
   nodes := 0;
   let r = match at_known_states s with Some d -> Some d | None -> se [] s in
   Smt.note_max "symex nodes of a basic dependent assertion" !nodes;

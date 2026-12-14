@@ -19,5 +19,8 @@ assert weakerEntry: &tar == SERVER && <0>(x <= y) -> <#>(0 < x);
 // y == 0 is possible
 assert call: &tar == SERVER && <#>(y <= 0) -> <1>(0 == 0);
 
+// x == 5 is possible
+assert boxOnce: &tar == MAIN && [0]<1>(x <= 5) -> <0.1>(x <= 4);
+
 // an invariant of LOOP says nothing about SERVER
 assert other: &tar == SERVER && <0>(0 <= x) -> [#](0 <= x);
