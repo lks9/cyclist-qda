@@ -199,7 +199,9 @@ all iterations or nested calls (`[$*.0] I`, `[3*.0] I`) is not a contract for
 that gets smaller (`examples/qda/basics/nested_calls.qda`). A variant
 assertion is about one iteration or call, so it goes from 1 to 3 directly.
 
-A proved assertion `&tar == F && ... -> ...` is then assumed at the frames of `F`:
+A proved assertion `&tar == F && ... -> ...` is then assumed at the frames of `F`,
+and so is one that is assumed or read from another file
+(`examples/qda/basics/drain_end.qda`):
 
 * A **contract** is a hypothesis of the basic dependent assertions at the calls
   of `F`.

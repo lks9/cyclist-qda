@@ -54,7 +54,7 @@ type about = { name : string; proc : int; form : form }
 (** The assertion f is proved or assumed, as the lemma [name]; [call] is the
     lemma => @w f, or also [name]. From now on it is used as a contract, an
     invariant, a variant, or a body specification, or as several of them. *)
-val add_assertion : ?assumed:bool -> string -> form -> call:string -> unit
+val add_assertion : string -> form -> call:string -> unit
 
 val contracts : unit -> contract list
 

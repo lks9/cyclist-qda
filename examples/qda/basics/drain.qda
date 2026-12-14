@@ -1,0 +1,13 @@
+// An invariant and a variant of a loop, to be read by other files
+// (drain_end.qda). The exit condition gives no variant: neither a nor b gets
+// smaller in every iteration, but a + b does.
+
+program "drain.repeat";
+
+define drainPre := &tar == DRAIN && <0>(0 <= a && 0 <= b);
+
+// the invariant
+assert drainKeep: drainPre -> [$*.0](0 <= a && 0 <= b);
+
+// the variant
+assert drainLess: drainPre -> exists<0> e. [$.0](a + b < @e (a + b));

@@ -108,17 +108,17 @@ let about_below (f : form) =
       match (Plan.pre_proc a, Plan.pre_proc ga) with Some p, Some g -> p <> g | _ -> false)
   | _ -> false
 
-let add_assertion ?(assumed = false) name f ~call =
+let add_assertion name f ~call =
   let add l x = l := !l @ [ x ] in
   Option.iter (fun b -> add all_specifications (name, b)) (Plan.body_spec_of !K.prog f);
   match f with
   | Imp (a, psi) ->
       Option.iter
         (fun proc ->
-          let variant = (not assumed) && Plan.is_variant f and iterations = Plan.about_iterations psi in
+          let variant = Plan.is_variant f and iterations = Plan.about_iterations psi in
           let about = { name; proc; form = f } in
           if variant then add all_variants about;
-          if (not assumed) && iterations && not (about_return psi) then add all_invariants about;
+          if iterations && not (about_return psi) then add all_invariants about;
           add all_contracts { cname = call; cproc = proc; cself = about_below f || (variant && not (Plan.about_iterations f)) })
         (Plan.pre_proc a)
   | _ -> ()

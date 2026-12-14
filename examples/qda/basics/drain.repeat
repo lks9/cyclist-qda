@@ -1,0 +1,13 @@
+// Takes 1 from a and from b, as long as there is something, until both are
+// empty, and sums up what is left in a in s.
+
+fn DRAIN(a, b, s)
+  0 if a == 0 && b == 0 return
+  1 call TAKE(ref a)
+  2 call TAKE(ref b)
+  3 s = s + a
+  $ repeat
+
+fn TAKE(x)
+  0 if x == 0 return
+  1 x = x - 1

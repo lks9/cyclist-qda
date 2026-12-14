@@ -59,10 +59,10 @@ let instance_at name (f : form) (x : st) : D.t option =
 (** From now on, f can be used: the lemma [name] is Q(w) => @w f. For the calls,
     the contract => @w f is better: it is usable at frames not known to be
     reached. *)
-let offer ?assumed name f =
+let offer name f =
   let call = "call." ^ name in
   let known = match instance_at name f (sv Lemmas.wv) with Some d -> Lemmas.register_cyclic call d | None -> false in
-  Lemmas.add_assertion ?assumed name f ~call:(if known then call else name)
+  Lemmas.add_assertion name f ~call:(if known then call else name)
 
 (** f for any frame w: Q(w) => @w f. *)
 let prove_at_any_frame name (f : form) =
@@ -85,7 +85,7 @@ let prove name (f : form) : D.t option =
 
 let assume name (f : form) =
   Lemmas.register name (Lemmas.general f) Assumed;
-  offer ~assumed:true name f
+  offer name f
 
 let progress () =
   let entered =

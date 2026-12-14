@@ -1,0 +1,12 @@
+// What is proved in drain.qda is used here like an assertion of this file:
+// the variant drainLess, and the invariant drainKeep.
+
+program "drain.repeat";
+
+use_proved "drain.qda";
+
+// the loop ends, by drainLess
+assert drainEnds: drainPre -> <#>(a == 0 && b == 0);
+
+// another invariant, which needs 0 <= a from drainKeep
+assert sumPos: drainPre && <0>(0 <= s) -> [$*.0](0 <= s);
