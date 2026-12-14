@@ -20,7 +20,7 @@ let instance_at name (f : form) (x : st) : D.t option =
           all s app (fun p ->
               let q = mkQ x in
               cut_with p q
-                ~first:(Basic_assertions.prove ~label:".state")
+                ~first:(Basic_assertions.prove ~focus:[ q ] ~label:".state")
                 (fun p2 ->
                   Lemmas.apply p2 name [ (Lemmas.wv, x) ] (function
                     | [ p3 ] -> (
