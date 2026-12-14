@@ -116,7 +116,7 @@ let rec cword (s : Seq.t) (t : st) r =
 (** The procedures whose frames are not entered again inside a frame of
     theirs: in the base case of a contract (t < 0 at the entry, no
     hypothesis about the next iteration or recursive call) the group is not
-    unrolled. Set by Logic around such a basic dependent assertion. *)
+    unrolled. An argument of [prove]. *)
 let no_reentry : int list ref = ref []
 
 (** The procedure of a frame t = y.c entered again: c is the repeat line
@@ -684,7 +684,7 @@ let box_instances (s : Seq.t) =
                  let allowed = match ante with Some a -> tars_of a | None -> None in
                  let allows t' = match (allowed, tar_of t') with Some ns, Some g -> List.mem g ns | _ -> true in
                  (* not at a frame whose entry is a goal at a named state, if
-                    the antecedent is about the entry (as Logic for the
+                    the antecedent is about the entry (as for the
                     contracts at the frames it knows) *)
                  let rec about_entry = function
                    | Dia (RLet (L 0), b) | ExB (RLet (L 0), _, b) -> b <> Tru
@@ -1071,7 +1071,8 @@ and branch unroll s (a : K.app) =
 
 (** Prove a basic dependent assertion. The derivation has no back-links and
     uses only logical and program rules. *)
-let prove (s : Seq.t) : D.t option =
+let prove ?no_reentry:(ids = []) (s : Seq.t) : D.t option =
+  no_reentry := ids;
   applied := [];
   Hashtbl.reset failed;
   Hashtbl.reset inst_memo;

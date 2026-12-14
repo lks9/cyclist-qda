@@ -198,24 +198,24 @@ let rely_edges (prog : program) (goals : Parse.goal list) : (int * int) list =
     goals
 
 (** The procedures called by [p] (declared ones; a repeat is a call of p
-    itself, unless [repeat] is false). *)
-let callees ?(repeat = true) (prog : program) (edges : (int * int) list) (p : Program.proc) =
+    itself). *)
+let callees (prog : program) (edges : (int * int) list) (p : Program.proc) =
   List.concat_map
     (fun i ->
       match Program.stmt_at p i with
       | Some (Program.Call (h, _)) when Program.declared prog h || List.mem_assoc h edges -> [ h ]
-      | Some Program.Repeat when repeat -> [ p.id ]
+      | Some Program.Repeat -> [ p.id ]
       | _ -> [])
     (List.init (Program.n_of p) Fun.id)
   @ List.filter_map (fun (f, g) -> if f = p.id then Some g else None) edges
 
 (** The procedures reachable from [fid] by calls. *)
-let reachable ?repeat (prog : program) (edges : (int * int) list) fid =
+let reachable (prog : program) (edges : (int * int) list) fid =
   let rec go seen = function
     | [] -> seen
-    | h :: rest -> if List.mem h seen then go seen rest else go (h :: seen) (callees ?repeat prog edges (Program.find_proc prog h) @ rest)
+    | h :: rest -> if List.mem h seen then go seen rest else go (h :: seen) (callees prog edges (Program.find_proc prog h) @ rest)
   in
-  go [] (callees ?repeat prog edges (Program.find_proc prog fid))
+  go [] (callees prog edges (Program.find_proc prog fid))
 
 (** Does [f] speak about all iterations or repeated calls (a box over a
     relation with a star, as in [$*.0] chi)? A diamond over such a

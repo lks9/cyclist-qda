@@ -8,9 +8,9 @@ References `[n]` refer to [../README.md](../README.md#references).
 
 * [Two-Layer Architecture](#two-layer-architecture)
 * [A Worked Example: `isqrt.qda`](#a-worked-example-isqrtqda)
-* [The Cyclic Prover (`Logic`)](#the-cyclic-prover-logic)
+* [The Cyclic Prover (`Assertion_prover`)](#the-cyclic-prover-assertion_prover)
 * [Reading Program & Assertions (`Plan`)](#reading-program--assertions-plan)
-* [The Tableau (`Modal_tableau`)](#the-tableau-modal_tableau)
+* [The Tableau (`Cyclic_tableau`)](#the-tableau-cyclic_tableau)
   * [The Program as a Theory](#the-program-as-a-theory)
   * [Invariants](#invariants)
 * [Contracts](#contracts)
@@ -19,25 +19,37 @@ References `[n]` refer to [../README.md](../README.md#references).
   * [Diamonds Over Iterations](#diamonds-over-iterations)
   * [Body Specifications & Callbacks](#body-specifications--callbacks)
   * [Frames Below a Frame (`[any*]`)](#frames-below-a-frame-any)
-* [Symbolic Execution (`Symex`)](#symbolic-execution-symex)
+* [Symbolic Execution (`Symex_prover`)](#symbolic-execution-symex_prover)
 
 ---
 
 ## Two-Layer Architecture
 
-Assertions are proved by the **cyclic prover** (`Logic`) from lemmas. The
+Assertions are proved by the **cyclic prover** from lemmas. The
 lemmas that depend on the program are **basic dependent assertions** [2], each
-proved independently by the **symbolic execution prover** (`Symex`):
+proved independently by the **symbolic execution prover** (`Symex_prover`):
 
 | Layer | Allowed Rules | Back-Links (Cycles) |
 | :--- | :--- | :--- |
-| **Cyclic prover (`Logic`)** | Logical rules, lemma applications | Yes (checked by Cyclist) |
-| **Symbolic execution (`Symex`)** | Logical rules, program rules | No (finite trees) |
+| **Cyclic prover** | Logical rules, lemma applications | Yes (checked by Cyclist) |
+| **Symbolic execution (`Symex_prover`)** | Logical rules, program rules | No (finite trees) |
 
-Because program rules never appear in `Logic`, cycles never depend on program
+Because the cyclic prover uses no program rules, cycles never depend on program
 code, and program code is never needed to justify induction. Loops and
-recursion are resolved by cycles in `Logic`; `Symex` may still unroll a loop
+recursion are resolved by its cycles; `Symex_prover` may still unroll a loop
 or a recursion whose number of iterations is decided by its branches.
+
+The cyclic prover consists of these modules, each using only those above it:
+
+| Module | Job |
+| :--- | :--- |
+| `Proof_helpers` | Small steps of derivations, without a search. |
+| `Lemmas` | Keeps what is proved or assumed, and what each assertion is used for. |
+| `Cyclic_tableau` | The [tableau](#the-tableau-cyclic_tableau); makes all cycles. |
+| `Basic_assertions` | Asks `Symex_prover`: proves a [basic dependent assertion](#preparing-a-leaf-for-symex_prover) as a lemma. |
+| `Iteration_prover` | The program as the theory of the tableau, for assertions about iterations, such as [invariants](#invariants). |
+| `Contract_prover` | The program as the theory of the tableau, for [contracts](#contracts). |
+| `Assertion_prover` | The [order of the attempts](#the-cyclic-prover-assertion_prover). |
 
 ### General Form & Procedure Contracts
 
@@ -56,9 +68,9 @@ requires no `Q` hypothesis and can therefore be taken by a basic dependent
 assertion as a hypothesis at the frame of any call of `F` before that call is
 reached.
 
-* **File order:** The assertions are proved in the order of the file. Each may
-  use those before it, so the assertions about a procedure come after those
-  of the procedures it calls.
+* **File order:** The file is read from top to bottom. Each assertion may use
+  what is proved, assumed or read before it, so the assertions about a
+  procedure come after those of the procedures it calls.
 
 ---
 
@@ -110,7 +122,7 @@ If `t < 0` at `u`, the goal must hold without another iteration. Here `pre`
 (`lo < hi`) contradicts `t < 0`, so `arith` closes it, and the proof goes on
 with `0 <= t`.
 
-### 2. Basic Dependent Assertions (`Symex`)
+### 2. Basic Dependent Assertions (`Symex_prover`)
 
 * **`basic.bisectRet.2`**, the comparison: `t` is smaller in the next iteration.
 
@@ -118,7 +130,7 @@ with `0 <= t`.
   Q(u), @u &tar == BISECT, @u.0 pre, 0 <= t(u), Q(u.$.0)  =>  t(u.$) < t(u)
   ```
 
-  `Symex` executes the lines 0–3 and closes by `re*, arith`.
+  `Symex_prover` executes the lines 0–3 and closes by `re*, arith`.
 * **`basic.bisectRet.3`**, the goal at `u` with the contract assumed at the next
   iteration:
 
@@ -126,12 +138,12 @@ with `0 <= t`.
   Q(u), @u &tar == BISECT, @u.0 pre, 0 <= t(u), @u.$(&tar == BISECT && <0>pre -> psi)  =>  @u psi
   ```
 
-  `Symex` executes the lines 0–3. Where the loop returns at line 0, `psi`
-  closes by `re*, arith`. Where it goes on, the hypothesis is applied at
+  `Symex_prover` executes the lines 0–3. Where the loop returns at line 0,
+  `psi` closes by `re*, arith`. Where it goes on, the hypothesis is applied at
   `u.4` by `->L`: its antecedent holds by `re*, arith`, and its consequent at
   the return `u.4.#` gives `psi` at `u.#`.
 
-### 3. The Cycle (`Logic`)
+### 3. The Cycle (`Contract_prover`)
 
 The lemma `node.5` is a cyclic proof of its first sequent:
 
@@ -151,38 +163,41 @@ The thread `0 <= t(u)` gets smaller on the cycle, which Cyclist checks. From
 
 ### 4. Verifying the Caller (`ISQRT`)
 
-`ISQRT` is not recursive, so `isqrtRet` is one question to `Symex`, with the
-contract proved for `BISECT`:
+`ISQRT` is not recursive, so `isqrtRet` is one question to `Symex_prover`,
+with the contract proved for `BISECT`:
 
 * **`call.bisectRet`**: the contract `@z(&tar == BISECT && <0>pre -> psi)`,
   which needs no `Q(z)`;
 * **`call.bisectRet@any*`**: the contract at all frames below a frame, as the
   hypothesis `@w forall[any*] r. ...`;
-* **`basic.isqrtRet.4`** (`Symex`): executes lines 0–1, instantiates the
-  hypothesis at `w.2` and applies the contract by `->L` instead of executing
-  `BISECT`: its precondition at `w.2.0` by `re*, arith`, its consequent at the
-  return `w.2.#`. The goal closes by `re*, arith`.
+* **`basic.isqrtRet.4`** (`Symex_prover`): executes lines 0–1, instantiates
+  the hypothesis at `w.2` and applies the contract by `->L` instead of
+  executing `BISECT`: its precondition at `w.2.0` by `re*, arith`, its
+  consequent at the return `w.2.#`. The goal closes by `re*, arith`.
 
 ---
 
-## The Cyclic Prover (`Logic`)
+## The Cyclic Prover (`Assertion_prover`)
 
 An assertion is proved by the first of these that applies:
 
 1. **Logic alone:** an assertion that is true in every program, by the
-   [tableau](#the-tableau-modal_tableau) without the program
+   [tableau](#the-tableau-cyclic_tableau) without the program
    (`second` in `examples/qda/basics/unknown.qda`). In a file without a
    program, this is all.
 2. **A contract of a procedure that can reach itself** (by calls or `repeat`),
    or of one with a [body specification](#body-specifications--callbacks): as
    in [Contracts](#contracts).
-3. **Any other assertion**, also one about the iterations of a loop: by the
-   [tableau](#the-tableau-modal_tableau) with the program as its
-   [theory](#the-program-as-a-theory). If nothing is said about iterations,
-   this is one question to `Symex`.
+3. **An assertion about iterations** of a loop or nested calls (a path with
+   `*`): by the [tableau](#the-tableau-cyclic_tableau) with the program as its
+   [theory](#the-program-as-a-theory).
+4. **Any other assertion**: by one question to `Symex_prover`.
 
-If one fails, the next one is tried. A variant assertion is about one iteration
-or call, so it goes from 1 to 3 directly.
+If one fails, the next one is tried; 3 and 4 exclude each other. What holds in
+all iterations or nested calls (`[$*.0] I`, `[3*.0] I`) is not a contract for
+2, but that some of them reaches a state (`<3*.1> p`) is: this needs a value
+that gets smaller (`examples/qda/basics/nested_calls.qda`). A variant
+assertion is about one iteration or call, so it goes from 1 to 3 directly.
 
 A proved assertion `&tar == F && ... -> ...` is then assumed at the frames of `F`:
 
@@ -194,9 +209,9 @@ A proved assertion `&tar == F && ... -> ...` is then assumed at the frames of `F
 * A **variant assertion** gives terms that get smaller, for the proof of a
   contract.
 
-### Preparing a Leaf for `Symex`
+### Preparing a Leaf for `Symex_prover`
 
-Before handing a sequent to `Symex`:
+Before handing a sequent to `Symex_prover`:
 
 1. **Weakening:** The sequent is weakened to relevant rigid and labeled
    formulas, plus `Q(x)` for the states with the same base variables.
@@ -206,13 +221,13 @@ Before handing a sequent to `Symex`:
    iteration or recursive call) is added as one hypothesis
    `@x forall[any*] r. @r psi[r/z]`. It is derived by `forall-R` with a fresh
    `r in x.(any*)` and the contract at `r` (as `[•*]` before the contract of
-   `print` in (3) of [2]; `examples/qda/basics/foo.qda`). `Symex` instantiates
-   it at the frames of the callee that it reaches (see
-   [Frames Below a Frame](#frames-below-a-frame-any)), so the call sites need
-   not be known in advance. At `x` itself, only variant assertions and
-   contracts about the frames below are added: they do not summarize the frame.
-3. **Discharge:** `Symex` proves the leaf, and `Logic` closes it with a lemma
-   application.
+   `print` in (3) of [2]; `examples/qda/basics/foo.qda`). `Symex_prover`
+   instantiates it at the frames of the callee that it reaches (see [Frames
+   Below a Frame](#frames-below-a-frame-any)), so the call sites need not be
+   known in advance. At `x` itself, only variant assertions and contracts
+   about the frames below are added: they do not summarize the frame.
+3. **Discharge:** `Symex_prover` proves the leaf, and it is closed with a
+   lemma application.
 
 A question is asked with the contracts first and, if this fails, without them:
 a contract hides the body, where the goal may be.
@@ -254,13 +269,13 @@ plan only makes a proof fail.
 
 ---
 
-## The Tableau (`Modal_tableau`)
+## The Tableau (`Cyclic_tableau`)
 
-A tableau for modal logic with named states: a modality is unfolded letter by
-letter, from a state to the next one, until a sequent is reached again. It
-knows nothing about programs. Without a program, it proves the formulas in
-`examples/qda/modal/`. The comment at the top of `modal_tableau.ml` explains
-each step, and why nothing is lost by it.
+A tableau for the modal part of QDA, the modalities over paths and named
+states: a modality is unfolded letter by letter, from a state to the next one,
+until a sequent is reached again. It knows nothing about programs. Without a
+program, it proves the formulas in `examples/qda/modal/`. The comment at the
+top of `cyclic_tableau.ml` explains each step, and why nothing is lost by it.
 
 1. **Split:** A formula about the current state `m` is split by its first letter:
    `[a*]p` is `p` and `[a][a*]p`. What says that there is a state (`<a>p`,
@@ -277,8 +292,8 @@ each step, and why nothing is lost by it.
 ### The Program as a Theory
 
 As in an SMT solver, what is not modal logic is left to a theory. The theory
-of a program is in `Logic`; each of its answers is a basic dependent assertion,
-proved by `Symex`:
+of a program is in `Iteration_prover` and `Contract_prover`; each of its
+answers is a basic dependent assertion, proved by `Symex_prover`:
 
 | SMT solver | Here |
 | :--- | :--- |
@@ -298,6 +313,9 @@ never ends (`cashBound` in `examples/qda/interactive/atm.qda`).
 entries, such as a bound by the cash at the start (`fillLimit` in
 `examples/qda/interactive/atm.qda`).
 
+The same holds for nested calls: for `[(2 | 3)*.0] I`, the links go from the
+frames of both recursive calls to `m`.
+
 An invariant does not give a contract of the loop. To use a loop in a caller,
 state what holds at its return:
 `&tar == G && <0>I -> exists<0> old. <#>R`.
@@ -307,9 +325,9 @@ state what holds at its return:
 ## Contracts
 
 A contract of a loop or a recursive procedure is proved by the
-[tableau](#the-tableau-modal_tableau), too, with the same nodes and links. A
-`repeat` is a call. The theory (in `Logic`) chooses the calls, and says which
-values get smaller on the way to them: a link is allowed if a value gets
+[tableau](#the-tableau-cyclic_tableau), too, with the same nodes and links. A
+`repeat` is a call. The theory (`Contract_prover`) chooses the calls, and says
+which values get smaller on the way to them: a link is allowed if a value gets
 smaller, as for an invariant if a way gets shorter. This goes back to the
 recursion scheme of Sect. 8.2 of [1], where Fig. 6 shows the cycle for
 `INSERT`.
@@ -326,15 +344,16 @@ Q(m), @m &tar == F, @m.0 pre, 0 <= @m.0 t1, ..., 0 <= @m.0 tk  =>  @m psi
    frame of a procedure with a contract in this assertion. Procedures without
    one are passed through: `y` is then `m.i.j...`
    (`examples/qda/arith/gcd_helper.qda`).
-2. **Compare:** Is `t` smaller at `y` than at `m`, or at least not larger? `Symex`
-   is asked for each `t`, with the contracts assumed so far at the calls before.
+2. **Compare:** Is `t` smaller at `y` than at `m`, or at least not larger?
+   `Symex_prover` is asked for each `t`, with the contracts assumed so far at
+   the calls before.
 3. **Link:** The contract at `y` is proved by a link to a node above, if every
    endless path, with this link, has a term that gets smaller again and again and
    is never larger (the global condition of Cyclist). Otherwise `y` is a new
    node. If this succeeds, the contract is assumed at `y`. If not, nothing
-   is assumed, and `Symex` executes the body of the call.
+   is assumed, and `Symex_prover` executes the body of the call.
 4. **Ask:** The goal at `m`, with the contracts assumed, is one question to
-   `Symex`.
+   `Symex_prover`.
 
 Different paths may have different variants: lexicographic orders such as
 `(m, n)` of Ackermann's function (`examples/qda/arith/ackermann.qda`) need no
@@ -366,7 +385,7 @@ The terms `t` of a procedure `F` are
 * those of the conditions `t < @e t` in a body specification of `F`.
 
 A term is used only if the goal holds directly where `t < 0`, without another
-iteration or recursive call (`Symex` does not enter the procedure again
+iteration or recursive call (`Symex_prover` does not enter the procedure again
 here).
 
 A **variant assertion** `&tar == F && ... -> exists<0> e. [r](t < @e t)` is about a
@@ -394,7 +413,7 @@ between. `exists<0> e.` after the arrow names the entry of `G` itself.
 ### Diamonds Over Iterations
 
 * **Box consequent** (`[$*.0] chi`): an invariant, proved by the
-  [tableau](#the-tableau-modal_tableau).
+  [tableau](#the-tableau-cyclic_tableau).
 * **Diamond consequent** (`<$*.1.2> chi`: some iteration reaches a state,
   `examples/qda/interactive/phone.qda`): a contract like any other. The contract assumed at the call `u.$` provides
   `<$*.1.2> chi` at `u.$`, and the goal at `u` is closed by the membership
@@ -427,11 +446,11 @@ proved before (`examples/qda/libraries/sum.qda`).
 
 * A procedure with a body specification that is on a cycle with the contract to
   be proved gets the contract `&tar == F && <0>pre -> psi`, if none is proved yet.
-* For a procedure with a body, the specification is proved from its code,
-  with the hypotheses `R_j`. `Symex` instantiates the `[any*]` of the `R_j` at
-  the frames of known procedures below, for each procedure at the first one on
-  the way down (the frames below such a frame are its own, and executing them
-  would not end). It must come before the assertions that use it.
+* For a procedure with a body, the specification is proved from its code, with
+  the hypotheses `R_j`. `Symex_prover` instantiates the `[any*]` of the `R_j`
+  at the frames of known procedures below, for each procedure at the first one
+  on the way down (the frames below such a frame are its own, and executing
+  them would not end). It must come before the assertions that use it.
 
 If `F` is on no cycle (e.g., unknown code that calls back procedures with
 proved contracts), there is only the first node, without links: by `->R`, the
@@ -476,7 +495,7 @@ same box, `@y [beta] phi` follows from `@w [alpha] phi` if `y` is a word below
    by a path, `[$*.(1 | 2).any*](&tar != DISPENSE)`) is normalized to a
    formula about `@r`, as `11 != @r &tar`, with no label.
 
-In `Logic`, such a goal stays whole for `Symex`.
+In the cyclic prover, such a goal stays whole for `Symex_prover`.
 
 A contract of a loop that needs such a hypothesis states it itself, with the path
 from its own frame: `[1.$*.1.$*.1]` at `SORT` is `[$*.1.$*.1]` at `SORT_LOOP` and
@@ -490,10 +509,11 @@ Contracts quantifying over all frames below their frame (`&tar == G ->
 every one that does is `s`) are proved like any other contract
 (a loop: with the hypothesis at the call `u.$`). Two one-level-deep mechanisms make this work:
 
-1. **Splitting:** Once `Symex` has executed up to a state `x in t.(any*)`
-   that the sequent is about (from `[any*]R` or `forall-any*-R` of a goal), it
-   splits `x = t` vs. `x in t.a.(any*)` for each letter `a` of the frame `t`
-   (`in-*-L`, `prefix`, `in-any-L`, `in-a-L`, `in-eps-L`).
+1. **Splitting:** Once `Symex_prover` has executed up to a state
+   `x in t.(any*)` that the sequent is about (from `[any*]R` or
+   `forall-any*-R` of a goal), it splits `x = t` vs. `x in t.a.(any*)` for
+   each letter `a` of the frame `t` (`in-*-L`, `prefix`, `in-any-L`, `in-a-L`,
+   `in-eps-L`).
    * A line that is not a call has no frame below (`no-call`), the return
      state neither (`no-child`).
    * A goal `tar(x) != G` is decomposed by `!R`, so that `frame` and `no-call`
@@ -510,9 +530,9 @@ every one that does is `s`) are proved like any other contract
      formula but the hypotheses is about a state strictly inside the frame
      (other than its return), by its states or by the words of its
      modalities.
-   * Elsewhere they only add facts and `Symex` executes the body: a contract
-     about all frames below (as "no payout") says nothing about the calls
-     that other assertions are about.
+   * Elsewhere they only add facts and `Symex_prover` executes the body: a
+     contract about all frames below (as "no payout") says nothing about the
+     calls that other assertions are about.
    * A hypothesis whose `&tar == G` cannot hold at a frame (`tar` known to be
      another procedure, or nothing known of it) is not tried there, neither
      for the summary nor for the split below the frame.
@@ -526,16 +546,16 @@ every one that does is `s`) are proved like any other contract
      at a state named by a membership or in a frame entered again (a next
      iteration or recursive call): the instance would need that goal.
 
-**In `Logic`**, goals `[any*] psi` decompose via `[alpha]R`, and the membership `x in t.(any*)` is
-kept in the leaf for splitting in `Symex`; goals over `alpha.any*` are left to
-`Symex` whole.
+**In the cyclic prover**, goals `[any*] psi` decompose via `[alpha]R`, and the
+membership `x in t.(any*)` is kept in the leaf for splitting in
+`Symex_prover`; goals over `alpha.any*` are left to `Symex_prover` whole.
 
 ---
 
-## Symbolic Execution (`Symex`)
+## Symbolic Execution (`Symex_prover`)
 
-`Symex` proves each basic dependent assertion via a finite derivation using a
-single-pass, non-backtracking search:
+`Symex_prover` proves each basic dependent assertion via a finite derivation
+using a single-pass, non-backtracking search:
 
 1. **Invertible decomposition:** Applies invertible logical rules.
 2. **Box instantiation:** Instantiates antecedent boxes `[alpha]` at the known
@@ -581,10 +601,11 @@ single-pass, non-backtracking search:
     `exists<w>` goals with their witnesses (for `<0>` at a frame of unknown
     code, after `frame`).
 
-Because all non-closing steps only add formulas, they are invertible: `Symex`
-commits to the first applicable step without backtracking; if its premises
-fail, it tries closing rules on the sequent itself before failing. So a false
-basic dependent assertion fails after one pass through the execution.
+Because all non-closing steps only add formulas, they are invertible:
+`Symex_prover` commits to the first applicable step without backtracking; if
+its premises fail, it tries closing rules on the sequent itself before
+failing. So a false basic dependent assertion fails after one pass through the
+execution.
 
 **Limits:** If the branches do not decide the number of iterations, the
 unrolling does not end. After `--unroll-warn` (10) frames of a procedure

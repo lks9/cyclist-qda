@@ -23,8 +23,8 @@
      rules (forward and backward, branching, among them in-any-L, and
      closing) and rewrite rules (re-r); and re*, arith;
    - [Lemma n]: the proved sequent n under a substitution, with weakening.
-   The cyclic prover (Logic) may only use [Logical] and [Lemma], the
-   symbolic execution prover (Symex) only [Logical] and [Program].
+   The cyclic prover (Assertion_prover) may only use [Logical] and [Lemma], the
+   symbolic execution prover (Symex_prover) only [Logical] and [Program].
 
    The label rules are built into the normal form of formulas; the rewrite
    rules are only used inside re*, arith ([keep_repl] gives their

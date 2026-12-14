@@ -1,5 +1,6 @@
-(* A tableau for modal logic with named states: the modalities are unfolded
-   letter by letter, from state to state, until a node is reached again.
+(* A tableau for the modal part of QDA, the modalities over paths and named
+   states: the modalities are unfolded letter by letter, from state to state,
+   until a node is reached again. All cycles of a proof are made here.
    Nothing is known here about programs: this is left to a theory (5.).
 
    A node has a current state m, a variable. It contains
@@ -48,7 +49,8 @@
       new nodes or by links, and say which values get smaller on the way
       ([Node]). A path with a value that gets smaller again and again is
       allowed, too. Without a theory, nothing is known about the values in
-      the next states. The theory of a program is in [Logic].
+      the next states. The theory of a program is in [Iteration_prover] and
+      [Contract_prover].
 
    Without names of states, the formulas of a node are parts of those of the
    first one, of which there are finitely many. So this ends: a node that is
@@ -57,36 +59,16 @@
    followed until then. *)
 
 open Ast
+open Proof_helpers
 module K = Derived
 module D = Deriv
 module FS = Seq.FS
 module Lazy_list = Stdlib.Seq
 
-let try_ f = try Some (f ()) with K.Inapplicable _ | Kernel.Inapplicable _ | D.Mismatch _ -> None
-let ( |? ) a b = match a with Some _ -> a | None -> b ()
-let trace = ref false
-let tr fmt = Printf.ksprintf (fun s -> if !trace then prerr_endline ("[modal] " ^ s)) fmt
+let tr fmt = trace_as "tableau" fmt
 
 let ctr = ref 0
 let fresh v = incr ctr; v ^ string_of_int !ctr
-let sv v = { base = SV v; path = [] }
-
-(* ------------------------------------------------------------------------- *)
-(* Derivations                                                               *)
-(* ------------------------------------------------------------------------- *)
-
-(** The rule [a], its premises proved by [k], which gets their number. *)
-let rule (s : Seq.t) (a : K.app) k =
-  let rec go i ds = function
-    | [] -> Some (D.rule s a (List.rev ds))
-    | (p, _, _) :: ps -> Option.bind (k i p) (fun d -> go (i + 1) (d :: ds) ps)
-  in
-  go 0 [] a.prems
-
-let weaken (s : Seq.t) (p : Seq.t) k = if Seq.equal s p then k s else rule s (K.wk s p) (fun _ -> k)
-
-let close (s : Seq.t) =
-  try_ (fun () -> K.id s) |? (fun () -> try_ (fun () -> K.mem_ax s)) |> Option.map (D.axiom s)
 
 (* ------------------------------------------------------------------------- *)
 (* Formulas and states                                                       *)
@@ -125,7 +107,7 @@ type moment =
   | Enter of st * st  (** before the step from m to u *)
 
 (** What is not modal logic is left to a theory, as in an SMT solver. With a
-    program, this is the program ([Logic]); without one, there is none.
+    program, this is the program ([Iteration_prover], [Contract_prover]); without one, there is none.
     - [owns f]: f is not split into cases, as the theory handles it;
     - [add]: facts that the theory proves, added to a sequent;
     - [check]: the proof of a sequent where no goal about iterations is
@@ -144,17 +126,18 @@ let add moment s k = !theory.add moment s k
 let rec has_star = function RStar _ -> true | RSeq (a, b) | RAlt (a, b) -> has_star a || has_star b | _ -> false
 
 (** A star in r that the theory does not own. *)
-let iterates r = has_star r && not (owns (Box (r, Tru)))
+let iterates ~owns r = has_star r && not (owns (Box (r, Tru)))
 
 (** <r>p on the left and [r]p on the right: there is a state in m.r. *)
 let exists_state side = function Dia (r, p) when side = L -> Some (r, p) | Box (r, p) when side = R -> Some (r, p) | _ -> None
 
 (** There is a state in m.r with p, for a star in r. *)
-let rec star_goal side g =
-  match exists_state side g with Some (r, p) -> iterates r || star_goal side p | None -> false
+let rec star_goal ~owns side g =
+  match exists_state side g with Some (r, p) -> iterates ~owns r || star_goal ~owns side p | None -> false
 
 (** There is a star goal in the formula g. *)
-let rec has_goal side g =
+let rec has_goal ~owns side g =
+  let star_goal = star_goal ~owns and has_goal = has_goal ~owns in
   star_goal side g
   ||
   let other = match side with L -> R | R -> L in
@@ -167,9 +150,9 @@ let rec has_goal side g =
   | _ -> false
 
 (** What is to be proved has a star goal. *)
-let goal_left (s : Seq.t) = List.exists (function side, Lab (_, g) -> if side = R then has_goal R g else star_goal L g | _ -> false) (formulas s)
+let goal_left ~owns (s : Seq.t) = List.exists (function side, Lab (_, g) -> if side = R then has_goal ~owns R g else star_goal ~owns L g | _ -> false) (formulas s)
 
-let is_goal = function side, Lab (_, g) -> star_goal side g | _ -> false
+let is_goal = function side, Lab (_, g) -> star_goal ~owns side g | _ -> false
 
 (** The star goals of s, those of [old] first. *)
 let star_goals old (s : Seq.t) =
@@ -218,7 +201,7 @@ let split (s : Seq.t) (side, f) =
           let u = st_append t (Option.get (K.word_of r)) in
           mk (K.witness_r s f u) [ [ (R, norm_sf (Lab (t, subst_form ~st:[ (x, u) ] p))) ] ]
       | (Dia _ | ExB _), R when not (isQ f) -> let app, g = K.dual_r s f in mk app [ [ (L, g) ] ]
-      | (Dia (a, _) | Box (a, _)), _ when iterates a || ((not (owns (Box (a, Tru)))) && exists_state side g = None && not (K.is_letter a)) ->
+      | (Dia (a, _) | Box (a, _)), _ when iterates ~owns a || ((not (owns (Box (a, Tru)))) && exists_state side g = None && not (K.is_letter a)) ->
           let app, parts = K.by_letter s f in
           mk app (List.map (List.map (fun p -> (side, p))) parts)
       | (Dia _ | Box _), _ -> Option.map fst (open_state s (side, f))
@@ -242,7 +225,7 @@ let position ~branch m (s : Seq.t) =
     | _, _, REps -> a (K.wk s (Seq.rem_ante f s))
     | _, _, (RSeq _ | RLet _) -> a (K.mem_l ~fresh:(fresh "y") s f)
     | _, _, RAlt _ when t = m && branch -> a (K.mem_l s f)
-    | _, _, RStar _ when t = m && branch && iterates r -> a (K.star_l ~fresh:(fresh "y") s f)
+    | _, _, RStar _ when t = m && branch && iterates ~owns r -> a (K.star_l ~fresh:(fresh "y") s f)
     | { base = SV _; path = [] }, _, (RHash | RDollar) when t = m ->
         (* x is m.#; the position stays, as the letter of # is not known *)
         let g = Mem (x, t +/ (if r = RHash then Hash else Dollar), REps) in
@@ -265,7 +248,7 @@ let position ~branch m (s : Seq.t) =
 (** What gets smaller on a way from a node to another one: (x, y, strict) if
     y there is smaller than x here, or at least not larger. x and y are the
     states with a position (the way to them is shorter after a step) and the
-    values t with 0 <= t ([Recursion]). *)
+    values t with 0 <= t. *)
 type threads = (string * string * bool) list
 
 (** [into]: the threads from the node above. *)
@@ -276,8 +259,6 @@ type node = { name : string; seq : Seq.t; m : st; goals : (side * sf) list; into
     is a lemma then. *)
 let nodes : node list ref = ref []
 
-(** Registers a lemma ([Logic] also keeps it for the report). *)
-let register : (string -> D.t -> unit) ref = ref D.register_lemma
 let complete n = Kernel.find_lemma n.name <> None
 
 (** A link to a node that is not complete: the nodes above it, the next one
@@ -343,7 +324,7 @@ let finished n d =
   let labels = D.fold (fun l (x : D.t) -> Option.to_list x.label @ l) [] d in
   if D.fold (fun b (x : D.t) -> b || match x.step with D.Bud l -> not (List.mem l labels) | _ -> false) false d then Some d
   else
-    match try_ (fun () -> !register n.name d) with
+    match try_ (fun () -> Lemmas.register n.name d.D.seq (Cyclic d)) with
     | None -> prerr_endline "modal tableau: a cycle without progress"; None
     | Some () ->
         nodes := List.filter (fun x -> complete x || not (List.mem x.name labels)) !nodes;
@@ -429,7 +410,7 @@ let leave (u : st) (s : Seq.t) k =
     a star in its position. *)
 let followed z (s : Seq.t) =
   if List.exists (fun (x, _, _) -> Some x = z) (positions s) then z
-  else List.find_map (fun (x, _, r) -> if iterates r then Some x else None) (positions s)
+  else List.find_map (fun (x, _, r) -> if iterates ~owns r then Some x else None) (positions s)
 
 (** 4. The node s at m; the state z is followed. *)
 let rec node ?(smaller = []) stack m z goals (s : Seq.t) : D.t option =
@@ -471,11 +452,11 @@ and apply { f; app; parts } goals (s : Seq.t) k =
 (** 1. The formulas at m; [used] are those used at a state. *)
 and state stack m z used goals (s : Seq.t) : D.t option =
   Smt.step ();
-  close s |? fun () ->
+  by_axiom s |? fun () ->
   let z = followed z s in
   match !theory.check with
   (* 5. no goal about iterations is left *)
-  | Some check when z = None && not (goal_left s) -> check s
+  | Some check when z = None && not (goal_left ~owns s) -> check s
   | _ ->
   (* 2. the oldest star goal at m, opened with all its modalities; the last
      new state is followed (p may be at z.w for a word w) *)
@@ -532,7 +513,7 @@ and state stack m z used goals (s : Seq.t) : D.t option =
 and step stack m z goals (s : Seq.t) =
   let next (t : st) = (t.base = m.base && List.length t.path = 1) || List.exists (fun (x, y, r) -> x = t && y = m && K.is_letter r) (positions s) in
   let nexts = List.filter next (known s) in
-  let waiting = List.find_map (function _, Lab (t, _) -> if List.exists (fun u -> under s u t) nexts then Some t else None | _ -> None) (goals @ List.filter (function R, Lab (_, g) -> has_goal R g | _ -> false) (formulas s)) in
+  let waiting = List.find_map (function _, Lab (t, _) -> if List.exists (fun u -> under s u t) nexts then Some t else None | _ -> None) (goals @ List.filter (function R, Lab (_, g) -> has_goal ~owns R g | _ -> false) (formulas s)) in
   let first, others = List.partition (fun u -> match z |? fun () -> waiting with Some t -> under s u t | None -> false) nexts in
   add (Leave m) s @@ fun s ->
   List.find_map
@@ -547,5 +528,14 @@ and enter ?(smaller = []) stack u z goals (s : Seq.t) =
   let smaller = List.map (fun (t, t', strict) -> (string_of_term t, value t', strict)) smaller in
   node ~smaller stack (general u) z (List.map (fun (side, f) -> (side, general_sf general f)) goals) s
 
-(** The goal s at w. *)
-let prove w (s : Seq.t) = enter [] w None [] s
+let prover th =
+  let kept = ref [] in
+  fun w s ->
+    let saved = !theory in
+    nodes := !kept;
+    links := [];
+    theory := th;
+    Fun.protect ~finally:(fun () -> theory := saved) @@ fun () ->
+    let d = enter [] w None [] s in
+    kept := List.filter complete !nodes;
+    d

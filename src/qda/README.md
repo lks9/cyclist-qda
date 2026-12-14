@@ -36,8 +36,8 @@ cyclist qda run examples/qda/sorting/quick.repeat QSORT 'a=[3,1,2]' lo=0 hi=3
   the proof search.
 * **[Proof Calculus](doc/calculus.md)** — Primitive rules, machine-checked
   derived rule schemas, and extensions (`repeat`, integer ops).
-* **[Proof Search Strategy](doc/strategy.md)** — How `Plan`, `Logic`, and
-  `Symex` decompose specifications into lemmas and basic dependent assertions.
+* **[Proof Search Strategy](doc/strategy.md)** — How the provers decompose
+  specifications into lemmas and basic dependent assertions.
 * **[Future Work](doc/future.md)** — Known gaps and planned improvements.
 * **[Examples](../../examples/qda/README.md)** — All examples by topic, with
   the negative tests and what each shows.
@@ -46,41 +46,41 @@ cyclist qda run examples/qda/sorting/quick.repeat QSORT 'a=[3,1,2]' lo=0 hi=3
 
 ## How It Works
 
-Verifying a program against a QDA specification happens in three steps:
+Verifying a program against a QDA specification has three parts:
 
 ```text
   Specification (.qda) & Program (.repeat)
                      │
                      ▼
         ┌─────────────────────────┐
-        │   1. Planning           │  Reads off the calls, variants and
-        │      (Plan)             │  body specifications
+        │  1. Planning            │  Reads off the calls, variants and
+        │     (Plan)              │  body specifications
         └────────────┬────────────┘
                      │  call structure & variants
                      ▼
         ┌─────────────────────────┐
         │  2. Cyclic Prover       │  Program-independent proof logic;
-        │     (Logic / Cyclist)   │  handles induction & recursion
+        │     (Assertion_prover)  │  handles induction & recursion
         └────────────┬────────────┘
-                     │  loop-free proof obligations
+                     │  cycle-free proof obligations
                      ▼
         ┌─────────────────────────┐
         │  3. Symbolic Execution  │  Steps through program lines
-        │     (Symex + Z3)        │  and verifies arithmetic
+        │     (Symex_prover + Z3) │  and verifies arithmetic
         └─────────────────────────┘
 ```
 
 1. **Planning (`Plan`):** Reads off the program which procedures call each other
    and which terms may decrease (from the exit conditions and from variant
-   assertions), so that `Logic` never reads the program itself.
-2. **Cyclic Reasoning (`Logic`):** The assertions are proved in the order of the
-   file. Instead of reasoning about code and induction at the same time, the
-   cyclic prover handles all high-level logic (loop induction, recursion, and
-   termination) on its own. Whenever it reaches a point that depends on the
-   actual program code (like what one iteration of a loop does), it leaves
-   that check as a small, cycle-free subgoal called a *basic dependent
-   assertion* [2].
-3. **Symbolic Execution (`Symex`):** Each basic dependent assertion is
+   assertions), so that the cyclic prover never reads the program itself.
+2. **Cyclic Reasoning (`Assertion_prover`):** The assertions are proved in the
+   order of the file. Instead of reasoning about code and induction at the
+   same time, the cyclic prover handles all high-level logic (loop induction,
+   recursion, and termination) on its own. Whenever it reaches a point that
+   depends on the actual program code (like what one iteration of a loop
+   does), it leaves that check as a small, cycle-free subgoal called a *basic
+   dependent assertion* [2].
+3. **Symbolic Execution (`Symex_prover`):** Each basic dependent assertion is
    handled by forward symbolic execution, which steps through program states
    and explores branches. Expressions are evaluated backward along
    execution states. An SMT solver (Z3) handles array theory and arithmetic.
@@ -105,10 +105,15 @@ valid.
 | `Kernel` | Primitive calculus rules (Figs. 2–4 of [1]), premise computation, side-condition checking, and schema validation/instantiation. |
 | `Derived` | Derived rule schemas bundled with primitive derivations (checked by `Kernel`, not trusted); re-exports `Kernel` to provers. |
 | `Deriv` | Proof derivation trees and translation to Cyclist proofs. |
-| `Symex` | Symbolic execution prover for basic dependent assertions. |
+| `Symex_prover` | Symbolic execution prover for basic dependent assertions. |
 | `Plan` | Reads off the program its calls and exit conditions, and off the assertions their variants and body specifications. |
-| `Modal_tableau` | Tableau for modal logic with named states; a program is its theory, given by `Logic`. |
-| `Logic` | Cyclic theorem prover; proves the assertions by the tableau, with the program as its theory, and asks `Symex` for basic dependent assertions. |
+| `Proof_helpers` | Small steps of derivations in the cyclic prover. |
+| `Lemmas` | What is proved or assumed, and what each assertion is used for. |
+| `Cyclic_tableau` | Tableau for the modal part of QDA (modalities over paths, named states); makes all cycles. A program is its theory, given by `Iteration_prover` and `Contract_prover`. |
+| `Basic_assertions` | Basic dependent assertions: chooses formulas and contracts for `Symex_prover`. |
+| `Iteration_prover` | Proves invariants and other assertions about iterations or nested calls. |
+| `Contract_prover` | Proves contracts of loops and recursive procedures. |
+| `Assertion_prover` | Proves the assertions of a file: tries logic alone, the two provers above, or one question to `Symex_prover`. |
 | `Prove` | Implements the `prove` and `rules` CLI subcommands. |
 | `Run` | Implements the `run` CLI subcommand using `Exec`. |
 
@@ -119,8 +124,8 @@ Soundness rests on `Kernel` (where rule applications are a private type),
 
 * **Strict Layer Separation:** Every rule application is tagged as *logical*,
   *program*, or *lemma* (a proved sequent under substitution and weakening).
-  `Logic` rejects derivations containing program rules; `Symex` rejects
-  derivations containing back-links or lemmas.
+  The cyclic prover rejects derivations containing program rules;
+  `Symex_prover` rejects derivations containing back-links or lemmas.
 * **Acyclic Lemma Dependencies:** A lemma is registered only after its own
   derivation has been completely checked, preventing circular dependencies.
 * **Machine-Checked Derived Rules:** Rules beyond [1] are encoded as schemas

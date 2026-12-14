@@ -57,9 +57,9 @@ the two proving layers:
 | **program** | Fig. 4 of [1] (see [Program Rules](#program-rules)), including at a `repeat` (see [The `repeat` Statement](#the-repeat-statement-extension)); `re*, arith`; and any derived rule whose derivation uses a program rule. |
 | **lemma** | A proved sequent applied via `subst` and `wk` (and the derived lemma rule built on it). |
 
-* The **cyclic prover** (`Logic`) uses no `program` rule.
-* The **symbolic execution prover** (`Symex`) uses no `lemma` application
-  and no back-link.
+* The **cyclic prover** uses no `program` rule.
+* The **symbolic execution prover** (`Symex_prover`) uses no `lemma`
+  application and no back-link.
 * Both `Deriv` and the provers check these invariants on every accepted
   derivation.
 
@@ -466,9 +466,9 @@ sequent-formula metavariables.
   `Gamma => D1 eta, ..., Dn eta, Delta` a leaf closed by `lemma_ax`. A
   `Di eta` already in `Gamma` still gives a premise, which is then the
   conclusion itself.
-* **Arithmetic cut (`cut_arith` in `Logic`):** A cut with a rigid formula
-  whose first premise closes by `arith`: `cut` and `arith`, two rules of
-  `Kernel`.
+* **Arithmetic cut (`cut_arith` in `Proof_helpers`):** A cut with a rigid
+  formula whose first premise closes by `arith`: `cut` and `arith`, two rules
+  of `Kernel`.
 
 ### Derived Rules Proved by Hand
 
@@ -534,8 +534,8 @@ Soundness rests on:
   registration).
 * `Smt` (the Z3 arithmetic oracle) and Cyclist's soundness checker.
 
-`Derived` and the provers (`Symex`, `Logic`, `Plan`) are not trusted: they
-can construct derivations only through `Kernel`.
+`Derived` and the provers (`Symex_prover` and the cyclic prover) are not
+trusted: they can construct derivations only through `Kernel`.
 
 Beyond the implementation, the input may add trusted premises, and a result
 is relative to them:

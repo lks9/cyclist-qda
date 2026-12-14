@@ -210,11 +210,12 @@ to prove it for this one (see [strategy.md](strategy.md#contracts)).
 * **`<#>` and `[#]`:** `<#>post` includes termination; `[#]post` only says
   that `post` holds if the frame returns.
 * **Use and order:** Once proved, a contract is used at every call of `F`
-  instead of executing `F`. The assertions are proved in the order of the file,
-  and each may use those before it: put those about a procedure after
-  those of the procedures it calls.
-* **Contract or invariant:** An invariant (`[$*.0] I`) is proved by induction
-  over the iterations (Lemma 8.1 of [1]), also for a loop that never ends
+  instead of executing `F`. The file is read from top to bottom: each
+  assertion may use what is proved, assumed or read before it. Put those about
+  a procedure after those of the procedures it calls.
+* **Contract or invariant:** An invariant (`[$*.0] I`, or `[3*.0] I` for
+  nested calls at line 3) is proved by induction over the iterations (Lemma
+  8.1 of [1]), also for a loop that never ends
   (`examples/qda/interactive/atm.qda`), but it says nothing about the end of
   the loop. To use a loop in its caller, state its contract.
 * **What the loop does not change** must be said in `post` if the caller needs it,

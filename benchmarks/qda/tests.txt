@@ -38,6 +38,7 @@ libraries/adt_sort_desc.qda: ordTrans ordTotal cmpPost adtSortPost
 basics/mutual.qda: fDouble gDouble
 basics/pingpong.qda: signs
 basics/unknown.qda: returned sameValue after second
+basics/nested_calls.qda: lastNote notBelowZero keepsX someLeaf allBelow
 arith/lex_loops.qda: first later ends
 basics/unroll.qda: recEnds
 basics/unroll_long.qda: countEnd
@@ -66,6 +67,7 @@ sorting/negative/sel_weak_invariant.qda: minPost selPerm ssPerm
 basics/negative/twice_wrong.qda:
 basics/negative/pingpong_wrong.qda:
 basics/negative/unknown_wrong.qda:
+basics/negative/nested_calls_wrong.qda:
 sorting/negative/qsort_loop.qda:
 arith/negative/gcd_noterm.qda:
 arith/negative/gcd_noabs.qda:

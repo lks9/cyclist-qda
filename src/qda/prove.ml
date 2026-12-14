@@ -43,10 +43,8 @@ let print_progress = List.iter (Printf.printf "  %s\n%!")
 
 let print_stats () =
   if !stats then (
-    let open Logic in
     Printf.printf "\n-- statistics\n";
-    Printf.printf "basic dependent assertions: %d cache hits, %d misses (%d of them alpha-repeats), %d not proved; symex %.1f s\n"
-      !st_basic_hits !st_basic_misses !st_basic_alpha !st_basic_failed !st_symex_time;
+    Printf.printf "%s\n" (Basic_assertions.statistics ());
     Printf.printf "z3: %d calls, %d cache hits, %.1f s\n" !Smt.calls !Smt.cache_hits !Smt.solver_time;
     (* the limits: how often each was hit, and the largest values seen *)
     let hits = List.map (fun k -> (k, Hashtbl.find Smt.hits_total k)) (List.sort compare (List.of_seq (Hashtbl.to_seq_keys Smt.hits_total))) in
@@ -55,8 +53,8 @@ let print_stats () =
       (String.concat ", " (List.map (fun (k, v) -> Printf.sprintf "%s %d" k v) (List.sort compare (List.of_seq (Hashtbl.to_seq Smt.maxima))))))
 
 let run file recursive trace print print_stats_opt smt_dump steps timeout solver_rlimit unroll unroll_warn =
-  Symex.max_iterations := Option.value ~default:max_int unroll;
-  Symex.warn_iterations := unroll_warn;
+  Symex_prover.max_iterations := Option.value ~default:max_int unroll;
+  Symex_prover.warn_iterations := unroll_warn;
   stats := print_stats_opt;
   (* stopped from outside (Ctrl-C, kill, the timeout of a test suite): where
      the proof was *)
@@ -68,8 +66,8 @@ let run file recursive trace print print_stats_opt smt_dump steps timeout solver
       (fun _ ->
         Option.iter (fun f -> try Sys.remove f with Sys_error _ -> ()) !Smt.query_file;
         if !started then (
-          Printf.printf "%s: ABORTED\n" !Symex.assertion;
-          print_progress (Logic.progress ());
+          Printf.printf "%s: ABORTED\n" !Symex_prover.assertion;
+          print_progress (Assertion_prover.progress ());
           (match !untried () with
           | [] | [ _ ] -> ()
           | _ :: rest ->
@@ -79,10 +77,10 @@ let run file recursive trace print print_stats_opt smt_dump steps timeout solver
   in
   Sys.set_signal Sys.sigint (stopped 130);
   Sys.set_signal Sys.sigterm (stopped 143);
-  Symex.trace := trace;
+  Symex_prover.trace := trace;
   Smt.trace_fail := trace;
   Smt.dump_dir := smt_dump;
-  Logic.trace := trace;
+  Proof_helpers.trace := trace;
   (try ignore (Derived.check_fixed ())
    with Kernel.Inapplicable msg ->
      Printf.eprintf "a derived rule is not justified: %s\n" msg;
@@ -125,8 +123,6 @@ let run file recursive trace print print_stats_opt smt_dump steps timeout solver
       Printf.printf "%s: %s\n%!" g
         (match Parse.not_verified path with None -> "VERIFIED (checksum)" | Some why -> String.uppercase_ascii why))
     read;
-  Logic.steps := steps;
-  Logic.timeout := timeout;
   Smt.rlimit := solver_rlimit;
   let n_proved = ref 0 and n_failed = ref 0 and n_timed_out = ref 0 in
   (* the time of an assertion: milliseconds, or seconds from 10 s on *)
@@ -134,7 +130,7 @@ let run file recursive trace print print_stats_opt smt_dump steps timeout solver
   (* the cost: the time, with --stats the steps and solver units; for an
      assertion not proved, the limits it hit *)
   let units n = if n >= 1_000_000 then Printf.sprintf "%.1fM" (float_of_int n /. 1e6) else if n >= 1000 then Printf.sprintf "%dk" (n / 1000) else string_of_int n in
-  let cost (c : Logic.cost) failed =
+  let cost (c : Assertion_prover.cost) failed =
     let base = took c.time ^ if !stats then Printf.sprintf ", %d steps, rlimit %s" c.steps (units c.rlimit) else "" in
     let hits = List.sort compare (List.map fst c.hit) in
     if failed && hits <> [] then base ^ "; " ^ String.concat " " hits else base
@@ -143,26 +139,26 @@ let run file recursive trace print print_stats_opt smt_dump steps timeout solver
   (untried :=
      fun () ->
        let left = List.filter_map (fun (g : Parse.goal) -> if g.gassume || List.mem g.gname !reported then None else Some g.gname) inp.goals in
-       let now = !Symex.assertion in
+       let now = !Symex_prover.assertion in
        now :: List.filter (( <> ) now) left);
   started := true;
-  Logic.run inp.goals ~report:(fun g d (c : Logic.cost) ->
+  Assertion_prover.run ?steps ?timeout inp.goals ~report:(fun g d (c : Assertion_prover.cost) ->
       reported := g.gname :: !reported;
-      (match d with Logic.Proved _ -> incr n_proved | Logic.Failed -> incr n_failed | Logic.Timed_out _ -> incr n_timed_out);
+      (match d with Assertion_prover.Proved _ -> incr n_proved | Assertion_prover.Failed -> incr n_failed | Assertion_prover.Timed_out _ -> incr n_timed_out);
       match d with
-      | Logic.Proved d ->
+      | Assertion_prover.Proved d ->
           Printf.printf "%s: PROVED (%s)\n%!" g.gname (cost c false);
           if print then (
             List.iter
-              (fun (l : Logic.lemma) ->
+              (fun (l : Lemmas.lemma) ->
                 match l.origin with
-                | Logic.Basic d' -> Printf.printf "\n-- lemma %s (basic dependent assertion, symbolic execution):\n%s" l.name (Deriv.to_string d')
-                | Logic.Cyclic d' -> Printf.printf "\n-- lemma %s (cyclic proof):\n%s" l.name (Deriv.to_string d')
-                | Logic.Assumed -> Printf.printf "\n-- lemma %s (assumed)\n" l.name)
-              (Logic.dependencies d);
+                | Lemmas.Basic d' -> Printf.printf "\n-- lemma %s (basic dependent assertion, symbolic execution):\n%s" l.name (Deriv.to_string d')
+                | Lemmas.Cyclic d' -> Printf.printf "\n-- lemma %s (cyclic proof):\n%s" l.name (Deriv.to_string d')
+                | Lemmas.Assumed -> Printf.printf "\n-- lemma %s (assumed)\n" l.name)
+              (Lemmas.dependencies d);
             Printf.printf "\n-- %s:\n%s\n" g.gname (Deriv.to_string d))
-      | Logic.Failed -> Printf.printf "%s: FAILED (%s)\n%!" g.gname (cost c true)
-      | Logic.Timed_out where ->
+      | Assertion_prover.Failed -> Printf.printf "%s: FAILED (%s)\n%!" g.gname (cost c true)
+      | Assertion_prover.Timed_out where ->
           Printf.printf "%s: TIMEOUT (%s)\n%!" g.gname (cost c false);
           print_progress where);
   started := false;
@@ -270,7 +266,7 @@ let cmd =
   let unroll_warn =
     Arg.(
       value
-      & opt int Symex.warn_default
+      & opt int Symex_prover.warn_default
       & info [ "unroll-warn" ] ~docv:"N" ~docs:limits
           ~doc:
             "Print a warning on stderr when symbolic execution enters a procedure again for the $(docv)th time, once \

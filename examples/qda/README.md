@@ -42,6 +42,8 @@ Three small programs about a bank account, each with a new concept:
   procedure (9 iterations of the loop, 2 recursive calls)
 * `unknown.qda` (`unknown.repeat`): a call of unknown code (`extern`): after
   the call, it has returned, with the values at its return
+* `nested_calls.qda` (`nested_calls.repeat`): what holds in all nested calls of
+  a recursion, and what some of them reaches, for one and two recursive calls
 * `unroll_long.qda` (`unroll_long.repeat`): a loop without contract that
   is unrolled, 30 iterations
 

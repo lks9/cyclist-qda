@@ -1,0 +1,67 @@
+(** What is proved or assumed so far: the lemmas, and what each assertion of the
+    file is used for. *)
+
+open Ast
+
+(** {1 Lemmas} *)
+
+(** A basic dependent assertion, proved by [Symex_prover]; a proof without program
+    rules, which may have cycles; or an assumption of the file. *)
+type origin = Basic of Deriv.t | Cyclic of Deriv.t | Assumed
+
+type lemma = {
+  name : string;
+  seq : Seq.t;
+  origin : origin;
+  hyps : (string * (string * st) list) list;  (** the lemmas that give hypotheses *)
+}
+
+val register : ?hyps:(string * (string * st) list) list -> string -> Seq.t -> origin -> unit
+val find : string -> lemma option
+
+(** A correct derivation without program rules. *)
+val is_cyclic : Deriv.t -> bool
+
+(** Registers such a derivation; false if it is none. *)
+val register_cyclic : string -> Deriv.t -> bool
+
+(** Adds lemmas without antecedent, each under a substitution, on the left. *)
+val add_hypotheses : Seq.t -> (string * (string * st) list) list -> (Seq.t -> Deriv.t option) -> Deriv.t option
+
+(** Applies a lemma under a substitution, adding its hypotheses first. *)
+val apply : Seq.t -> string -> (string * st) list -> (Seq.t list -> Deriv.t list option) -> Deriv.t option
+
+(** The lemmas a derivation depends on, transitively, each before the
+    derivations that use it. *)
+val dependencies : Deriv.t -> lemma list
+
+(** {1 What an assertion is used for} *)
+
+(** The frame of an assertion. *)
+val wv : string
+
+(** Q(w) => @w f: the assertion f at any frame w. *)
+val general : form -> Seq.t
+
+(** A contract => @w f of a procedure: a hypothesis at its calls. [cself]:
+    also at the frames of the procedure itself, for variant assertions and
+    contracts of the frames below, which only add facts. *)
+type contract = { cname : string; cproc : int; cself : bool }
+
+(** An assertion about a procedure. *)
+type about = { name : string; proc : int; form : form }
+
+(** The assertion f is proved or assumed, as the lemma [name]; [call] is the
+    lemma => @w f, or also [name]. From now on it is used as a contract, an
+    invariant, a variant, or a body specification, or as several of them. *)
+val add_assertion : ?assumed:bool -> string -> form -> call:string -> unit
+
+val contracts : unit -> contract list
+
+(** Those about the iterations of a procedure. What holds when a loop returns
+    ([#]p), is not one of them, but a contract. *)
+val invariants : unit -> about list
+
+val variants : unit -> about list
+val specifications : unit -> (string * Plan.body_spec) list
+val specification : int -> (string * Plan.body_spec) option
