@@ -40,6 +40,7 @@ basics/pingpong.qda: signs
 basics/unknown.qda: returned sameValue after second
 basics/nested_calls.qda: lastNote notBelowZero keepsX someLeaf allBelow
 basics/reuse.qda: positive weaker notNegative nextPositive fifth lastReturn someReturn evenOdd useEven callServer
+basics/cases.qda: range notPositive known decided
 basics/drain.qda: drainKeep drainLess
 basics/drain_end.qda: drainEnds sumPos
 arith/lex_loops.qda: first later ends
@@ -72,6 +73,7 @@ basics/negative/pingpong_wrong.qda:
 basics/negative/unknown_wrong.qda:
 basics/negative/nested_calls_wrong.qda:
 basics/negative/reuse_wrong.qda:
+basics/negative/cases_wrong.qda:
 sorting/negative/qsort_loop.qda:
 arith/negative/gcd_noterm.qda:
 arith/negative/gcd_noabs.qda:

@@ -296,8 +296,8 @@ top of `cyclic_tableau.ml` explains each step, and why nothing is lost by it.
    `[a*]p` is `p` and `[a][a*]p`. What says that there is a state (`<a>p`,
    `exists<r> z` in the antecedent, `[a]p`, `forall[r] z` in the succedent)
    gives a state below `m`, what speaks of all states is used at every state
-   known. If `A` is known, `A -> B` is no case distinction, and if `B` is
-   known, it is dropped.
+   known. If `A` or `B` is known to be true or false, `A -> B` and `A || B` are
+   no case distinction: one part is left, or nothing.
 2. **Follow:** One state or goal with a star is followed until it is reached or
    left, then the next one, in turn.
 3. **Step:** `m` becomes the next state on the way there. What is not about this
@@ -580,7 +580,10 @@ using a single-pass, non-backtracking search:
 3. **Contract application:** Applies callee hypotheses via `->L` when their
    antecedents follow from what is known; the body of such a frame is not
    executed. If no hypothesis applies to a frame of a loop-free procedure, the
-   call is executed instead.
+   call is executed instead. If no antecedent follows, but one of them must
+   hold (`x < 0` in one contract, `0 <= x` in another one), these are the cases,
+   as few as possible. This is one question to Z3, and it comes last
+   (`examples/qda/basics/cases.qda`).
 4. **Frame well-formedness:** Derives `Q(tau)` from `@tau &tar == G` via
    `tar-Q`.
 5. **Member matching:** Proves `tau' in tau.alpha` (a witness, or a goal of

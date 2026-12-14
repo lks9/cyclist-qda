@@ -335,45 +335,41 @@ let rec close_goals (s : Seq.t) : D.t option =
   | None -> (
       let rigid_goals = Seq.rigid s.succ in
       let by_arith () = if rigid_goals = [] then None else Option.map (D.axiom s) (try_ (fun () -> K.keep_arith s)) in
-      (* each step decomposes a goal: it ends without a bound *)
-      let decomposed () =
-          FS.elements s.succ
-          |> List.find_map (fun f ->
-                 if K.nonrigid f |> not then None
-                 else
-                   match f with
-                   | Lab (_, (And _ | Or _ | Not _ | Iff _)) -> (
-                       match try_ (fun () -> K.prop_r s f) with
-                       | Some a -> all_prems s a (close_goals)
-                       | None -> None)
-                   | Lab (_, Imp _) -> (
-                       match try_ (fun () -> K.imp_r s f) with
-                       | Some a -> all_prems s a (close_goals)
-                       | None -> None)
-                   | Lab (_, Box (_, _)) -> inherit_box s f (close_goals)
-                   | Lab (tau, (Dia (r, _) | ExB (r, _, _))) when not (isQ f) -> (
-                       match cword s tau r with
-                       | Some w -> (
-                           let t' = st_append tau w in
-                           match try_ (fun () -> K.witness_r s f t') with
-                           | Some a -> all_prems s a (close_goals)
-                           | None when w = [ L 0 ] && not (Seq.hasQ s t') -> (
-                               (* the entry of a frame with a known
-                                  procedure (also of unknown code): frame *)
-                               match try_ (fun () -> K.step_forward s tau) with
-                               | Some a when K.tar_of s tau <> None -> all_prems s a (close_goals)
-                               | _ -> None)
-                           | None -> None)
-                       | None ->
-                           (* a known state that matches *)
-                           qs s
-                           |> List.find_map (fun t' ->
-                                  match try_ (fun () -> K.witness_r s f t') with
-                                  | Some a -> all_prems s a (close_goals)
-                                  | None -> None))
-                   | _ -> None)
+      (* each step decomposes a goal: it ends without a bound. These steps lose
+         nothing, so that the first one is enough: no other order is tried *)
+      let invertible () =
+        FS.elements s.succ
+        |> List.find_map (fun f ->
+               match f with
+               | Lab (_, (And _ | Or _ | Not _ | Iff _)) when K.nonrigid f -> try_ (fun () -> K.prop_r s f)
+               | Lab (_, Imp _) when K.nonrigid f -> try_ (fun () -> K.imp_r s f)
+               | Lab (tau, (Dia (r, _) | ExB (r, _, _))) when not (isQ f) ->
+                   Option.bind (cword s tau r) (fun w -> try_ (fun () -> K.witness_r s f (st_append tau w)))
+               | _ -> None)
       in
-      match by_arith () with Some d -> Some d | None -> decomposed ())
+      (* one of these can fail where another one does not *)
+      let others () =
+        FS.elements s.succ
+        |> List.find_map (fun f ->
+               match f with
+               | Lab (_, Box _) when K.nonrigid f -> inherit_box s f close_goals
+               | Lab (tau, (Dia (r, _) | ExB (r, _, _))) when K.nonrigid f && not (isQ f) -> (
+                   match cword s tau r with
+                   | Some w when w = [ L 0 ] && not (Seq.hasQ s (st_append tau w)) -> (
+                       (* the entry of a frame with a known procedure (also of
+                          unknown code): frame *)
+                       match try_ (fun () -> K.step_forward s tau) with
+                       | Some a when K.tar_of s tau <> None -> all_prems s a close_goals
+                       | _ -> None)
+                   | Some _ -> None
+                   | None ->
+                       (* a known state that matches *)
+                       List.find_map (fun t' -> Option.bind (try_ (fun () -> K.witness_r s f t')) (fun a -> all_prems s a close_goals)) (qs s))
+               | _ -> None)
+      in
+      match by_arith () with
+      | Some d -> Some d
+      | None -> ( match invertible () with Some a -> all_prems s a close_goals | None -> others ()))
 
 and all_prems (s : Seq.t) (a : K.app) (k : Seq.t -> D.t option) =
   let kids = List.map (fun (p, _, _) -> k p) a.prems in
@@ -748,6 +744,30 @@ let apply_hyp (s : Seq.t) : (K.app * D.t * sf) option =
                | None -> None)
          | _ -> None)
 
+(** The hypotheses A_i -> B_i at one frame, none of which is proved to apply, but
+    one of the A_i must hold: these A_i, as few as possible, with the proof that
+    one of them holds. *)
+let covering (s : Seq.t) : (sf list * D.t) option =
+  let unknown =
+    List.filter_map
+      (function
+        | Lab (z, Imp (a, _)) as f when K.nonrigid f && (not (List.mem f !applied)) && tar_possible s z a && List.for_all (fun t -> Seq.hasQ s t || t = z) (hyp_states s z a) -> Some (z, K.lab z a)
+        | _ -> None)
+      (FS.elements s.ante)
+  in
+  let one_holds cases = close_goals { s with succ = List.fold_right FS.add cases s.succ } in
+  let rec fewest kept = function
+    | [] -> kept
+    | a :: rest -> if one_holds (kept @ rest) <> None then fewest kept rest else fewest (kept @ [ a ]) rest
+  in
+  List.sort_uniq compare (List.map fst unknown)
+  |> List.find_map (fun z ->
+         let cases = List.sort_uniq compare (List.filter_map (fun (z', a) -> if z = z' then Some a else None) unknown) in
+         if List.compare_length_with cases 2 < 0 || one_holds cases = None then None
+         else
+           let cases = fewest [] cases in
+           Option.map (fun d -> tr "one of %d hypotheses applies at %s" (List.length cases) (string_of_st z); (cases, d)) (one_holds cases))
+
 (* ------------------------------------------------------------------------- *)
 (* Execution                                                                 *)
 (* ------------------------------------------------------------------------- *)
@@ -1024,6 +1044,22 @@ let rec se (unroll : st list) (s : Seq.t) : D.t option =
             | _ -> None)
         | _ -> None);
       (fun () -> Option.map continue1 (branching_ante s));
+      (* the cases A_1, ..., A_n, if one of them must hold: A_i is cut in, and
+         [apply_hyp] applies A_i -> B_i *)
+      (fun () ->
+        Option.map
+          (fun (cases, d) ->
+            let rec go cases (s : Seq.t) =
+              match cases with
+              | [] -> Some d
+              | a :: cases -> (
+                  match K.cut s a with
+                  | { prems = [ (p1, _, _); (p2, _, _) ]; _ } as app ->
+                      Option.bind (se unroll p2) (fun d2 -> Option.map (fun d1 -> D.rule s app [ d1; d2 ]) (go cases p1))
+                  | _ -> None)
+            in
+            go cases s)
+          (covering s));
       (fun () -> soft (contradictory ~quick:false s));
       (fun () ->
         (* a state x in t.a* (from a diamond over the iterations) when the

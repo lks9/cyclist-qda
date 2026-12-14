@@ -61,6 +61,24 @@ let () =
       let pa = Seq.mk [ K.lab t p ] [] in
       K.make_schema "bad \\/L" ~conc:(Seq.mk [ f ] []) ~prems:[ pa ]
         (D.unf f (D.impl (D.defn f) (D.unf n (D.impr (D.defn n) (D.prem 0 pa))) (fun _ -> K.POpen 0)) (Seq.mk [ f ] [])));
+  (* \\/ and -> with one premise, if a part is known *)
+  let i = Cmp (Le, Var ("i", Num 0), Num 0) and j = Cmp (Le, Var ("j", Num 0), Num 0) in
+  let one_case what side f ~ante ~succ rest =
+    let s = match side with `L -> Seq.mk (K.lab x f :: ante) succ | `R -> Seq.mk ante (K.lab x f :: succ) in
+    accepts what (fun () ->
+        match D.known s side (K.lab x f) with
+        | Some ({ prems = [ _ ]; _ }, r) when r = rest -> ()
+        | _ -> failwith "no rule, or another one")
+  in
+  let a = K.lab x i and b = K.lab x j in
+  one_case "A -> B with A" `L (Imp (i, j)) ~ante:[ a ] ~succ:[] (Some (`L, b));
+  one_case "A -> B with not B" `L (Imp (i, j)) ~ante:[] ~succ:[ b ] (Some (`R, a));
+  one_case "A -> B with not A: dropped" `L (Imp (i, j)) ~ante:[] ~succ:[ a ] None;
+  one_case "A \\/ B with not A" `L (Or (i, j)) ~ante:[] ~succ:[ a ] (Some (`L, b));
+  one_case "A \\/ B with not B" `L (Or (i, j)) ~ante:[] ~succ:[ b ] (Some (`L, a));
+  one_case "A \\/ B with B: dropped" `L (Or (i, j)) ~ante:[ b ] ~succ:[] None;
+  one_case "A /\\ B to prove, with A" `R (And (i, j)) ~ante:[ a ] ~succ:[] (Some (`R, b));
+  one_case "A /\\ B to prove, with B" `R (And (i, j)) ~ante:[ b ] ~succ:[] (Some (`R, a));
   rejects "a derived rule inside a schema" (fun () ->
       let s = Seq.mk [ Lab (x, Or (Cmp (Le, Var ("i", Num 0), Num 0), Cmp (Le, Var ("j", Num 0), Num 0))) ] [] in
       let app = D.prop_l s (List.hd (Seq.ante s)) in

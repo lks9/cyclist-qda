@@ -443,7 +443,9 @@ sequent-formula metavariables.
 ### List of Derived Rules
 
 * **Propositional rules:** `/\L`, `/\R`, `\/L`, `\/R`, `!L`, `!R`, `<->L`,
-  `<->R`, by `def` with `->L`, `->R`, and `id`.
+  `<->R`, by `def` with `->L`, `->R`, and `id`. With one premise, if `A` or `B`
+  is known (true on the left, false on the right): `->L1`, `->L2`, `\/L1`,
+  `\/L2`, `/\R1`, `/\R2`; for example `A, A -> B => ` from `A, B => `.
 * **Modal & quantifier rules:** `<alpha>L`, `<alpha>R`, `[alpha]L`,
   `[alpha]R`, `forall-alpha-L/R`, `forall-k-L/R` (Fig. 7 of [1]), by `def`
   with the binder rules of Fig. 3 of [1]. For a word `w` (`<a>L`, `[a]R`,

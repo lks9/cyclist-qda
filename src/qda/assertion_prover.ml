@@ -34,7 +34,7 @@ let instance_at name (f : form) (x : st) : D.t option =
                                if is_rigid_sf g || isQ g then None
                                else
                                  match g with
-                                 | Lab (_, (And _ | Or _ | Not _)) -> try_ (fun () -> K.prop_l p g)
+                                 | Lab (_, (And _ | Not _)) -> try_ (fun () -> K.prop_l p g)
                                  | Lab (_, (ExB _ | Dia _)) -> try_ (fun () -> K.binder_l ~fresh:(fresh p "r") p g)
                                  | _ -> None)
                       with

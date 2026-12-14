@@ -417,6 +417,17 @@ let prop_schema name =
           let f = l (Iff (p0, q0)) in
           let pa = mk [] [ l pq ] and pb = mk [] [ l qp ] in
           (name, mk [] [ f ], [ pa; pb ], unf f (andr t_ pq qp (prem 0 pa) (prem 1 pb)))
+      (* one part is known: there is one case *)
+      | "\\/L1" ->
+          let f = l (Or (p0, q0)) and n = l (Not p0) in
+          (name, mk [ f ] [ l p0 ], [ mk [ l q0 ] [ l p0 ] ], unf f (impl (defn f) (unf n (impr (defn n) close)) (prem 0 (mk [ l q0 ] [ l p0 ]))))
+      | "\\/L2" ->
+          let f = l (Or (p0, q0)) and n = l (Not p0) in
+          (name, mk [ f ] [ l q0 ], [ mk [ l p0 ] [ l q0 ] ], unf f (impl (defn f) (unf n (impr (defn n) (prem 0 (mk [ l p0 ] [ l q0 ])))) close))
+      | "->L1" -> (name, mk [ l pq; l p0 ] [], [ mk [ l q0; l p0 ] [] ], impl (l pq) close (prem 0 (mk [ l q0; l p0 ] [])))
+      | "->L2" -> (name, mk [ l pq ] [ l q0 ], [ mk [] [ l p0; l q0 ] ], impl (l pq) (prem 0 (mk [] [ l p0; l q0 ])) close)
+      | "/\\R1" -> (name, mk [ l p0 ] [ l (And (p0, q0)) ], [ mk [ l p0 ] [ l q0 ] ], andr t_ p0 q0 close (prem 0 (mk [ l p0 ] [ l q0 ])))
+      | "/\\R2" -> (name, mk [ l q0 ] [ l (And (p0, q0)) ], [ mk [ l q0 ] [ l p0 ] ], andr t_ p0 q0 (prem 0 (mk [ l q0 ] [ l p0 ])) close)
       | _ -> fail "no propositional rule %s" name)
 
 let inst_pq tau a b = { no_inst with i_st = [ ("?t", tau) ]; i_fm = [ ("?P", ([], [], a)); ("?Q", ([], [], b)) ] }
@@ -439,6 +450,25 @@ let prop_r (s : Seq.t) f =
   | Lab (tau, Not a) -> apply (prop_schema "!R") (inst_pq tau a Tru) s []
   | Lab (tau, Iff (a, b)) -> apply (prop_schema "<->R") (inst_pq tau a b) s []
   | _ -> fail "propositional R"
+
+(** The rules for \/ and -> on the left and /\ on the right with one premise, if
+    a part is known: A on the left is true, A on the right is false. With what is
+    left of f; nothing, if f is dropped, as it says nothing new. *)
+let known (s : Seq.t) side f =
+  let yes g = Seq.FS.mem g s.ante and no g = Seq.FS.mem g s.succ in
+  let use name a b rest = Some (apply (prop_schema name) (inst_pq (match f with Lab (t, _) -> t | _ -> eps) a b) s [], Some rest) in
+  let drop () = Some (Kernel.wk s (Seq.rem_ante f s), None) in
+  match (f, side) with
+  | Lab (t, Or (a, b)), `L ->
+      let a' = lab t a and b' = lab t b in
+      if yes a' || yes b' then drop () else if no a' then use "\\/L1" a b (`L, b') else if no b' then use "\\/L2" a b (`L, a') else None
+  | Lab (t, Imp (a, b)), `L ->
+      let a' = lab t a and b' = lab t b in
+      if no a' || yes b' then drop () else if yes a' then use "->L1" a b (`L, b') else if no b' then use "->L2" a b (`R, a') else None
+  | Lab (t, And (a, b)), `R ->
+      let a' = lab t a and b' = lab t b in
+      if yes a' then use "/\\R1" a b (`R, b') else if yes b' then use "/\\R2" a b (`R, a') else None
+  | _ -> None
 
 (* ------------------------------------------------------------------------- *)
 (* Modal and binder rules (Fig. 7 of [1]) and their specializations to words*)

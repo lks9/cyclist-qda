@@ -1,0 +1,7 @@
+// A call of unknown code.
+
+extern SERVER(x, y)
+
+fn MAIN(x, y)
+  0 call SERVER(ref x, ref y)
+  $ pass

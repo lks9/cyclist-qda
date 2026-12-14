@@ -46,6 +46,8 @@ Three small programs about a bank account, each with a new concept:
   a recursion, and what some of them reaches, for one and two recursive calls
 * `reuse.qda` (`reuse.repeat`): what follows by logic from assertions before
   it, without the program; contracts that are joined in one assertion
+* `cases.qda` (`cases.repeat`): contracts that cover all cases only together,
+  and case distinctions that are not needed
 * `drain.qda`, `drain_end.qda` (`drain.repeat`): an invariant and a variant of
   a loop, and another file that reads and uses them
 * `unroll_long.qda` (`unroll_long.repeat`): a loop without contract that
