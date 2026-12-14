@@ -59,11 +59,19 @@ one() {
   status=$?
   # a run that was stopped by the timeout is marked: its unproved
   # assertions were not refuted, the search was cut off
-  note=""; [ "$status" = 124 ] && note=" (timeout)"
+  # a run without a verdict otherwise is an error (e.g. of the parser, whose
+  # exit status is 124, too), also where nothing is expected to be proved
+  note=""; error=""
+  if ! grep -qE '^(VERIFIED|FAILURE)' "$log"; then
+    error=$(grep -m 1 '^cyclist: ' "$log")
+    if [ -z "$error" ] && [ "$status" = 124 ] && [ "$TIMEOUT" != 0 ]; then note=" (timeout)"
+    else error=${error:-no verdict, exit status $status}; fi
+  fi
   got=$(sed -n 's/^\([A-Za-z_0-9]*\): PROVED\( (.*)\)\{0,1\}$/\1/p' "$log" | sort | tr '\n' ' ' | sed 's/ $//')
   exp=$(echo "$expected" | tr ' ' '\n' | sed '/^$/d' | sort | tr '\n' ' ' | sed 's/ $//')
   res="$log.result"
-  if [ "$got" = "$exp" ]; then echo "ok    $file$note" > "$res"
+  if [ -n "$error" ]; then printf 'FAIL  %s (error)\n      %s\n' "$file" "$error" > "$res"
+  elif [ "$got" = "$exp" ]; then echo "ok    $file$note" > "$res"
   else printf 'FAIL  %s%s\n      expected: %s\n      proved:   %s\n' "$file" "$note" "$exp" "$got" > "$res"; fi
   cat "$res"
 }

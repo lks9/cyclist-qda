@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run the QDA tests and pack their results into a tar.gz archive together
+# Build the prover, run the QDA tests and pack their results into a tar.gz archive together
 # with a description of the machine (CPU, memory, operating system, versions
 # of OCaml and Z3, the git commit, the limits) and the times per file
 # (results/times.tsv). The archive names only what the times depend on: not
@@ -8,11 +8,17 @@
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
-stamp=$(date -u +%Y%m%dT%H%M%SZ)
-name=qda-results-$stamp
-archive=${1:-$root/$name.tar.gz}
+# the commit that is tested, as 1a2b3c4 or 1a2b3c4-modified
+modified=$(git -C "$root" diff --quiet HEAD 2>/dev/null || echo modified)
+commit=$(git -C "$root" rev-parse --short=7 HEAD 2>/dev/null || echo unknown)${modified:+-$modified}
+# as x86_64-linux or arm64-linux (Linux says aarch64, macOS arm64)
+machine=$(echo "$(uname -m)-$(uname -s)" | tr '[:upper:]' '[:lower:]' | sed 's/^aarch64-/arm64-/')
+# the prover of this commit, not one built before
+if [ -z "${CYCLIST:-}" ]; then
+  (cd "$root" && dune build ./src/cli/cyclist.exe) || { echo "archive.sh: the prover cannot be built, no tests run" >&2; exit 1; }
+fi
 tmp=$(mktemp -d)
-dir=$tmp/$name
+dir=$tmp/new
 mkdir -p "$dir"
 
 start=$(date -u +%s)
@@ -25,7 +31,8 @@ end=$(date -u +%s)
   cat "$dir/results/run.txt"
   echo "limits:         the defaults of cyclist qda prove, unless the file sets options"
   echo "tests passed:   $([ $status -eq 0 ] && echo yes || echo no)"
-  echo "git commit:     $(git -C "$root" rev-parse HEAD 2>/dev/null)$(git -C "$root" diff --quiet 2>/dev/null || echo ' (modified)')"
+  echo "git commit:     $(git -C "$root" rev-parse HEAD 2>/dev/null)${modified:+ ($modified)}"
+  [ -n "${CYCLIST:-}" ] && echo "prover:         not built from this commit by archive.sh (CYCLIST is set)"
   echo "kernel:         $(uname -s) $(uname -r | cut -d. -f1,2) $(uname -m)"
   [ -r /etc/os-release ] && echo "os:             $(. /etc/os-release; echo "$PRETTY_NAME")"
   echo "cpu:            $(lscpu 2>/dev/null | sed -n 's/^Model name: *//p' | sort -u | paste -sd ', ')"
@@ -38,6 +45,12 @@ LC_ALL=C lscpu 2>/dev/null \
   | grep -E '^(Architecture|CPU\(s\)|Model name|Thread\(s\) per core|Core\(s\) per (socket|cluster)|Socket\(s\)|CPU (max|min) MHz|L[0-9][a-z]* cache):' \
   > "$dir/lscpu.txt"
 
+# a run with the same commit, kind of machine and number of jobs replaces the
+# archive
+jobs=$(sed -n 's/^jobs: *//p' "$dir/results/run.txt")
+name=cyclist-qda-results-$machine-$commit-j$jobs
+archive=${1:-$root/$name.tar.gz}
+mv "$dir" "$tmp/$name"
 # without the name of the user
 if tar --version 2>/dev/null | grep -q GNU; then owner=(--owner=0 --group=0 --numeric-owner)
 else owner=(--uid 0 --gid 0 --uname "" --gname ""); fi

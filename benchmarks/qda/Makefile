@@ -1,6 +1,8 @@
 # Regression tests of the QDA prover (examples/qda); see run.sh. The target
-# archive runs them and packs the results with a description of the machine
-# into qda-results-<date>.tar.gz in the root of the repository.
+# archive builds the prover, runs them and packs the results with a
+# description of the machine into
+# cyclist-qda-results-<architecture>-<os>-<commit>-j<N>.tar.gz in the root of the
+# repository.
 
 .PHONY: all archive cases
 
