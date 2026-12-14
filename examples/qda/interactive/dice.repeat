@@ -19,7 +19,7 @@ fn ROLL_MULT(count, seen)
   1 call ROLL_ONCE(ref dice)
   2 seen[dice] = TRUE
   3 count = count - 1
-  4 repeat
+  $ repeat
 
 fn ROLL_ONCE(dice)
   0 a = (rand[0] <= 0)

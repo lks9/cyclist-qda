@@ -25,7 +25,7 @@ fn PLOOP(a, h, i, j, piv, lo)
   0 if h <= j return
   1 call STEP(ref a, ref i, j, piv, lo, h)
   2 j = j + 1
-  3 repeat
+  $ repeat
 
 fn STEP(a, i, j, piv, lo, h)
   0 if piv <= a[j] return
@@ -44,7 +44,7 @@ fn QSEL_LOOP(a, len, lo, hi, k)
   1 call PART(ref a, lo, hi, ref p)
   2 call UPLO(ref lo, p, k)
   3 call UPHI(ref hi, p, k)
-  4 repeat
+  $ repeat
 
 // k < p: lo unchanged; k == p: lo = p; p < k: lo = p + 1
 fn UPLO(lo, p, k)
@@ -65,4 +65,4 @@ fn QSORT(a, lo, hi)
   1 call PART(ref a, lo, hi, ref p)
   2 call QSORT(ref a, lo, p)
   3 q = p + 1
-  4 call QSORT(ref a, q, hi)
+  $ call QSORT(ref a, q, hi)

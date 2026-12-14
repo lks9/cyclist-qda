@@ -7,7 +7,7 @@
 fn LOOP(i)
   0 if i >= 9 return
   1 i = i + 1
-  2 repeat
+  $ repeat
 
 fn REC(n)
   0 if n <= 0 return
@@ -15,4 +15,4 @@ fn REC(n)
   2 call LOOP(ref i)
   3 m = n - 1
   4 call REC(m)
-  5 call REC(m)
+  $ call REC(m)

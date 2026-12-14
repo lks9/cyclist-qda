@@ -3,4 +3,4 @@
 fn COUNT(i)
   0 if 30 <= i return
   1 i = i + 1
-  2 repeat
+  $ repeat

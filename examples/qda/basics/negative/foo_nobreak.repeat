@@ -13,7 +13,7 @@ fn _foo_loop_BUG(num)
   2 call _foo_loop_elif(num, ref _ifcond, ref _break)
   3 if _break != 0 return                              // break propagation
   4 call print()
-  5 repeat
+  $ repeat
 
 fn _foo_loop_if_BUG(num, _ifcond, _break)
   0 _ifcond = (num == 3)

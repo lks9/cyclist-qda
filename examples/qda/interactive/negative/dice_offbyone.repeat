@@ -17,4 +17,4 @@ fn ROLL_MULT_BUG(count, seen)
   1 call ROLL_ONCE(ref dice)
   2 seen[dice - 1] = TRUE
   3 count = count - 1
-  4 repeat
+  $ repeat

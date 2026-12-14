@@ -18,7 +18,7 @@ fn SORT_LOOP_BUG(a, len, pos)
   1 if d <= 0 return
   2 call INSERT_BUG(ref a, pos)
   3 pos = pos + 1
-  4 call SORT_LOOP_BUG(ref a, len, pos)
+  $ call SORT_LOOP_BUG(ref a, len, pos)
 
 fn INSERT_BUG(a, pos)
   0 prev = pos - 1
@@ -28,4 +28,4 @@ fn INSERT_BUG(a, pos)
   4 a[pos] = a[prev]
   5 a[prev] = val
   6 if prev <= 0 return
-  7 call INSERT_BUG(ref a, prev)
+  $ call INSERT_BUG(ref a, prev)

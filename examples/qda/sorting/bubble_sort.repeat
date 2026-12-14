@@ -11,13 +11,13 @@ fn PASS(a, n, e)
   1 j = 1
   2 call BUB(ref a, e, j)
   3 e = e - 1
-  4 repeat
+  $ repeat
 
 fn BUB(a, e, j)
   0 if e <= j return
   1 call CSWAP(ref a, j)
   2 j = j + 1
-  3 repeat
+  $ repeat
 
 // swaps a[j-1] and a[j] if they are out of order
 fn CSWAP(a, j)

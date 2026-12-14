@@ -8,7 +8,7 @@ include "../gcd.repeat";
 fn GCD_BUG(a, b)
   0 if a == b return
   1 call STEP_BUG(ref a, ref b)
-  2 repeat
+  $ repeat
 
 fn STEP_BUG(a, b)
   0 call SUB_BUG(ref a, b)

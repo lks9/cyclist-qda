@@ -17,6 +17,7 @@ names follow [1].
   * [The Letters `#` and `$` (Extension)](#the-letters--and--extension)
   * [Rule Mapping (Fig. 4 of [1])](#rule-mapping-fig-4-of-1)
   * [Integer Operations (Extension)](#integer-operations-extension)
+  * [The `pass` Statement (Extension)](#the-pass-statement-extension)
   * [The `repeat` Statement (Extension)](#the-repeat-statement-extension)
 * [Derived Rules (`Derived`)](#derived-rules-derived)
   * [Schema Checking & Instantiation](#schema-checking--instantiation)
@@ -129,7 +130,7 @@ Gamma => tau' in tau.i, Delta
 Gamma => tau' in tau.inner, Delta
 ```
 
-* `in-inner-L` has zero premises when `n_F < 2`.
+* `in-inner-L` has zero premises when `n_F = 1`.
 * **Soundness:** By the semantics of `inner`. At a frame of `F`, `inner` is the
   relation `0 | ... | (n_F - 2)`, and the rules are those of this relation
   (`in-u-L`, `in-u-R`).
@@ -234,22 +235,20 @@ returns (App. K of [1]):
   state. Rules adding a state of line `n_F` add it in normal form, so
   `tar-norm` is needed only where `tar(tau)` becomes known later.
 * **Definite descriptions (`in-o-L`):** For `o` in `#`, `$`, `in-o-L` derives
-  `tau' in tau.o.eps` from `tau' in tau.o` (kind logical, since `tau.o` is
-  the unique state of the relation; it closes with kind program if `F` is
-  known and `n_o < 0`). `in-eps-L` then substitutes `tau.o` for `tau'`.
+  `tau' in tau.o.eps` from `tau' in tau.o` (kind logical, since `tau.o` is the
+  unique state of the relation; it never closes the branch as `n_F >= 1`, see
+  [`pass`](#the-pass-statement-extension)). `in-eps-L` then substitutes
+  `tau.o` for `tau'`.
 * **No syntactic distinction:** Since `n_F` may be any number while `F` is
   unknown, no rule may tell `tau.#` or `tau.$` from `tau.k` syntactically:
   `free` only distinguishes two numeric final letters.
-* **Total denotation:** If `tau` is not a frame (or, for `$`, is the frame
-  of a procedure without a line), `tau.#` and `tau.$` stand for some `tau.k`
-  and `tau.k'`, fixed by the structure for each `tau`. A sequent is valid if
-  it is true for every such choice.
+* **Total denotation:** If `tau` is not a frame, `tau.#` and `tau.$` stand for
+  some `tau.k` and `tau.k'`, fixed by the structure for each `tau`. A sequent
+  is valid if it is true for every such choice.
   * Where `tau` is not a frame, these words are no states (a word that is not
     a frame has no child in `Q`), so `Q(tau.o)` is false there; labels at
     them have arbitrary values, like labels at any other word that is no
     state.
-  * At a frame without a line, `tau.$` may be the return state `tau.0`; no
-    rule reads it as a line there (`Kernel.line_of`).
   * Every state term thus denotes a word, and no rule needs a condition on
     the terms it brings in (`cut` included). No rule may rely on the choice:
     rules that use `n_F` require `@tau &tar == F` (`in-o-R`, `tar-norm`) or
@@ -269,8 +268,8 @@ returns (App. K of [1]):
 | `root` | Symbolic execution | `root` |
 | `frame` | Symbolic execution | `step_forward` (`@tau &tar == G` and `Q(tau)` give `Q(tau.0)`) |
 | `return` | Symbolic execution | `return_` (`Q(tau.i#)` gives `Q(tau.(i+1))`) |
-| `assign` | Symbolic execution | `step_forward` |
-| `in-o-L` (`∈oL`, `o` in `#`, `$`) | Symbolic execution | `mem_o_l` (`tau' in tau.o.eps`; closes if `n_o < 0`) |
+| `assign` | Symbolic execution | `step_forward` (also at a `pass`) |
+| `in-o-L` (`∈oL`, `o` in `#`, `$`) | Symbolic execution | `mem_o_l` (`tau' in tau.o.eps`) |
 | `tar` | Symbolic execution | `step_forward` (`Theta_F(tau.i)` and `F[i] = call G` give `@tau.i &tar == G`) |
 | `tar-Q` | Symbolic execution | `tar_q` |
 | `pred-line` | Symbolic execution | `pred_line` (`F[i+1] != end`, i.e., `i + 1 < n_F`) |
@@ -328,6 +327,23 @@ arithmetic oracle (`Smt`, the rule `arith`) gets unchanged.
   holds for every such function; `Exec` evaluates both to `0`).
 * **Nonlinearity:** Products of variables produce nonlinear SMT queries that
   Z3 may not decide within its resource limit (`--rlimit`).
+
+---
+
+### The `pass` Statement (Extension)
+
+`pass` has no effect: `Theta_F(tau.i)` with `F[i] = pass` gives `Q(tau.(i+1))`
+(`step_forward`, as `assign`), and `@tau.(i+1) z ~> @tau.i z` for every variable
+`z` (`keep_repl`, as `re-keep`). It behaves as an assignment `x = x`, so the
+rules are sound as those for an assignment.
+
+Every body has a last line, which is a call, a `repeat` or a `pass`: after an
+assignment or an `if`, and in an empty body, the parser adds a `pass` (the
+trusted kernel relies on this, `Program.proc`). So `n_F >= 1` and `$` always
+denotes a line. `tau.$` is the frame of a tail call or of the next iteration,
+or, at a `pass`, the state before `tau.#`, in which every variable has the
+same value as in `tau.#`. A frame that returns at an `if` reaches `tau.#`, but
+not `tau.$`.
 
 ---
 

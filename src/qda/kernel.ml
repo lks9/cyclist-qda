@@ -499,13 +499,12 @@ let line_st (s : Seq.t) tau i = match cur_proc s tau with Some p when i = n_of p
 let theta (s : Seq.t) tau i = match cur_proc s tau with Some p when Seq.hasQ s (line_st s tau i) -> Some p | _ -> None
 
 (** The line of the letter [a] after the frame tau: i for i, n_F for #
-    and n_F - 1 for $ (if the procedure F of tau is known, with n_F >= 1
-    for $). *)
+    and n_F - 1 for $ (if the procedure F of tau is known; n_F >= 1). *)
 let line_of (s : Seq.t) tau a =
   match a with
   | L i -> Some i
   | Hash -> Option.map n_of (cur_proc s tau)
-  | Dollar -> ( match cur_proc s tau with Some p when n_of p >= 1 -> Some (n_of p - 1) | _ -> None)
+  | Dollar -> Option.map (fun p -> n_of p - 1) (cur_proc s tau)
 
 (** The return state tau# in Req (Fig. 4 of [1]): the state term tau.#
     (tau.n_F, doc/calculus.md) if Q(tau.#) is in the antecedent. *)
@@ -521,8 +520,8 @@ let callee_at (p : proc) i = match stmt_at p i with Some (Call (g, _)) -> Some g
 
 (** The forward symbolic execution rules (Fig. 4 of [1]) for the state
     [x], with Q(x) in the antecedent: frame (if @x tar = G is known),
-    otherwise the rule for x as a line tau.i of F: assign, or tar at a call
-    (for a repeat, with target F). *)
+    otherwise the rule for x as a line tau.i of F: assign (also for pass),
+    or tar at a call (for a repeat, with target F). *)
 let step_forward (s : Seq.t) (x : st) =
   if not (Seq.hasQ s x) then fail "step: Q(%s) missing" (string_of_st x);
   match tar_of s x with
@@ -536,7 +535,7 @@ let step_forward (s : Seq.t) (x : st) =
           | Some p -> (
               let i = match line_of s tau a with Some i -> i | None -> -1 in
               match stmt_at p i with
-              | Some (Assign _) -> expand s "assign" [ mkQ (line_st s tau (i + 1)) ]
+              | Some (Assign _ | Pass) -> expand s "assign" [ mkQ (line_st s tau (i + 1)) ]
               | Some (Call (g, _)) -> expand s "tar" [ tar_eq x g ]
               | Some Repeat -> expand s "tar" [ tar_eq x p.id ]
               | Some (IfRet _) -> fail "step: if is a branching rule"
@@ -575,16 +574,13 @@ let letter_o = function RHash -> Hash | _ -> Dollar
 
 (** in-o-L (Fig. 4 of [1]) for o in {#, $}: tau' in tau.o gives tau' in
     tau.o.eps, with the abbreviation tau.o of tau.n_o (doc/calculus.md;
-    tau.o is the only element of tau.o, if any). With @tau tar = F and
-    End_F(n) known, the branch closes if n_o < 0. *)
+    tau.o is the only element of tau.o, if any). *)
 let mem_o_l (s : Seq.t) f =
   require_ante s f "in-o-L";
   match f with
   | Mem (t', tau, ((RHash | RDollar) as o)) -> (
       let name = "in-" ^ string_of_rel o ^ "-L" in
-      match cur_proc s tau with
-      | Some p when n_o o (n_of p) < 0 -> axiom ~kind:Program s name
-      | _ -> mk_app s name [ Seq.add_ante [ Mem (t', tau +/ letter_o o, REps) ] (Seq.rem_ante f s) ])
+      mk_app s name [ Seq.add_ante [ Mem (t', tau +/ letter_o o, REps) ] (Seq.rem_ante f s) ])
   | _ -> fail "in-o-L"
 
 (** in-o-tar (Fig. 4 of [1]): tau' in tau.o splits on the procedure of the
@@ -599,7 +595,7 @@ let mem_o_tar (s : Seq.t) f =
   | _ -> fail "in-o-tar"
 
 (** in-o-R (Fig. 4 of [1]): with @tau tar = F and End_F(n) in the
-    antecedent, tau' in tau.o follows from tau' in tau.n_o.eps (n_o >= 0). *)
+    antecedent, tau' in tau.o follows from tau' in tau.n_o.eps. *)
 let mem_o_r (s : Seq.t) f =
   require_succ s f "in-o-R";
   match f with
@@ -607,7 +603,6 @@ let mem_o_r (s : Seq.t) f =
       match cur_proc s tau with
       | Some p ->
           let k = n_o o (n_of p) in
-          if k < 0 then fail "in-o-R: n_o < 0";
           (* tau.n_o, or its abbreviation tau.o if t' is written so *)
           let t1 = if st_suffix ~prefix:tau t' = Some [ letter_o o ] then tau +/ letter_o o else tau +/ L k in
           papp s ("in-" ^ string_of_rel o ^ "-R") [ Seq.add_succ [ Mem (t', t1, REps) ] (Seq.rem_succ f s) ]
@@ -616,8 +611,8 @@ let mem_o_r (s : Seq.t) f =
 
 (** The abbreviations # and $ in state terms (doc/calculus.md): with @tau
     tar = F and End_F(n) in the antecedent, tau.n_F is written tau.# and
-    tau.$ is written tau.(n_F - 1) (if n_F >= 1), everywhere in the
-    sequent, until nothing changes. *)
+    tau.$ is written tau.(n_F - 1), everywhere in the sequent, until
+    nothing changes. *)
 let norm_letters (s : Seq.t) =
   let once (s : Seq.t) =
     let g (t : st) =
@@ -627,7 +622,7 @@ let norm_letters (s : Seq.t) =
             let a' =
               match (a, cur_proc s pre) with
               | L i, Some p when i = n_of p -> Hash
-              | Dollar, Some p when n_of p >= 1 -> L (n_of p - 1)
+              | Dollar, Some p -> L (n_of p - 1)
               | _ -> a
             in
             go (pre +/ a') rest
@@ -684,7 +679,7 @@ let mem_inner_l (s : Seq.t) f =
       match cur_proc s t with
       | Some p ->
           let s' = Seq.rem_ante f s in
-          let ps = List.init (max 0 (n_of p - 1)) (fun i -> Seq.add_ante [ Mem (t', t, RLet (L i)) ] s') in
+          let ps = List.init (n_of p - 1) (fun i -> Seq.add_ante [ Mem (t', t, RLet (L i)) ] s') in
           if ps = [] then axiom ~kind:Program s "in-inner-L" else papp s "in-inner-L" ps
       | None -> fail "in-inner-L: procedure of %s unknown" (string_of_st t))
   | _ -> fail "in-inner-L"
@@ -839,6 +834,7 @@ let keep_repl (s : Seq.t) (t' : st) (z : string) : des option =
             (* re-assign, re-keep *)
             | Some (Assign (x, e1, e2)) ->
                 if z = x then Some (DUpd (DAt (ti, x), dist_t ti e1, dist_t ti e2)) else Some (DAt (ti, z))
+            | Some Pass -> Some (DAt (ti, z))
             (* re-ifnext *)
             | Some (IfRet _) when hasQ t' -> Some (DAt (ti, z))
             | Some (Call (g, args)) when hasQ t' && has_params !prog g -> (

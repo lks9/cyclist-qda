@@ -20,4 +20,4 @@ fn SEL_BUG(a, len, i)
   5 a[i] = a[m]
   6 a[i] = val
   7 i = i + 1
-  8 repeat
+  $ repeat

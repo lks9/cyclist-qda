@@ -107,7 +107,7 @@ let rec cword (s : Seq.t) (t : st) r =
   | RHash -> Some [ Hash ]
   | RDollar -> (
       match proc_of s t with
-      | Some p -> if n_of p >= 1 then Some [ L (n_of p - 1) ] else None
+      | Some p -> Some [ L (n_of p - 1) ]
       | None -> Some [ Dollar ])
   | RSeq (a, b) -> (
       match cword s t a with Some w1 -> Option.map (fun w2 -> w1 @ w2) (cword s (st_append t w1) b) | None -> None)

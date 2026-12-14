@@ -33,4 +33,4 @@ assert fillLimit: &tar == ATM_BUG -> exists<0> start.
 
 // (10) the next customer comes only after the card was either retained or
 // ejected
-assert nextCustomer: &tar == ATM_BUG -> (<5>TRUE -> (<3.1>(&tar == RETAIN_CARD) <-> !<4.3>(&tar == EJECT_CARD)));
+assert nextCustomer: &tar == ATM_BUG -> (<$>TRUE -> (<3.1>(&tar == RETAIN_CARD) <-> !<4.3>(&tar == EJECT_CARD)));

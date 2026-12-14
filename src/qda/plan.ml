@@ -29,7 +29,7 @@ let callee prog p i =
 let call_lines (p : proc) : (int * int) list =
   List.filter_map (fun i -> Option.map (fun h -> (i, h)) (callee_id p i)) (List.init (n_of p) Fun.id)
 
-(** p has no lines (unknown code). *)
+(** p has no lines: an extern procedure (unknown code). *)
 let empty (p : proc) = n_of p = 0
 
 (** A procedure loops if its last line is a repeat. *)

@@ -15,7 +15,7 @@ fn MAX_LOOP(a, len, k, m)
   0 if len <= k return
   1 call UPD(a, k, ref m)
   2 k = k + 1
-  3 repeat
+  $ repeat
 
 fn UPD(a, k, m)
   0 if a[k] <= m return

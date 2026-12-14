@@ -14,4 +14,4 @@ fn DIAL_LOOP_BUG(nums, len, n, i)
   1 call DIAL_IF(nums, n, i, ref found)
   2 if found == 1 return
   3 i = i + 2
-  4 repeat
+  $ repeat

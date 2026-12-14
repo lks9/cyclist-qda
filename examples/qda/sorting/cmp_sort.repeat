@@ -9,7 +9,7 @@ fn CSORT_LOOP(a, len, pos)
   0 if len <= pos return
   1 call CINSERT(ref a, pos)
   2 pos = pos + 1
-  3 repeat
+  $ repeat
 
 fn CINSERT(a, pos)
   0 call CMP(a, pos, ref c)
@@ -19,7 +19,7 @@ fn CINSERT(a, pos)
   4 a[pos-1] = t
   5 pos = pos - 1
   6 if pos <= 0 return
-  7 repeat
+  $ repeat
 
 fn CMP(a, i, c)
   0 c = 1

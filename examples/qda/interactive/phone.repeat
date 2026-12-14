@@ -20,7 +20,7 @@ fn DIAL_LOOP(nums, len, n, i)
   1 call DIAL_IF(nums, n, i, ref found)
   2 if found == 1 return
   3 i = i + 1
-  4 repeat
+  $ repeat
 
 fn DIAL_IF(nums, n, i, found)
   0 found = 0

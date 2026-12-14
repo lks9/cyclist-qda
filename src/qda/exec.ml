@@ -89,6 +89,17 @@ let n_frame prog tar w =
   | Some _ -> Some 1
   | None -> None
 
+(** The state [w] with the letters $ and # for the last line and the end of
+    a frame. *)
+let show prog tar w =
+  let letter pre = function
+    | L i when Some i = n_frame prog tar pre -> Hash
+    | L i when (match Hashtbl.find_opt tar pre with Some g -> declared prog g && i = n_of (find_proc prog g) - 1 | None -> false) -> Dollar
+    | a -> a
+  in
+  let rec go pre = function [] -> [] | a :: r -> letter pre a :: go (pre @ [ a ]) r in
+  go [] w
+
 (** Run the program from the input (the procedure tar0 of the frame eps,
     nu_eps, seeds) for at most [max_steps] steps (Table 1 of [1], with the
     main statement call tar0(), whose frame eps has the memory nu_eps).
@@ -151,6 +162,7 @@ let run ?(max_steps = 100000) (prog : program) ~(tar0 : int) ~(nu_eps : mem) ~(s
               Hashtbl.replace tar w f.id;
               next (w @ [ L 0 ]) v
           | Some (Assign (x, e1, e2)) -> next (s @ [ L (i + 1) ]) (set v x (eval_e v e1) (eval_e v e2))
+          | Some Pass -> next (s @ [ L (i + 1) ]) v
           | Some (IfRet c) -> if eval_c v c then next (s @ [ L (n_of f) ]) v else next (s @ [ L (i + 1) ]) v)
       | Some (_, (Hash | Dollar)) -> failwith "ill-formed state"
   in

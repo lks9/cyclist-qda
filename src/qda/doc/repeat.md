@@ -19,11 +19,14 @@ References `[n]` refer to [../README.md](../README.md#references).
 
 ## Programs & Control Flow
 
-A `.repeat` file is composed of top-level declarations (`fn`, `extern`, and `include`) in any order, with optional `//` line comments and `/* ... */` block comments. Every procedure (`fn`) defines a name, a comma-separated parameter list, and a body of statements numbered `0` through `n - 1`. Line numbers are optional, but when present they must match the exact 0-based index of each statement.
+A `.repeat` file is composed of top-level declarations (`fn`, `extern`, and `include`) in any order, with optional `//` line comments and `/* ... */` block comments. Every procedure (`fn`) defines a name, a comma-separated parameter list, and a body of statements numbered `0` through `n - 1`.
 
-* **Normal return:** A procedure finishes and returns control to its caller when execution passes the final statement at line `n - 1` and reaches the implicit `end` at line `n` (shown by `cyclist qda run --trace`).
-* **Conditionals (`if ... return`):** The only branching statement is `if c return`. When `c` evaluates to true (non-zero), the procedure exits immediately and returns control to its caller; otherwise, execution continues to line `i + 1`. The final line of a procedure body cannot be an `if` statement.
-* **Structured `repeat` loops:** A procedure body may end with `repeat` at line `n - 1` (see [calculus.md](calculus.md#the-repeat-statement-extension)). It jumps back to line `0` of the same procedure with all current variable values preserved, and returns those updated values when a subsequent iteration exits via `return`.
+* **The last line (`$`):** The last line is a `call`, a `repeat` or a `pass`. After an assignment or an `if`, and in an empty body, it is an implicit `$ pass`.
+* **Labels:** A line may have a label: its number, counted from `0`, or `$` for the last line. Labels only help the reader, but a wrong one is an error.
+
+* **Normal return:** A procedure finishes and returns control to its caller when execution passes the last line `$` and reaches the implicit `end` at line `n`, written `#` (both shown by `cyclist qda run --trace`).
+* **Conditionals (`if ... return`):** The only branching statement is `if c return`. When `c` evaluates to true (non-zero), the procedure exits immediately and returns control to its caller; otherwise, execution continues to line `i + 1`. So a frame that returns early does not reach its last line `$`.
+* **Structured `repeat` loops:** The last line of a procedure may be `repeat` (see [calculus.md](calculus.md#the-repeat-statement-extension)). It jumps back to line `0` of the same procedure with all current variable values preserved, and returns those updated values when a subsequent iteration exits via `return`.
 
 The following complete program ([wallet.repeat](../../../examples/qda/tutorial/wallet.repeat)) illustrates a `repeat` loop (`PAY_BILLS`), a conditional helper (`CHECK_AND_PAY`), and an external procedure (`PAY`):
 
@@ -35,7 +38,7 @@ fn PAY_BILLS(bills, n, i, bal)
   1 amt = bills[i]
   2 call CHECK_AND_PAY(amt, ref bal)
   3 i = i + 1
-  4 repeat
+  $ repeat
 
 fn CHECK_AND_PAY(amt, bal)
   0 if bal < amt return
@@ -55,12 +58,13 @@ Every variable in `Repeat_arr` represents an unbounded integer array, indexed by
 
 ### Statements
 
-A procedure body is built from four statement forms (an optional trailing `;` is allowed):
+A procedure body is built from five statement forms (an optional trailing `;` is allowed):
 
 * **Assignment (`x = expr` or `a[idx] = expr`):** Evaluates the index (if present) and right-hand expression in the current state, then updates that array slot before advancing to line `i + 1`.
 * **Procedure Call (`call G(arg1, ..., argm)`):** Invokes procedure `G` and waits for it to return before advancing to line `i + 1` (see [Procedure Calls & Parameter Passing](#procedure-calls--parameter-passing)).
 * **Conditional Return (`if cond return`):** Evaluates `cond`; if non-zero, returns immediately from the current procedure, otherwise advances to line `i + 1`.
-* **Loop (`repeat`):** Allowed only as the last statement (`n - 1`) of a procedure; re-enters line `0` of the current procedure with all variables preserved.
+* **No effect (`pass`):** Advances to line `i + 1` with the same values. Allowed at any line.
+* **Loop (`repeat`):** Allowed only as the last line of a procedure; re-enters line `0` of the current procedure with all variables preserved.
 
 ### Expressions & Operators
 
@@ -108,7 +112,7 @@ extern PAY(amt, bal)
 ```
 
 * **Semantics:** The parameter list is known, but the body is not (App. K of [1]: a procedure without description).
-* **Call behavior:** A call to an `extern` procedure is not guaranteed to return. If it does return, its parameters hold arbitrary integer values, so any argument passed as `ref x` receives arbitrary values at every index unless specified otherwise by an assumption or contract in your `.qda` file (see [specification.md](specification.md#relations-axioms--assumptions)).
+* **Call behavior:** A call to an `extern` procedure is not guaranteed to return. If it does return, its parameters hold arbitrary integer values, so any argument passed as `ref x` receives arbitrary values at every index.
 
 ---
 
@@ -120,8 +124,9 @@ A `.repeat` file can import all declarations from another `.repeat` file using `
 include "wallet.repeat";
 ```
 
-* **Relative paths & naming:** The path is resolved relative to the directory containing the importing `.repeat` file. All procedures across included files must have distinct names, and cyclic includes are rejected.
-* **Checksum tracking:** The verification checksum of a proved `.qda` file covers the target `.repeat` file and all `.repeat` files it includes.
+* Paths are relative to the including file.
+* Procedure names must be unique.
+* Cyclic includes are an error.
 
 ---
 
@@ -136,7 +141,7 @@ cyclist qda run FILE... PROC [INPUT...] [--steps N] [--trace] [--seed N]
 * **Linking multiple `.repeat` files:** Pass several `.repeat` files before `PROC` to link programs together. An `extern` procedure in one file resolves to a matching `fn` body in another (such as linking a library or main program with an implementation file).
 * **Concrete inputs:** Pass scalar values (`bal=30`), single array elements (`bills[0]=10`), or full arrays starting at index `0` (`'bills=[10,25,5]'`). Every unspecified entry value at the entry of `PROC` defaults to `0`.
 * **Nondeterminism & seeds:** Uninitialized local variables at the entry of a called frame—and `ref` parameters of `extern` procedures upon return—receive arbitrary values (between `-100` and `100`) drawn from a seed printed at startup. Pass `--seed N` to replay a run deterministically.
-* **Tracing & step bounds:** Pass `--trace` to print every execution state word (`eps`, `0`, `2.0`, etc.) along with its line number, or `--steps N` (default `100000`) to limit execution steps.
+* **Tracing & step bounds:** Pass `--trace` to print every execution state word (`eps`, `0`, `2.0`, etc.) along with its line, or `--steps N` (default `100000`) to limit execution steps.
 
 ### Examples
 

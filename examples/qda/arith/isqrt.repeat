@@ -13,4 +13,4 @@ fn BISECT(n, lo, hi)
   1 mid = (lo + hi) / 2
   2 lo = mid * mid <= n ? mid : lo
   3 hi = mid * mid <= n ? hi : mid
-  4 repeat
+  $ repeat

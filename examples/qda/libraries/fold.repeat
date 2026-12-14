@@ -9,4 +9,4 @@ fn FOLD(a, n, acc)
   2 x = a[n]
   3 call STEP(acc, x, ref r)
   4 acc = r
-  5 repeat
+  $ repeat

@@ -23,7 +23,7 @@ fn ATM()
   2 call AUTHENTICATE(card, ref tries, ref ok)
   3 call RETAIN_CHECK(ok)
   4 call WITHDRAW_CHECKED(card, ok, ref cash)
-  5 repeat
+  $ repeat
 
 // at most tries attempts (the attempts left); ok (not 0) after a valid PIN
 fn AUTHENTICATE(card, tries, ok)
@@ -32,7 +32,7 @@ fn AUTHENTICATE(card, tries, ok)
   2 call CHECK_PIN(card, pin, ref ok)
   3 tries = tries - 1
   4 if ok return
-  5 repeat
+  $ repeat
 
 // the card is retained without a valid PIN
 fn RETAIN_CHECK(ok)

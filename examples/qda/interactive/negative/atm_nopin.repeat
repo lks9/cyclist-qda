@@ -9,7 +9,7 @@ fn ATM_BUG()
   2 call AUTHENTICATE(card, ref tries, ref ok)
   3 call RETAIN_CHECK(ok)
   4 call WITHDRAW_CHECKED_BUG(card, ok, ref cash)
-  5 repeat
+  $ repeat
 
 // with a valid PIN: eject the card first, then pay out (as the balance of
 // the account of the card and the cash allow)

@@ -15,6 +15,7 @@ type stmt =
   | Call of int * arg list  (** call G(a1..am), G the number of a procedure (names) *)
   | Assign of string * term * term  (** x[e1] = e2 *)
   | IfRet of form  (** if c return *)
+  | Pass  (** pass: no effect (an extension of [1], doc/calculus.md) *)
   | Repeat
       (** repeat, only as the last line: like a call of the procedure itself
           with every variable passed by reference (an extension of [1],
@@ -24,7 +25,10 @@ type proc = {
   name : string;
   id : int;
   params : string list;
-  body : stmt array;  (** F[0..n-1]; the frame returns in line n (end) *)
+  body : stmt array;
+      (** F[0..n-1]; the frame returns in line n (end). The body of a
+          declared procedure has a line, and its last line ($) is a call, a
+          repeat or a pass (Parse). *)
 }
 
 type program = {
@@ -103,7 +107,7 @@ let program_vars procs =
           | Call (_, args) -> List.fold_left add acc (List.map arg_var args)
           | Assign (x, e1, e2) -> vars_t (vars_t (add acc x) e1) e2
           | IfRet c -> vars_f acc c
-          | Repeat -> acc)
+          | Repeat | Pass -> acc)
         acc p.body)
     [] procs
   |> List.rev
@@ -119,12 +123,16 @@ let string_of_stmt ?(names = []) = function
   | Assign (x, i, e) -> x ^ "[" ^ string_of_term i ^ "] = " ^ string_of_term e
   | IfRet c -> "if " ^ string_of_form c ^ " return"
   | Repeat -> "repeat"
+  | Pass -> "pass"
+
+(** The label of line i: $ for the last line. *)
+let label p i = if i = n_of p - 1 then "$" else string_of_int i
 
 let string_of_proc ?(names = []) p =
   let b = Buffer.create 256 in
   Buffer.add_string b (Printf.sprintf "fn %s(%s)\n" p.name (String.concat ", " p.params));
   Array.iteri
-    (fun i s -> Buffer.add_string b (Printf.sprintf "  %d %s\n" i (string_of_stmt ~names s)))
+    (fun i s -> Buffer.add_string b (Printf.sprintf "  %s %s\n" (label p i) (string_of_stmt ~names s)))
     p.body;
   Buffer.contents b
 

@@ -100,7 +100,7 @@ let () =
      (extern). *)
   K.prog :=
     Parse.parse_program_string
-      "extern U(x, y)\nfn F(a, r)\n  0 call U(a, ref r)\n  1 call G(ref r)\nfn G(p)\n  0 p = 5\nfn H(i)\n  0 if i <= 0 return\n  1 i = i - 1\n  2 repeat\n";
+      "extern U(x, y)\nfn F(a, r)\n  0 call U(a, ref r)\n  $ call G(ref r)\nfn G(p)\n  0 p = 5\nfn H(i)\n  0 if i <= 0 return\n  1 i = i - 1\n  $ repeat\n";
   report (!K.prog.names = [ ("F", 1); ("G", 2); ("H", 3); ("U", 4) ]) "procedures are numbered in order" "";
   let t = sv "t" and rho = sv "rho" in
   let t0 = t +/ L 0 and t1 = t +/ L 1 in
@@ -168,7 +168,7 @@ let () =
       K.mem_any_star (Seq.mk [ below; y3; mkQ h2 ] []) below y3);
   rejects "in-any*: not without Q(y)" (fun () -> K.mem_any_star (Seq.mk [ below; yx ] []) below yx);
   (* num (extension): the lines 0, ..., n_F - 2 of the frame, not # nor $ *)
-  let lprog () = K.prog := Parse.parse_program_string "fn E()\nfn F()\n  0 call E()\n  1 call E()\n  2 repeat\n" in
+  let lprog () = K.prog := Parse.parse_program_string "fn E()\nfn F()\n  0 call E()\n  1 call E()\n  $ repeat\n" in
   accepts "in-inner-L: x in h.inner splits into the lines 0 and 1 of F (n_F = 3)" (fun () ->
       lprog ();
       let f = Mem (x, h, RInner) in
@@ -197,11 +197,33 @@ let () =
   (* tau.# denotes a word for every tau: a cut may bring it in *)
   let pxr = Lab (x +/ Hash, Cmp (Le, Var ("i", Num 0), Num 0)) in
   accepts "cut: @x.# i <= 0" (fun () -> K.cut (Seq.mk [] [ a ]) pxr);
-  accepts "in-$-L closes for a procedure without lines" (fun () ->
-      K.prog := Parse.parse_program_string "fn E()\nfn F()\n  0 call E()\n";
-      let f = Mem (rho, h, RDollar) in
-      let a = K.mem_o_l (Seq.mk [ K.tar_eq h 1; f ] []) f in
-      if a.prems <> [] then K.fail "a premise");
+  (* pass: no effect; the last line is a call, repeat or pass, and the pass
+     after an assignment or if, or in an empty body, is implicit; a label is
+     the number of the line, or $ for the last *)
+  accepts "pass: h.1 after h.0, with the same values" (fun () ->
+      K.prog := Parse.parse_program_string "fn F(i)\n  0 pass\n  1 i = 1\n";
+      let s = Seq.mk [ K.tar_eq h 1; mkQ (h +/ L 0) ] [] in
+      (match (K.step_forward s (h +/ L 0)).prems with
+      | [ (p, _, _) ] when FS.mem (mkQ (h +/ L 1)) p.ante -> ()
+      | _ -> K.fail "not the next line");
+      if K.keep_repl s (h +/ L 1) "i" <> Some (DAt (h +/ L 0, "i")) then K.fail "other values");
+  let body s = match (Parse.parse_program_string s).procs with p :: _ -> Array.to_list p.body | [] -> [] in
+  let same what a b = report (match (body a, body b) with x, y -> x = y | exception Parse.Parse_error _ -> false) what "" in
+  same "the pass after an assignment is implicit" "fn F(x)\n  0 x = 1\n" "fn F(x)\n  0 x = 1\n  $ pass\n";
+  same "the pass after an if is implicit" "fn F(x)\n  0 if x <= 0 return\n" "fn F(x)\n  0 if x <= 0 return\n  $ pass\n";
+  same "the pass of an empty body is implicit" "fn F(x)\n" "fn F(x)\n  $ pass\n";
+  same "the last line by its number: call" "fn F(x)\n  0 call F(x)\n" "fn F(x)\n  $ call F(x)\n";
+  same "the last line by its number: repeat" "fn F(x)\n  0 x = 1\n  1 repeat\n" "fn F(x)\n  0 x = 1\n  $ repeat\n";
+  same "the labels are optional" "fn F(x)\n  x = 1\n  repeat\n" "fn F(x)\n  0 x = 1\n  $ repeat\n";
+  let rejected what s =
+    match Parse.parse_program_string s with
+    | _ -> report false what "accepted"
+    | exception Parse.Parse_error m -> report true what ("rejected (" ^ m ^ ")")
+  in
+  rejected "a wrong number as the label" "fn F(x)\n  0 x = 1\n  2 repeat\n";
+  rejected "the label $ at an if" "fn F(x)\n  $ if x <= 0 return\n";
+  rejected "the label $ at an assignment" "fn F(x)\n  $ x = 1\n";
+  rejected "the label $ before the last line" "fn F(x)\n  $ pass\n  1 x = 1\n";
 
   (* / and % as in SMT-LIB: Euclidean, 0 <= a % b < |b| *)
   report
@@ -214,7 +236,7 @@ let () =
   let dir = Filename.concat (Filename.get_temp_dir_name ()) (Printf.sprintf "qda-test-%d" (Unix.getpid ())) in
   (try Unix.mkdir dir 0o700 with Unix.Unix_error (Unix.EEXIST, _, _) -> ());
   let write n s = let oc = open_out (Filename.concat dir n) in output_string oc s; close_out oc in
-  write "p.repeat" "fn F()\n";
+  write "p.repeat" "fn F()\n  $ pass\n";
   write "a.qda" "program \"p.repeat\";\nuse_proved \"b.qda\";\n";
   write "b.qda" "program \"p.repeat\";\nuse_proved \"a.qda\";\n";
   write "c.qda" "program \"p.repeat\";\nuse_proved \"d.qda\";\nuse_proved \"e.qda\";\n";
@@ -232,7 +254,7 @@ let () =
     "use_proved: a chain" "";
   (* c ? t : t' between -> and ||: equal formulas parse equally, and the
      printed formula parses to itself *)
-  write "q.repeat" "fn F(x, y)\n";
+  write "q.repeat" "fn F(x, y)\n  $ pass\n";
   write "q.qda"
     ("program \"q.repeat\";\n"
     ^ "assert a1: x == 1 -> y == 1 ? 1 : 0;\nassert a2: x == 1 -> (y == 1 ? 1 : 0);\n"

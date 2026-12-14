@@ -512,6 +512,7 @@ type pre_stmt =
   | PAssign of string * ex * ex
   | PIf of ex
   | PRepeat
+  | PPass
 
 type pre_proc = { pname : string; pparams : string list; pbody : pre_stmt list }
 
@@ -537,13 +538,18 @@ let p_proc p =
   let body = ref [] in
   let idx = ref 0 in
   (* the body ends before the next declaration (Def. 2.2 of [1]); repeat
-     can only be its last line *)
+     can only be its last line. The last line is a call, a repeat or a
+     pass; after an assignment or an if, and in an empty body, this pass
+     is implicit. A label is the number of the line, or $ for the last. *)
   let at_end () = match peek p with ID ("fn" | "extern") | EOF -> true | _ -> false in
   while not (at_end ()) do
-    (match peek p with
+    let start = p.pos and label = peek p in
+    let fail_label msg = p.pos <- start; fail p msg in
+    (match label with
     | INT n ->
         if n <> !idx then fail p (Printf.sprintf "line label %d, but this is line %d" n !idx);
         advance p
+    | SYM "$" -> advance p
     | _ -> ());
     (match peek p with
     | ID "repeat" ->
@@ -551,6 +557,9 @@ let p_proc p =
         body := PRepeat :: !body;
         ignore (accept p ";");
         if not (at_end ()) then fail p ("repeat must be the last line of " ^ name)
+    | ID "pass" when peek2 p <> SYM "=" && peek2 p <> SYM "[" ->
+        advance p;
+        body := PPass :: !body
     | ID "call" ->
         advance p;
         let target = match peek p with ID x -> advance p; x | _ -> fail p "expected a procedure name as call target" in
@@ -576,11 +585,13 @@ let p_proc p =
         body := PAssign (x, i, p_expr p) :: !body
     | _ -> fail p "expected a statement");
     ignore (accept p ";");
+    (match (label, !body) with
+    | SYM "$", (PAssign _ | PIf _) :: _ -> fail_label "an assignment or an if cannot be the last line ($)"
+    | SYM "$", _ when not (at_end ()) -> fail_label ("the label $ is for the last line of " ^ name)
+    | _ -> ());
     incr idx
   done;
-  (match !body with
-  | PIf _ :: _ -> fail p ("the last line of " ^ name ^ " is an if (Def. 2.2 of [1])")
-  | _ -> ());
+  (match !body with [] | (PAssign _ | PIf _) :: _ -> body := PPass :: !body | _ -> ());
   { pname = name; pparams = List.rev !params; pbody = List.rev !body }
 
 let check_dup file l what =
@@ -683,6 +694,7 @@ and build_program file pre ext : program =
       List.map
         (function
           | PRepeat -> Repeat
+          | PPass -> Pass
           | PIf c -> IfRet (to_form env c)
           | PAssign (x, i, e) ->
               if is_proc x then raise (Parse_error (file ^ ": assignment to procedure " ^ x ^ " in " ^ pp.pname));

@@ -70,6 +70,7 @@ let run args max_steps trace seed_opt =
               Printf.printf "seed %d\n" salt;
               let ex = Exec.run ~max_steps prog ~tar0:p.id ~nu_eps ~seed in
               let steps = List.length ex.states - 1 in
+              let show w = Exec.string_of_word (Exec.show prog ex.tar w) in
               if trace then
                 List.iter
                   (fun w ->
@@ -78,11 +79,12 @@ let run args max_steps trace seed_opt =
                       | Some (s, L i) -> (
                           let f = Program.find_proc prog (Exec.tar_of ex s) in
                           match Program.stmt_at f i with
-                          | Some st -> Printf.sprintf "%s[%d]  %s" f.name i (Program.string_of_stmt ~names:prog.names st)
-                          | None -> Printf.sprintf "%s[%d]  end" f.name i)
+                          | Some st -> Printf.sprintf "%s[%s]  %s" f.name (Program.label f i) (Program.string_of_stmt ~names:prog.names st)
+                          | None when i > 0 -> Printf.sprintf "%s[#]  end" f.name
+                          | None -> Printf.sprintf "%s[0]  extern" f.name)
                       | _ -> ""
                     in
-                    Printf.printf "%-24s %s\n" (Exec.string_of_word w) what)
+                    Printf.printf "%-24s %s\n" (show w) what)
                   ex.states;
               if not ex.terminated then (
                 Printf.printf "%s: no return within %d steps\n" proc max_steps;
@@ -90,7 +92,7 @@ let run args max_steps trace seed_opt =
               else (
                 let last = List.nth ex.states steps in
                 let m = Exec.mem_at ex last in
-                Printf.printf "%s: returned after %d steps (state %s)\n" proc steps (Exec.string_of_word last);
+                Printf.printf "%s: returned after %d steps (state %s)\n" proc steps (show last);
                 (* the variables of the frame: the parameters of PROC (in
                    their order), then the other inputs and those set *)
                 let others =

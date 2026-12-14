@@ -155,7 +155,7 @@ let rec match_word n_at t v r =
       match n_at t with
       | Some n ->
           (* tau.n_o, or its abbreviation tau.o *)
-          if (v = [ L (if r = RHash then n else n - 1) ] || v = [ (if r = RHash then Hash else Dollar) ]) && (r = RHash || n >= 1) then Some (MO MEps)
+          if v = [ L (if r = RHash then n else n - 1) ] || v = [ (if r = RHash then Hash else Dollar) ] then Some (MO MEps)
           else None
       | None -> None)
   | RSeq (a, b) ->

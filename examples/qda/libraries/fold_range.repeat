@@ -12,4 +12,4 @@ fn FOLD_RANGE_LOOP(n, i, acc)
   0 if n <= i return
   1 call STEP(i, n, ref acc)
   2 i = i + 1
-  3 repeat
+  $ repeat

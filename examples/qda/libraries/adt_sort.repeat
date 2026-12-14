@@ -15,7 +15,7 @@ fn SORT_LOOP(a, len, pos)
   0 if len <= pos return
   1 call INSERT(ref a, pos)
   2 pos = pos + 1
-  3 repeat
+  $ repeat
 
 fn INSERT(a, pos)
   0 j = pos - 1
@@ -26,4 +26,4 @@ fn INSERT(a, pos)
   5 a[pos-1] = t
   6 pos = pos - 1
   7 if pos <= 0 return
-  8 repeat
+  $ repeat

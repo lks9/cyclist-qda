@@ -8,7 +8,7 @@ fn PAY_BILLS(bills, n, i, bal)
   1 amt = bills[i]
   2 call CHECK_AND_PAY(amt, ref bal)
   3 i = i + 1
-  4 repeat
+  $ repeat
 
 fn CHECK_AND_PAY(amt, bal)
   0 if bal < amt return

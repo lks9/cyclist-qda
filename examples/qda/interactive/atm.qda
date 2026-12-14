@@ -103,7 +103,7 @@ assert_helper withdrawDown: &tar == WITHDRAW_CHECKED -> exists<0> e. [#](cash <=
 
 // a customer does not increase the cash, and gets at most the cash at the
 // entry of the iteration
-assert_helper sessionDown: &tar == ATM -> exists<0> e. [5](cash <= @e cash);
+assert_helper sessionDown: &tar == ATM -> exists<0> e. [$](cash <= @e cash);
 assert_helper sessionPay: &tar == ATM -> exists<0> e.
   (<4.4.1>(&tar == DISPENSE) -> <4.4.1.0>(amount <= @e cash));
 

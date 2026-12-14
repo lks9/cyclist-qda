@@ -5,10 +5,10 @@
 fn GCD(a, b)
   0 if a == b return
   1 call STEP(ref a, ref b)
-  2 call GCD_HELPER(ref a, ref b)
+  $ call GCD_HELPER(ref a, ref b)
 
 fn GCD_HELPER(a, b)
-  0 call GCD(ref a, ref b)
+  $ call GCD(ref a, ref b)
 
 fn STEP(a, b)
   0 call SUB(ref a, b)

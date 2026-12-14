@@ -21,7 +21,7 @@ fn HLOOP(m, k)
   0 if k <= m + 1 return
   1 m = m + 1
   2 k = k - 1
-  3 repeat
+  $ repeat
 
 fn MERGE(a, lo, mid, hi)
   0 i = lo
@@ -35,7 +35,7 @@ fn MLOOP(b, a, i, j, k, mid, hi)
   0 if hi <= k return
   1 call PICK(ref b, a, ref i, ref j, k, mid, hi)
   2 k = k + 1
-  3 repeat
+  $ repeat
 
 // b[k] := the smaller of a[i] (if i < mid) and a[j] (if j < hi)
 fn PICK(b, a, i, j, k, mid, hi)
@@ -56,4 +56,4 @@ fn CLOOP(a, b, i, hi)
   0 if hi <= i return
   1 a[i] = b[i]
   2 i = i + 1
-  3 repeat
+  $ repeat

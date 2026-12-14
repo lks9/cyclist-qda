@@ -83,7 +83,7 @@ fn BISECT(n, lo, hi)
   1 mid = (lo + hi) / 2
   2 lo = mid * mid <= n ? mid : lo
   3 hi = mid * mid <= n ? hi : mid
-  4 repeat
+  $ repeat
 ```
 
 ```qda
@@ -349,7 +349,7 @@ here).
 
 A **variant assertion** `&tar == F && ... -> exists<0> e. [r](t < @e t)` is about a
 later frame on the path `r` from `F` (`[$.0]`: the next iteration, `[i.0]`: the
-call at line `i`, `[2.0.0]`: through another procedure). It is proved
+call at line `i`, `[$.$.0]`: through another procedure). It is proved
 before it is used, like any assertion. For contracts of several procedures,
 the paths that lead from `F` back to `F` through the others are read off the
 program, and such assertions are proved for them.
@@ -536,11 +536,12 @@ single-pass, non-backtracking search:
    gives the corresponding membership rules (`in-.-R`, `in-*-R`, etc.); the
    search ends, as the states and positions are finite.
 6. **Forward execution:** Steps through program lines one row of Table 1 of
-   [1] at a time (`frame`, `tar`, `return`, `assign`; `repeat` acts as a
-   call) up to the succedent's target states. A loop or recursion whose
-   frame no hypothesis summarizes is unrolled: its next iteration or
-   recursive call is entered (with `--unroll N`, at most `N` frames of a
-   procedure entered again; none in a base case).
+   [1] at a time (`frame`, `tar`, `return`, `assign`; `pass` acts as an
+   assignment without effect, `repeat` as a call) up to the succedent's target
+   states. A loop or recursion whose frame no hypothesis summarizes is
+   unrolled: its next iteration or recursive call is entered (with
+   `--unroll N`, at most `N` frames of a procedure entered again; none in a
+   base case).
 7. **State normalization:** Normalizes `tau.n_F` to `tau.#` and `tau.$` to
    `tau.(n_F - 1)` once `tar(tau)` is known (`tar-norm`), and makes
    return/last-line states explicit (`in-#-L`, `in-$-L`, `in-eps-L`). A

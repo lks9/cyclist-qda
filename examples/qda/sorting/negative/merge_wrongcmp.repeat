@@ -27,7 +27,7 @@ fn MLOOP_BUG(b, a, i, j, k, mid, hi)
   0 if hi <= k return
   1 call PICK_BUG(ref b, a, ref i, ref j, k, mid, hi)
   2 k = k + 1
-  3 repeat
+  $ repeat
 
 // b[k] := the smaller of a[i] (if i < mid) and a[j] (if j < hi)
 fn PICK_BUG(b, a, i, j, k, mid, hi)
