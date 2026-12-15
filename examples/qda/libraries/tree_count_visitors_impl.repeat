@@ -18,4 +18,4 @@ fn SIBLING(height, count)
   0 count = 0
   1 if height <= 1 return
   2 sib = height - 1
-  $ call COUNT(sib, ref count)
+  3 call COUNT(sib, ref count)

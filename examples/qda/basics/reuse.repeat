@@ -13,12 +13,12 @@ fn MAIN(x, y)
 fn EVEN(n, r)
   0 if n == 0 return
   1 n = n - 1
-  $ call ODD(n, ref r)
+  2 call ODD(n, ref r)
 
 fn ODD(n, r)
   0 if n == 0 return
   1 n = n - 1
-  $ call EVEN(n, ref r)
+  2 call EVEN(n, ref r)
 
 fn USE(n, r)
   0 call EVEN(n, ref r)

@@ -11,4 +11,4 @@ fn COUNT_BUG(height, count)
 
 fn CHILDREN_BUG(height, count)
   0 child = height
-  $ call COUNT_BUG(child, ref count)
+  1 call COUNT_BUG(child, ref count)

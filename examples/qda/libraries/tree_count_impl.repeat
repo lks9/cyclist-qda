@@ -9,4 +9,4 @@ fn COUNT(height, count)
 
 fn CHILDREN(height, count)
   0 child = height - 1
-  $ call COUNT(child, ref count)
+  1 call COUNT(child, ref count)
