@@ -2,8 +2,8 @@
 // assertions of Graetz 2027.
 //
 // Every assertion is a QDA formula; "define" introduces abbreviations. The
-// recursive procedures SORT_LOOP and INSERT have contracts; the
-// variants are read off the exit conditions.
+// loops SORT_LOOP and INSERT have contracts; the variants are read off the
+// exit conditions.
 //
 // References are those of doc/qda/README.md.
 

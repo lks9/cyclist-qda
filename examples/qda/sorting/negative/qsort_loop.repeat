@@ -15,4 +15,4 @@ fn QSORT_BUG(a, lo, hi)
   1 call PART(ref a, lo, hi, ref p)
   2 call QSORT_BUG(ref a, lo, hi)
   3 q = p + 1
-  $ call QSORT_BUG(ref a, q, hi)
+  4 call QSORT_BUG(ref a, q, hi)

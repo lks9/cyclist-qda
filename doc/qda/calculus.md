@@ -18,7 +18,7 @@ Grätz 2027.
   * [The Letters `#` and `$` (Extension)](#the-letters--and--extension)
   * [Rule Mapping (Fig. 4)](#rule-mapping-fig-4-of-grätz-2027)
   * [Integer Operations (Extension)](#integer-operations-extension)
-  * [The `pass` Statement (Extension)](#the-pass-statement-extension)
+  * [The End](#the-end)
   * [The `repeat` Statement (Extension)](#the-repeat-statement-extension)
 * [Derived Rules (`Derived`)](#derived-rules-derived)
   * [Schema Checking & Instantiation](#schema-checking--instantiation)
@@ -240,7 +240,7 @@ returns (App. I):
 * **Definite descriptions (`in-o-L`):** For `o` in `#`, `$`, `in-o-L` derives
   `tau' in tau.o.eps` from `tau' in tau.o` (kind logical, since `tau.o` is the
   unique state of the relation; it never closes the branch as `n_F >= 1`, see
-  [`pass`](#the-pass-statement-extension)). `in-eps-L` then substitutes
+  [the end](#the-end)). `in-eps-L` then substitutes
   `tau.o` for `tau'`.
 * **Memberships (`in-o-R`):** `tau' in tau.o` follows from `tau' in
   tau.n_o.eps` if `F` is declared. If `tau'` is written `tau.o`, the number
@@ -279,7 +279,7 @@ returns (App. I):
 | `root` | Symbolic execution | `root` |
 | `frame` | Symbolic execution | `step_forward` (`@tau &tar == G` and `Q(tau)` give `Q(tau.0)`) |
 | `return` | Symbolic execution | `return_` (`Q(tau.i#)` gives `Q(tau.(i+1))`) |
-| `assign` | Symbolic execution | `step_forward` (also at a `pass`) |
+| `assign` | Symbolic execution | `step_forward` (also at the end) |
 | `in-o-L` (`∈oL`, `o` in `#`, `$`) | Symbolic execution | `mem_o_l` (`tau' in tau.o.eps`) |
 | `tar` | Symbolic execution | `step_forward` (`Theta_F(tau.i)` and `F[i] = call G` give `@tau.i &tar == G`) |
 | `tar-Q` | Symbolic execution | `tar_q` |
@@ -341,20 +341,16 @@ arithmetic oracle (`Smt`, the rule `arith`) gets unchanged.
 
 ---
 
-### The `pass` Statement (Extension)
+### The End
 
-`pass` has no effect: `Theta_F(tau.i)` with `F[i] = pass` gives `Q(tau.(i+1))`
-(`step_forward`, as `assign`), and `@tau.(i+1) z ~> @tau.i z` for every variable
-`z` (`keep_repl`, as `re-keep`). It behaves as an assignment `x = x`, so the
-rules are sound as those for an assignment.
-
-Every body has a last line, which is a call, a `repeat` or a `pass`: after an
-assignment or an `if`, and in an empty body, the parser adds a `pass` (the
-trusted kernel relies on this, `Program.proc`). So `n_F >= 1` and `$` always
-denotes a line. `tau.$` is the frame of a tail call or of the next iteration,
-or, at a `pass`, the state before `tau.#`, in which every variable has the
-same value as in `tau.#`. A frame that returns at an `if` reaches `tau.#`, but
-not `tau.$`.
+As in Def. 2.2, a body that does not end with `repeat` ends with the end, an
+implicit line of its own after the last statement, also after a call and in
+an empty body; the parser adds it, and it cannot be written (the trusted
+kernel relies on this, `Program.proc`). So `n_F >= 1`, `$` always denotes a
+line, and the last line is a `repeat` or the end. At the end, `assign` gives
+`Q(tau.#)`, and `re-end` gives `@tau.# z ~> @tau.i z` for every variable `z`
+(`keep_repl`). A frame that returns at an `if` reaches `tau.#`, but not
+`tau.$`.
 
 ---
 
@@ -380,8 +376,7 @@ apply with this reading:
 
 * **Iterations:** The iterations of a frame `tau` are thus `tau.$*`, where
   `tau.$` is the frame of the `repeat` (a frame of `F` again) and `tau`'s
-  return is that of its last iteration—as for a recursive call in the last
-  line of a procedure (tail recursion).
+  return is that of its last iteration.
 * **Semantics:** `Exec` follows Table 1 with this reading.
 * **`extern` procedures:** For `extern G(p1, ..., pm)` (unknown code), the
   descriptions `param G_k = p_k` are known but none of its body (App. I: a

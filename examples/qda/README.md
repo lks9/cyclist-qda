@@ -74,8 +74,7 @@ Three small programs about a bank account, each with a new concept:
 ## Sorting and selection (`sorting/`)
 
 * `insertion_sort.qda` (`insertion_sort.repeat`): `contr SORT` and the
-  assertions of Grätz 2027; SORT_LOOP and INSERT are tail-recursive and have
-  contracts
+  assertions of Grätz 2027; the loops SORT_LOOP and INSERT have contracts
 * `selection_sort.qda` (`selection_sort.repeat`)
 * `qsort.qda`, `qselect.qda` (`quick.repeat`): a contract of PART in four
   parts; QSORT is recursive

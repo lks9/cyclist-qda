@@ -1,6 +1,5 @@
 // NEGATIVE TEST: SORT calls SORT_LOOP with pos = 0 (line 1).
-// Insertion sort of Graetz 2026, with the loops written as recursion: every
-// body returns at its end.
+// Insertion sort of Graetz 2026; the loops end with repeat.
 //
 // Line labels are optional; when present they must match the line index.
 //

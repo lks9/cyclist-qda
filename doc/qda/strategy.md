@@ -604,8 +604,8 @@ finite derivation using a single-pass, non-backtracking search:
    gives the corresponding membership rules (`in-.-R`, `in-*-R`, etc.); the
    search ends, as the states and positions are finite.
 6. **Forward execution:** Steps through program lines one row of Table 1 of
-   Grätz 2027 at a time (`frame`, `tar`, `return`, `assign`; `pass` acts as an
-   assignment without effect, `repeat` as a call) up to the succedent's target
+   Grätz 2027 at a time (`frame`, `tar`, `return`, `assign`, also at the end;
+   `repeat` as a call) up to the succedent's target
    states. A loop or recursion whose frame no hypothesis summarizes is
    unrolled: its next iteration or recursive call is entered (with
    `--unroll N`, at most `N` frames of a procedure entered again; none in a

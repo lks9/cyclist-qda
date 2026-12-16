@@ -512,7 +512,7 @@ type pre_stmt =
   | PAssign of string * ex * ex
   | PIf of ex
   | PRepeat
-  | PPass
+  | PEnd
 
 type pre_proc = { pname : string; pparams : string list; pbody : pre_stmt list }
 
@@ -538,9 +538,9 @@ let p_proc p =
   let body = ref [] in
   let idx = ref 0 in
   (* the body ends before the next declaration (Def. 2.2 of Graetz 2027);
-     repeat can only be its last line. The last line is a call, a repeat or a
-     pass; after an assignment or an if, and in an empty body, this pass is
-     implicit. A label is the number of the line, or $ for the last. *)
+     repeat can only be its last line. A body that does not end with repeat
+     ends with the end, an implicit line of its own. A label is the number of
+     the line, or $ for a repeat. *)
   let at_end () = match peek p with ID ("fn" | "extern") | EOF -> true | _ -> false in
   while not (at_end ()) do
     let start = p.pos and label = peek p in
@@ -557,9 +557,6 @@ let p_proc p =
         body := PRepeat :: !body;
         ignore (accept p ";");
         if not (at_end ()) then fail p ("repeat must be the last line of " ^ name)
-    | ID "pass" when peek2 p <> SYM "=" && peek2 p <> SYM "[" ->
-        advance p;
-        body := PPass :: !body
     | ID "call" ->
         advance p;
         let target = match peek p with ID x -> advance p; x | _ -> fail p "expected a procedure name as call target" in
@@ -586,12 +583,12 @@ let p_proc p =
     | _ -> fail p "expected a statement");
     ignore (accept p ";");
     (match (label, !body) with
-    | SYM "$", (PAssign _ | PIf _) :: _ -> fail_label "an assignment or an if cannot be the last line ($)"
-    | SYM "$", _ when not (at_end ()) -> fail_label ("the label $ is for the last line of " ^ name)
+    | SYM "$", PRepeat :: _ -> ()
+    | SYM "$", _ -> fail_label "the label $ is for repeat: the end after the last statement is implicit"
     | _ -> ());
     incr idx
   done;
-  (match !body with [] | (PAssign _ | PIf _) :: _ -> body := PPass :: !body | _ -> ());
+  (match !body with PRepeat :: _ -> () | _ -> body := PEnd :: !body);
   { pname = name; pparams = List.rev !params; pbody = List.rev !body }
 
 let check_dup file l what =
@@ -694,7 +691,7 @@ and build_program file pre ext : program =
       List.map
         (function
           | PRepeat -> Repeat
-          | PPass -> Pass
+          | PEnd -> End
           | PIf c -> IfRet (to_form env c)
           | PAssign (x, i, e) ->
               if is_proc x then raise (Parse_error (file ^ ": assignment to procedure " ^ x ^ " in " ^ pp.pname));

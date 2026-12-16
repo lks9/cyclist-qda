@@ -21,10 +21,10 @@ References refer to [README.md](README.md#references).
 
 A `.repeat` file is composed of top-level declarations (`fn`, `extern`, and `include`) in any order, with optional `//` line comments and `/* ... */` block comments. Every procedure (`fn`) defines a name, a comma-separated parameter list, and a body of statements numbered `0` through `n - 1`.
 
-* **The last line (`$`):** The last line is a `call`, a `repeat` or a `pass`. After an assignment or an `if`, and in an empty body, it is an implicit `$ pass`.
-* **Labels:** A line may have a label: its number, counted from `0`, or `$` for the last line. Labels only help the reader, but a wrong one is an error. The examples write `$` only for a `repeat`, a tail call of the procedure itself (the next iteration) or a `pass`, and the number for other lines, such as a tail call of another procedure.
+* **The last line (`$`):** The last line is a `repeat` or the end, an implicit line of its own after the last statement (also after a call, and in an empty body).
+* **Labels:** A line may have a label: its number, counted from `0`, or `$` for a `repeat`. Labels only help the reader, but a wrong one is an error.
 
-* **Normal return:** A procedure finishes and returns control to its caller when execution passes the last line `$` and reaches the implicit `end` at line `n`, written `#` (both shown by `cyclist qda run --trace`).
+* **Normal return:** A procedure finishes and returns control to its caller at the end, the implicit last line `$` after its last statement; the return state is written `#` (both shown by `cyclist qda run --trace`).
 * **Conditionals (`if ... return`):** The only branching statement is `if c return`. When `c` evaluates to true (non-zero), the procedure exits immediately and returns control to its caller; otherwise, execution continues to line `i + 1`. So a frame that returns early does not reach its last line `$`.
 * **Structured `repeat` loops:** The last line of a procedure may be `repeat` (see [calculus.md](calculus.md#the-repeat-statement-extension)). It jumps back to line `0` of the same procedure with all current variable values preserved, and returns those updated values when a subsequent iteration exits via `return`.
 
@@ -63,7 +63,6 @@ A procedure body is built from five statement forms (an optional trailing `;` is
 * **Assignment (`x = expr` or `a[idx] = expr`):** Evaluates the index (if present) and right-hand expression in the current state, then updates that array slot before advancing to line `i + 1`.
 * **Procedure Call (`call G(arg1, ..., argm)`):** Invokes procedure `G` and waits for it to return before advancing to line `i + 1` (see [Procedure Calls & Parameter Passing](#procedure-calls--parameter-passing)).
 * **Conditional Return (`if cond return`):** Evaluates `cond`; if non-zero, returns immediately from the current procedure, otherwise advances to line `i + 1`.
-* **No effect (`pass`):** Advances to line `i + 1` with the same values. Allowed at any line.
 * **Loop (`repeat`):** Allowed only as the last line of a procedure; re-enters line `0` of the current procedure with all variables preserved.
 
 ### Expressions & Operators

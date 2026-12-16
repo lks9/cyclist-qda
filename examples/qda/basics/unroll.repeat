@@ -15,4 +15,4 @@ fn REC(n)
   2 call LOOP(ref i)
   3 m = n - 1
   4 call REC(m)
-  $ call REC(m)
+  5 call REC(m)

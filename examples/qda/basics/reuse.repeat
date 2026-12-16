@@ -8,7 +8,6 @@ fn LOOP(x, y)
 
 fn MAIN(x, y)
   0 call SERVER(ref x, ref y)
-  $ pass
 
 fn EVEN(n, r)
   0 if n == 0 return
@@ -22,4 +21,3 @@ fn ODD(n, r)
 
 fn USE(n, r)
   0 call EVEN(n, ref r)
-  $ pass

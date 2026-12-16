@@ -1,7 +1,7 @@
 // gcd.qda with the loop replaced by a recursion through a helper procedure
 // (GCD -> GCD_HELPER -> GCD). GCD_HELPER has no assertion: the recursion
-// passes through it, so the call site of GCD is the path $.$ (the last line
-// of GCD, then that of GCD_HELPER). The variant a + b (gcdVar) is stated for
+// passes through it, so the call site of GCD is the path 2.0 (line 2 of
+// GCD, then line 0 of GCD_HELPER). The variant a + b (gcdVar) is stated for
 // this path.
 
 program "gcd_helper.repeat";
@@ -9,6 +9,6 @@ program "gcd_helper.repeat";
 define gcdPre := &tar == GCD && <0>(0 < a && 0 < b);
 
 // the variant
-assert_helper gcdVar: gcdPre -> exists<0> e. [$.$.0](a + b < @e (a + b));
+assert_helper gcdVar: gcdPre -> exists<0> e. [2.0.0](a + b < @e (a + b));
 
 assert gcdRet: gcdPre -> <#>(0 < a && a == b);

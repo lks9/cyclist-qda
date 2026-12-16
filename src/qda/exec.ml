@@ -162,7 +162,7 @@ let run ?(max_steps = 100000) (prog : program) ~(tar0 : int) ~(nu_eps : mem) ~(s
               Hashtbl.replace tar w f.id;
               next (w @ [ L 0 ]) v
           | Some (Assign (x, e1, e2)) -> next (s @ [ L (i + 1) ]) (set v x (eval_e v e1) (eval_e v e2))
-          | Some Pass -> next (s @ [ L (i + 1) ]) v
+          | Some End -> next (s @ [ L (i + 1) ]) v
           | Some (IfRet c) -> if eval_c v c then next (s @ [ L (n_of f) ]) v else next (s @ [ L (i + 1) ]) v)
       | Some (_, (Hash | Dollar)) -> failwith "ill-formed state"
   in

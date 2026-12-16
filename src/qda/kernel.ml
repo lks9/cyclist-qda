@@ -474,7 +474,7 @@ let tar_of (s : Seq.t) tau =
 
 (** The procedure F of the frame tau, if @tau tar = F is in the antecedent
     and F is declared: then End_F(n) holds for n = n_F (the program is read
-    directly, Appendix K of Graetz 2027). *)
+    directly, Appendix I of Graetz 2027). *)
 let cur_proc (s : Seq.t) tau =
   match tar_of s tau with Some id when declared !prog id -> Some (find_proc !prog id) | _ -> None
 
@@ -522,7 +522,7 @@ let callee_at (p : proc) i = match stmt_at p i with Some (Call (g, _)) -> Some g
 
 (** The forward symbolic execution rules (Fig. 4 of Graetz 2027) for the state
     [x], with Q(x) in the antecedent: frame (if @x tar = G is known),
-    otherwise the rule for x as a line tau.i of F: assign (also for pass),
+    otherwise the rule for x as a line tau.i of F: assign (also for the end),
     or tar at a call (for a repeat, with target F). *)
 let step_forward (s : Seq.t) (x : st) =
   if not (Seq.hasQ s x) then fail "step: Q(%s) missing" (string_of_st x);
@@ -537,7 +537,7 @@ let step_forward (s : Seq.t) (x : st) =
           | Some p -> (
               let i = match line_of s tau a with Some i -> i | None -> -1 in
               match stmt_at p i with
-              | Some (Assign _ | Pass) -> expand s "assign" [ mkQ (line_st s tau (i + 1)) ]
+              | Some (Assign _ | End) -> expand s "assign" [ mkQ (line_st s tau (i + 1)) ]
               | Some (Call (g, _)) -> expand s "tar" [ tar_eq x g ]
               | Some Repeat -> expand s "tar" [ tar_eq x p.id ]
               | Some (IfRet _) -> fail "step: if is a branching rule"
@@ -836,7 +836,8 @@ let keep_repl (s : Seq.t) (t' : st) (z : string) : des option =
             (* re-assign, re-keep *)
             | Some (Assign (x, e1, e2)) ->
                 if z = x then Some (DUpd (DAt (ti, x), dist_t ti e1, dist_t ti e2)) else Some (DAt (ti, z))
-            | Some Pass -> Some (DAt (ti, z))
+            (* re-end *)
+            | Some End -> Some (DAt (ti, z))
             (* re-ifnext *)
             | Some (IfRet _) when hasQ t' -> Some (DAt (ti, z))
             | Some (Call (g, args)) when hasQ t' && has_params !prog g -> (

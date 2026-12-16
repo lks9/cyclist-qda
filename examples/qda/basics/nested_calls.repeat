@@ -9,7 +9,6 @@ fn DOWN(n, x)
   4 x = x + 1
 
 fn NOTE(m)
-  $ pass
 
 fn TREE(n)
   0 if n <= 0 return

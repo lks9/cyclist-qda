@@ -19,7 +19,9 @@
    (Wit) (Schmitt and Bubel 2016). All six are rules in the repository of KeY
    (github.com/KeYProject/key, file seqPerm.key): seqPermRefl, seqPermSym,
    seqPermTrans, seqSwapPreservesSeqPerm, seqPermSplit, and seqPermDefLeft
-   with seqNPermRange and seqNPermInjective.
+   with seqNPermRange and seqNPermInjective. The solver also receives (Ext),
+   that Perm(A, B, l, m) and A[k] = B[k] for all k in [m, h) give
+   Perm(A, B, l, h), and its mirror image; both follow from (Eq) and (Cat).
 
    Update terms f[t := t'] (Sect. 6.1 of Graetz 2027) are (store f t t') in
    McCarthy's theory of arrays, which Z3 decides natively; with the rewrite

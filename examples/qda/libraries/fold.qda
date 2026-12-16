@@ -1,7 +1,7 @@
 // The library side of sum.qda: the body specification foldBody, assumed
 // there, proved from the code of FOLD (fold.repeat). The step function is
-// unknown code; the loop of FOLD is its call of itself in its last line
-// (repeat), a frame of FOLD inside FOLD with a smaller n.
+// unknown code; the loop of FOLD is its repeat in the last line, a frame of
+// FOLD inside FOLD with a smaller n.
 
 program "fold.repeat";
 

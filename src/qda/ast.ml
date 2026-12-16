@@ -30,7 +30,7 @@ type st = { base : sbase; path : letter list }
 type rel =
   | RLet of letter
   | RAny
-  | RInner  (** inner : the lines 0, ..., n_F - 2 of the frame u: any but the last line ($) and the return (#) (∘ in the paper) *)
+  | RInner  (** inner : the lines 0, ..., n_F - 2 of the frame u: any but the last line ($) and the return (#) (the circle in the paper) *)
   | RHash  (** # : the return state u.n_F of the frame u (Def. 3.2 of Graetz 2027) *)
   | RDollar  (** $ : the last line u.(n_F - 1) of the frame u *)
   | REmpty
@@ -747,7 +747,7 @@ let rec split_conj sf =
 (* Relations                                                                 *)
 (* ------------------------------------------------------------------------- *)
 
-(** Does the word [w] lie in [u]·alpha (Def. 3.2 of Graetz 2027), for words
+(** Does the word [w] lie in [u].alpha (Def. 3.2 of Graetz 2027), for words
     [u] and [w]? [n_at v] is n_F for the frame v (tar(v) = F), if known; #, $
     and inner are not decided without it. *)
 let in_rel ?(n_at = fun (_ : letter list) -> (None : int option)) (u : letter list) (w : letter list) r =

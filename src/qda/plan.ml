@@ -32,12 +32,9 @@ let call_lines (p : proc) : (int * int) list =
 (** p has no lines: an extern procedure (unknown code). *)
 let empty (p : proc) = n_of p = 0
 
-(** A procedure loops if its last line is a repeat. *)
+(** A procedure loops if its last line is a repeat: the iterations of a
+    frame s are s.$* (Sect. 3 of Graetz 2027). *)
 let loops (p : proc) = n_of p >= 1 && p.body.(n_of p - 1) = Repeat
-
-(** The frames of p iterate if its last line repeats or calls p itself:
-    the iterations of a frame s are s.$* (Sect. 3 of Graetz 2027). *)
-let iterates (p : proc) = n_of p >= 1 && callee_id p (n_of p - 1) = Some p.id
 
 (** The lines at which an iteration may end: the ifs. *)
 let exit_lines (p : proc) =

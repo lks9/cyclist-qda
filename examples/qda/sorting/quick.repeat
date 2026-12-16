@@ -65,4 +65,4 @@ fn QSORT(a, lo, hi)
   1 call PART(ref a, lo, hi, ref p)
   2 call QSORT(ref a, lo, p)
   3 q = p + 1
-  $ call QSORT(ref a, q, hi)
+  4 call QSORT(ref a, q, hi)

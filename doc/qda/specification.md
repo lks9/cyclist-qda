@@ -84,13 +84,12 @@ $.#                      BISECT[#]  end
   `BISECT`. An `if … return` jumps there (`$.$.$.$.#`). After a call at line
   `i`, the caller continues at `u.(i+1)` with the values that the callee
   returned for its `ref` arguments.
-* **Last line (`$`):** `u.$` is the last line, `u.(n_F - 1)`. It is always a
-  `call` (a tail call), a `repeat` or a `pass`, a statement without effect,
-  which is implicit after an assignment or an `if`: `fn SUB(x, y)` with the
-  only line `0 x = x - y` has the last line `$ pass`, so `n_F` is `2`. The
-  last line may be named by `$` or by its number, in a path as in the program.
-  The states `u.$` (before the last line) and `u.#` (after it) are different;
-  if the last line is a `pass`, every variable has the same value in both. A
+* **Last line (`$`):** `u.$` is the last line, `u.(n_F - 1)`. It is a
+  `repeat` or the end, an implicit line of its own after the last statement:
+  `fn SUB(x, y)` with the only line `0 x = x - y` has the end as line `1`, so
+  `n_F` is `2`. The last line may be named by `$` or by its number, in a path
+  as in the program. The states `u.$` (before the last line) and `u.#` (after
+  it) are different; at the end, every variable has the same value in both. A
   frame that returns at an `if` does not reach `u.$`: `<#>TRUE` does not imply
   `<$>TRUE`.
 * **Iterations (`$*`):** A `repeat` acts like a call of `F` itself: for the
@@ -168,7 +167,7 @@ Listed from **strongest** to **weakest** precedence of the operators:
 | QDA Notation (Grätz 2027) | ASCII Syntax | Meaning |
 | :--- | :--- | :--- |
 | `0`, `1`, ... | `0`, `1`, ... | Program line numbers |
-| `$` | `$` | The last line in a procedure (a tail call, `repeat` or `pass`) |
+| `$` | `$` | The last line in a procedure (`repeat` or the end) |
 | `#` | `#` | Return state (last line plus one) |
 | `•` | `any` | Any line or return state, including `$` and `#` |
 | `∘` | `inner` | Any line before the last, neither `$` nor `#` |

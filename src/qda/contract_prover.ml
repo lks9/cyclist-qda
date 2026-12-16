@@ -129,7 +129,7 @@ let smaller ts (s : Seq.t) : CT.smaller =
     ts
 
 (** The letter of a call at line i of p: $ for the next iteration. *)
-let call_letter (p : Program.proc) i = if Plan.iterates p && i = Program.n_of p - 1 then Dollar else L i
+let call_letter (p : Program.proc) i = if Plan.loops p && i = Program.n_of p - 1 then Dollar else L i
 
 (** The calls of procedures with a contract, through others without one. *)
 let calls members (p : Program.proc) =
