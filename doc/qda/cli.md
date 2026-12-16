@@ -1,6 +1,6 @@
 # Command Line
 
-References `[n]` refer to [../README.md](../README.md#references).
+References refer to [README.md](README.md#references).
 
 ---
 

@@ -1,7 +1,7 @@
 // A call of unknown code. How many lines SERVER has is not known, but its
 // return state 0.# is the one by which CLIENT gets to its next line ($).
 // This needs the rule in-#-R at a frame of unknown code
-// (src/qda/doc/calculus.md).
+// (doc/qda/calculus.md).
 
 program "unknown.repeat";
 

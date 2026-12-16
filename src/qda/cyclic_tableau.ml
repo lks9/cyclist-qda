@@ -293,7 +293,8 @@ let compose (r : threads) (r' : threads) : threads =
 (** On every endless path, something gets smaller again and again. A path
     goes from the target of a link down to the source of a link, and on from
     its target; these parts are composed until nothing new comes. The
-    condition is that of size-change termination: a part that can be repeated
+    condition is that of size-change termination (Lee, Jones and Ben-Amram
+    2001; references in doc/qda/README.md): a part that can be repeated
     without a change of its threads has a thread from some x to itself that
     gets smaller. *)
 let progress ls =

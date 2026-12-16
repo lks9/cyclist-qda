@@ -1,11 +1,11 @@
-// The Basic Loop-Invariant Pattern, Theorem 1 of [2], for i = 1, as a formula
-// of PDL without a program: pre, inv and post are any propositions. What the
-// program has to satisfy are the premises, (4)-(7) of [2].
+// The Basic Loop-Invariant Pattern of Graetz 2025, for i = 1, as a
+// formula of PDL without a program: pre, inv and post are any propositions.
+// What the program has to satisfy are its premises (4)-(7).
 //
-// References [n] are those of src/qda/README.md.
+// References are those of doc/qda/README.md.
 
-// Corollary 3 of [2]: what holds at the return of the next iteration holds at
-// the return of this one
+// a corollary of the pattern: what holds at the return of the next iteration
+// holds at the return of this one
 define Cor3 := [any*](<$.#>inv -> <#>inv);
 
 // (5): each iteration keeps the invariant or returns with it

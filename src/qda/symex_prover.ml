@@ -3,15 +3,15 @@
    A basic dependent assertion is a sequent Gamma => Delta. It is proved by
    a derivation without back-links (a finite tree) from the logical and the
    program rules of [Kernel]: the program is executed forwards from the
-   states in Gamma (one row of Table 1 of [1] at a time), assumed states (from
-   [w]R) are explained backwards by the predecessor rules, and hypotheses
-   about callee frames in Gamma (contracts, loop contracts) are applied by
-   ->L when their antecedent holds. A loop or recursion without such a
-   hypothesis is unrolled; this succeeds only if the branches decide the
-   number of iterations, and otherwise it does not end, unless --unroll
+   states in Gamma (one row of Table 1 of Graetz 2027 at a time), assumed
+   states (from [w]R) are explained backwards by the predecessor rules, and
+   hypotheses about callee frames in Gamma (contracts, loop contracts) are
+   applied by ->L when their antecedent holds. A loop or recursion without
+   such a hypothesis is unrolled; this succeeds only if the branches decide
+   the number of iterations, and otherwise it does not end, unless --unroll
    limits it ([max_iterations]).
 
-   References [n] are those of src/qda/README.md. *)
+   References are those of doc/qda/README.md. *)
 
 open Ast
 open Program
@@ -56,8 +56,8 @@ let fresh (s : Seq.t) base =
   in
   go 1
 
-(** Order of the trace (Def. 6.1 of [1]): letters 0 < 1 < ... < $ < #, prefixes
-    first. States with different bases are ordered by the base. *)
+(** Order of the trace (Def. 6.1 of Graetz 2027): letters 0 < 1 < ... < $ < #,
+    prefixes first. States with different bases are ordered by the base. *)
 let rank = function L i -> i | Dollar -> max_int - 1 | Hash -> max_int
 
 let st_cmp (a : st) (b : st) =
@@ -248,7 +248,7 @@ let rec has_dia ?(ending = false) f =
   let has_dia = has_dia ~ending in
   match f with
   | Dia _ -> true
-  (* [any*] summarizes all frames below (doc/strategy.md, "Frames below a
+  (* [any*] summarizes all frames below (doc/qda/strategy.md, "Frames below a
      frame") where the sequent is about how the frame ends ([ending]: no
      goal state strictly inside it but its return), as a loop contract *)
   | (Box (RStar RAny, _) | AllB (RStar RAny, _, _)) when ending -> true
@@ -574,7 +574,7 @@ let box_instances (s : Seq.t) =
       | Some a when not (List.exists (fun (p, _, _) -> adds_nothing p) a.prems) -> Some (a, (f, y))
       | _ -> None
   in
-  (* [alpha]L at a state y below tau after in-*-L (doc/strategy.md,
+  (* [alpha]L at a state y below tau after in-*-L (doc/qda/strategy.md,
      "Frames below a frame"): y in tau.(any* ) or below a state of such an
      atom, where y in tau.alpha is an atom or derivable from atoms *)
   let below =
@@ -774,7 +774,7 @@ let return_known (s : Seq.t) (x : st) =
   | _ -> false
 
 (** A state x in t.(any* ) that the succedent is about (from [any*]R or
-    forall-any*-R of a goal), to be split one level (doc/strategy.md,
+    forall-any*-R of a goal), to be split one level (doc/qda/strategy.md,
     "Frames below a frame"): x = t, or x in t.a.(any* ) for the letters a
     of the frame t (in-*-L, prefix, in-any-L, in-a-L, in-eps-L). Only at a
     frame whose subframes no hypothesis summarizes ([any*] at t): there

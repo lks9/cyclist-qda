@@ -1,22 +1,21 @@
-// A dice game (dice.repeat), as in the TASE paper [2] (Example 6) and the
-// dissertation [3] (Sect. 6.2): the winning condition speaks about the
-// values rolled in the iterations of a loop (<6.$*.2>(dice == 6)), which a
-// contract of GAME alone cannot mention without a ghost array of the
-// rolls. It is proved from two contracts of the loop, loopWin and loopOnly
-// (not in [2, 3]), with the variant count; the loop invariant (10) of [2]
-// (loopInv) gives only the direction "a 6 was rolled => won". Unlike in
-// [2, 3], the die is code: no contract of an unknown roll_dice nor of a
-// bounds check is assumed.
+// A dice game (dice.repeat), as in Graetz 2025: the winning condition
+// speaks about the values rolled in the iterations of a loop
+// (<6.$*.2>(dice == 6)), which a contract of GAME alone cannot mention
+// without a ghost array of the rolls. It is proved from two contracts of the
+// loop, loopWin and loopOnly (new here), with the variant count; the loop
+// invariant there (loopInv) gives only the direction "a 6 was rolled =>
+// won". Unlike there, the die is code: no contract of an unknown roll_dice
+// nor of a bounds check is assumed.
 //
-// References [n] are those of src/qda/README.md.
+// References are those of doc/qda/README.md.
 
 program "dice.repeat";
 
 // a roll shows one of 1..6, whatever the values of rand
 assert_helper onceRange: &tar == ROLL_ONCE -> <#>(1 <= dice && dice <= 6);
 
-// (10) of [2], in the form (6.12) of [3]: a set seen[6] stays set until
-// the next iteration or the return
+// the loop invariant of the paper: a set seen[6] stays set until the next
+// iteration or the return
 assert_helper loopInv: &tar == ROLL_MULT && <0>(seen[6] == 1) -> <# | $.0>(seen[6] == 1);
 
 // an iteration rolls once: a frame of ROLL_ONCE below it is the call in
@@ -34,7 +33,7 @@ assert_helper loopWin: &tar == ROLL_MULT -> exists<0> e.
 assert_helper loopOnly: &tar == ROLL_MULT -> exists<0> e.
   (<#>(seen[6] == 1) -> (@e (seen[6] == 1) || <$*.2>(dice == 6)));
 
-// (8) of [2], (6.8) of [3]: the prize is won iff it was won before or a 6
-// was rolled
+// the winning condition of the paper: the prize is won iff it was won before
+// or a 6 was rolled
 assert gameWin: &tar == GAME -> exists<0> e.
   ((@e (prize == 1) || <6.$*.2>(dice == 6)) <-> <#>(prize == 1));

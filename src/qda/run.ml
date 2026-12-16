@@ -1,5 +1,5 @@
 (* The command "cyclist qda run": runs a Repeat_arr program on a concrete
-   input with the semantics of Exec (Table 1 of [1]). *)
+   input with the semantics of Exec (Table 1 of Graetz 2027). *)
 
 open Cmdliner
 open Ast
@@ -138,7 +138,8 @@ let cmd =
        ~man:
          [
            `S Manpage.s_description;
-           `P "Runs the procedure $(i,PROC) of the program $(i,FILE) (Table 1 of [1]) and prints the memory of its \
+          
+           `P "Runs the procedure $(i,PROC) of the program $(i,FILE) and prints the memory of its \
                frame at the return. The values of $(i,PROC) at its entry are the input, and 0 elsewhere; the other \
                values are arbitrary (between -100 and 100), as in the semantics: the locals at the entry of a called \
                frame, the parameters of extern procedures at their return.";

@@ -1,4 +1,4 @@
-// The cinema example of Listing 10.3 of [3] (Chapter 10, Example 11).
+// From Graetz, Haehnle and Bubel 2022.
 // Input and output are calls of the extern procedures READINT and PRINT
 // (unknown code), so a value read is arbitrary, and a call need not return;
 // the messages printed in lines 0 and 2 are in msg. Prices
@@ -11,7 +11,7 @@
 // calcDscdPrice in line 7, getPrice and getDiscount in lines 0 and 1 of
 // calcDscdPrice); the message "Too young" is not printed.
 //
-// References [n] are those of src/qda/README.md.
+// References are those of doc/qda/README.md.
 
 extern READINT(x)
 extern PRINT(x)

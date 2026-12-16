@@ -5,7 +5,7 @@
 
    Nothing here is trusted: a wrong plan only makes a proof fail.
 
-   References [n] are those of src/qda/README.md. *)
+   References are those of doc/qda/README.md. *)
 
 open Ast
 open Program
@@ -36,7 +36,7 @@ let empty (p : proc) = n_of p = 0
 let loops (p : proc) = n_of p >= 1 && p.body.(n_of p - 1) = Repeat
 
 (** The frames of p iterate if its last line repeats or calls p itself:
-    the iterations of a frame s are s.$* (Sect. 3 of [1]). *)
+    the iterations of a frame s are s.$* (Sect. 3 of Graetz 2027). *)
 let iterates (p : proc) = n_of p >= 1 && callee_id p (n_of p - 1) = Some p.id
 
 (** The lines at which an iteration may end: the ifs. *)
@@ -221,7 +221,7 @@ let reachable (prog : program) (edges : (int * int) list) fid =
     relation with a star, as in [$*.0] chi)? A diamond over such a
     relation (some iteration reaches a state) is a contract. *)
 let rec about_iterations (f : form) =
-  (* any* is about all frames below, a contract (doc/strategy.md, "Frames
+  (* any* is about all frames below, a contract (doc/qda/strategy.md, "Frames
      below a frame"), not about the iterations *)
   let rec star = function RStar RAny -> false | RStar _ -> true | RSeq (a, b) | RAlt (a, b) -> star a || star b | _ -> false in
   match f with

@@ -1,8 +1,8 @@
 (* The derived rules of the calculus: the rules for /\, \/, ! and <->
-   (Sect. 3 of [1]), the modal and binder rules of Fig. 7 of [1] and their
+   (Sect. 3 of Graetz 2027), the modal and binder rules of Fig. 7 and their
    specializations to words, exists-alpha-R and prefix with a derivable
    membership, the membership axioms and the lemma rule (see
-   doc/calculus.md).
+   doc/qda/calculus.md).
 
    This module is not trusted. Each derived rule is a schema of [Kernel]:
    the functions below build, once for each shape of the rule, its
@@ -17,7 +17,7 @@
    (binder_l, witness_r, term_witness, prefix), the function here handles
    the derived cases and passes the others to [Kernel].
 
-   References [n] are those of src/qda/README.md. *)
+   References are those of doc/qda/README.md. *)
 
 open Generic
 open Ast
@@ -365,7 +365,7 @@ let mem_ax (s : Seq.t) =
   | None -> Kernel.mem_empty_l s
 
 (* ------------------------------------------------------------------------- *)
-(* Propositional rules (abbreviations, Sect. 3 of [1])                      *)
+(* Propositional rules (abbreviations, Sect. 3 of Graetz 2027)              *)
 (* ------------------------------------------------------------------------- *)
 
 (* @t (a /\ b) in the antecedent, then [k] with @t a, @t b *)
@@ -432,7 +432,8 @@ let prop_schema name =
 
 let inst_pq tau a b = { no_inst with i_st = [ ("?t", tau) ]; i_fm = [ ("?P", ([], [], a)); ("?Q", ([], [], b)) ] }
 
-(** The derived rules for /\, \/, ! and <-> (abbreviations, Sect. 3 of [1]). *)
+(** The derived rules for /\, \/, ! and <-> (abbreviations, Sect. 3 of
+    Graetz 2027). *)
 let prop_l (s : Seq.t) f =
   require_ante s f "propositional L";
   match f with
@@ -471,7 +472,7 @@ let known (s : Seq.t) side f =
   | _ -> None
 
 (* ------------------------------------------------------------------------- *)
-(* Modal and binder rules (Fig. 7 of [1]) and their specializations to words*)
+(* Modal and binder rules (Fig. 7 of Graetz 2027), specialized to words     *)
 (* ------------------------------------------------------------------------- *)
 
 (* Q(x), x in t.r in the antecedent for a word r: replace x by t.w (in-.-L,
@@ -677,7 +678,7 @@ let apply_witness kind (s : Seq.t) t' tau r e =
 
 (** Right rules with a witness state: <alpha>R, and exists-alpha-R where
     the membership is not in the antecedent but derivable (a cut with it,
-    closed by the membership axioms; Fig. 4 of [1]). *)
+    closed by the membership axioms; Fig. 4 of Graetz 2027). *)
 let witness_r (s : Seq.t) f t' =
   require_succ s f "witness R";
   match f with

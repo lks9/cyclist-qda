@@ -1,6 +1,5 @@
 (* The rule arith: arithmetical validity of a sequent of rigid formulas
-   (Def. 6.4 of [1]), decided by an SMT solver (Z3) as in [1] ("arith plays the
-   role of an SMT solver").
+   (Def. 6.4 of Graetz 2027), decided by an SMT solver (Z3).
 
    A rigid sequent is arithmetically valid if it is true for all integer
    values of its free logic variables and of its basic terms @tau x[.]
@@ -10,17 +9,23 @@
    only as &tar == F for a procedure F, a number, so no equation between two of these
    constants arises.)
 
-   The permutation formula Perm (Def. C.1 of [1]) is passed to the solver as an
-   uninterpreted predicate together with the axioms (Eq), (Sym), (Trans),
-   (Swap), (Cat) of Corollary C.3, which hold in every model of Th(Z) (Corollaries C.3 and C.5).
-   Hence every sequent proved by the solver is arithmetically valid.
-   (Unfolding the Goedel beta-function encoding would be equivalent but
-   hopeless for the solver, as noted in App. C of [1].)
+   The permutation formula Perm is passed to the solver as an uninterpreted
+   predicate together with the axioms (Eq), (Sym), (Trans), (Swap), (Cat) and
+   (Wit). The first four make Perm on a segment the smallest equivalence
+   relation containing the exchanges of two elements; (Cat) joins two adjacent
+   segments; (Wit) gives the bijection. They are sound for Th(Z), see
+   Corollaries C.3 and C.5 (Graetz 2027). The first four are as in
+   Filliatre and Magaud 1999, and KeY defines permutations by the bijection of
+   (Wit) (Schmitt and Bubel 2016). All six are rules in the repository of KeY
+   (github.com/KeYProject/key, file seqPerm.key): seqPermRefl, seqPermSym,
+   seqPermTrans, seqSwapPreservesSeqPerm, seqPermSplit, and seqPermDefLeft
+   with seqNPermRange and seqNPermInjective.
 
-   Update terms f[t := t'] (Sect. 6.1 of [1]) are (store f t t') in McCarthy's theory
-   of arrays, which Z3 decides natively; with the rewrite rules (Fig. 4 of [1]), no
-   program rule adds an equation between values in different states, so the
-   queries contain no quantified copy formulas.
+   Update terms f[t := t'] (Sect. 6.1 of Graetz 2027) are (store f t t') in
+   McCarthy's theory of arrays, which Z3 decides natively; with the rewrite
+   rules (Fig. 4), no program rule adds an equation between
+   values in different states, so the queries contain no quantified copy
+   formulas.
 
    Relation symbols declared in the input (relation R/n) are uninterpreted
    predicates of the solver, and the axioms of the input (closed rigid
@@ -29,7 +34,7 @@
    interpretation of the relation symbols that satisfies the axioms: the
    axioms are trusted assumptions of the input, like the program.
 
-   References [n] are those of src/qda/README.md. *)
+   References are those of doc/qda/README.md. *)
 
 open Ast
 
@@ -170,7 +175,8 @@ let rec tr_t d bound t =
   | Var _ | Tar | AtT _ -> raise (Untranslatable (string_of_term t))
 
 (* An array designator: a basic array @tau x is a constant, an update term
-   f[t := t'] is (store f t t') (McCarthy's theory of arrays, Sect. 6.1 of [1]). *)
+   f[t := t'] is (store f t t') (McCarthy's theory of arrays, Sect. 6.1 of
+   Graetz 2027). *)
 and tr_d d bound = function
   | DAt (tau, x) ->
       let a = arr_sym tau x in

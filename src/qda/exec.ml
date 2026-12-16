@@ -1,8 +1,8 @@
-(* Executions of Repeat_arr programs (Def. 2.4, Table 1 of [1]), for
+(* Executions of Repeat_arr programs (Def. 2.4, Table 1 of Graetz 2027), for
    cyclist qda run: it runs a program on a concrete input. It is
    independent of the calculus.
 
-   References [n] are those of src/qda/README.md. *)
+   References are those of doc/qda/README.md. *)
 
 open Ast
 open Program
@@ -81,8 +81,8 @@ let rec split_last = function
   | x :: r -> ( match split_last r with Some (p, l) -> Some (x :: p, l) | None -> None)
 
 (** n_F of the frame [w] in the execution: the end of the body of F
-    (Def. 2.2 of [1]). An extern procedure runs one step here, which gives
-    its parameters arbitrary values (the seeds of its return state). *)
+    (Def. 2.2 of Graetz 2027). An extern procedure runs one step here, which
+    gives its parameters arbitrary values (the seeds of its return state). *)
 let n_frame prog tar w =
   match Hashtbl.find_opt tar w with
   | Some g when declared prog g -> Some (n_of (find_proc prog g))
@@ -101,11 +101,11 @@ let show prog tar w =
   go [] w
 
 (** Run the program from the input (the procedure tar0 of the frame eps,
-    nu_eps, seeds) for at most [max_steps] steps (Table 1 of [1], with the
-    main statement call tar0(), whose frame eps has the memory nu_eps).
-    The state 0 starts with its seed, not with the memory of eps. A repeat
-    in s.i calls the procedure of s with every variable passed by
-    reference (doc/calculus.md). *)
+    nu_eps, seeds) for at most [max_steps] steps (Table 1 of Graetz 2027, with
+    the main statement call tar0(), whose frame eps has the memory nu_eps).
+    The state 0 starts with its seed, not with the memory of eps. A repeat in
+    s.i calls the procedure of s with every variable passed by reference
+    (doc/qda/calculus.md). *)
 let run ?(max_steps = 100000) (prog : program) ~(tar0 : int) ~(nu_eps : mem) ~(seed : word -> string -> int -> int) =
   let tar = Hashtbl.create 64 and vals = Hashtbl.create 1024 in
   let fresh w = { arrays = SM.empty; default = seed w } in

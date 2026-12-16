@@ -206,7 +206,7 @@ let () =
       lprog ();
       let f = Mem (x, h, RInner) in
       K.mem_inner_r (Seq.mk [ K.tar_eq h 2 ] [ f ]) f 2);
-  (* nom (Fig. 3 of [1]): @h x is x in h.eps *)
+  (* nom (Fig. 3 of Graetz 2027): @h x is x in h.eps *)
   accepts "nom: @h x in the succedent is x in h.eps" (fun () ->
       let f = Lab (h, Nom x) in
       let a = K.nom (Seq.mk [] [ f ]) f in

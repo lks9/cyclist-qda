@@ -25,7 +25,7 @@ options of a particular prover.
 
 `cyclist qda prove` verifies dependent assertions, formulas of quantified
 dependent assertion logic, about programs of the language Repeat_arr; see
-[src/qda/README.md](src/qda/README.md) and the examples in `examples/qda`.
+[doc/qda/README.md](doc/qda/README.md) and the examples in `examples/qda`.
 
 For information on building *Cyclist*, the available tools included and the papers underpinning those tools, visit
 

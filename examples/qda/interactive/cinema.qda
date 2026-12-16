@@ -1,18 +1,17 @@
-// Example 11 of [3] (Chapter 10): the specification of the
-// cinema example, as QDA formulas: assumptions at lines 2 and 4 of
+// The specification of the cinema example of Graetz, Haehnle and Bubel 2022,
+// as QDA formulas: assumptions at lines 2 and 4 of
 // nextTicket (after an input), and assertions with their PDNF assumptions.
 // \result of a callee is its output parameter res.
 //
-// Corrections of the formulas of [3]:
-//  - an assertion about a state that need not be reached is a box: the
-//    discount and the price are only computed if the customer is not too
-//    young, so <7.1.#> and <7.0.#> would be false then ([7.1.#], [7.0.#]);
-//  - tooYoung is located at line 5: movie is assigned in line 4.
-// As in [3], minPr and tooYoung are about the data of the
-// movies and cannot be proved from the code, and pricePlausible is violated
-// under senior for a movie with price 5.70 EUR (the bug).
+// An assertion about a state that need not be reached is a box: the
+// discount and the price are only computed if the customer is not too young,
+// so <7.1.#> and <7.0.#> would be false then ([7.1.#], [7.0.#]). tooYoung is
+// located at line 5: movie is assigned in line 4.
+// As in the paper, minPr is about the data of the movies and cannot be proved
+// from the code (tooYoung neither), and pricePlausible is violated under
+// senior for a movie with price 5.70 EUR (the bug).
 //
-// References [n] are those of src/qda/README.md.
+// References are those of doc/qda/README.md.
 
 program "cinema.repeat";
 
@@ -40,8 +39,8 @@ assert pricePlausible:
   || (disc(15) && pricy)
   -> plausible;
 
-// pricePlausible split by its disjuncts (not in [3]): the
-// first two are proved, the third one fails because of the bug
+// pricePlausible split by its disjuncts, as in the paper: the first two are
+// proved, the third one fails because of the bug
 assert ppRegular:
   disc(0) && pricy
   -> plausible;

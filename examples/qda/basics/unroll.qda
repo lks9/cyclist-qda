@@ -4,7 +4,7 @@
 // contract assumed at the calls summarizes. Each stays within the
 // limit 10, set below; counted together (11), they would not.
 //
-// References [n] are those of src/qda/README.md.
+// References are those of doc/qda/README.md.
 
 program "unroll.repeat";
 

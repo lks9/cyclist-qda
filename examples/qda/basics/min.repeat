@@ -1,7 +1,8 @@
-// The min function of Listing 10.1 of [3] (Chapter 10) in the
-// language Repeat_arr [1]: "if b < m then m = b" becomes "if m <= b return".
+// The min function of Graetz, Haehnle and Bubel 2022 in the
+// language Repeat_arr (Graetz 2027): "if b < m then m = b" becomes
+// "if m <= b return".
 //
-// References [n] are those of src/qda/README.md.
+// References are those of doc/qda/README.md.
 
 fn MIN(a, b, res)
   0 res = a

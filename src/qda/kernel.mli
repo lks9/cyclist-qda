@@ -1,13 +1,13 @@
-(** The rules of the calculus: the primitive rules (Figs. 2-4 of [1]),
+(** The rules of the calculus: the primitive rules (Figs. 2-4 of Graetz 2027),
     two derived rules with a proof by hand (in-eps-L on every occurrence;
     re*, arith), and the schemas of the other derived rules
-    with their instances (see kernel.ml and doc/calculus.md).
+    with their instances (see kernel.ml and doc/qda/calculus.md).
 
     A rule application ([app]) can only be made here: its type is private.
     So every derivation of [Deriv], and every lemma, consists of
     applications of these rules.
 
-    References [n] are those of src/qda/README.md. *)
+    References are those of doc/qda/README.md. *)
 
 (** A rule does not apply (a side condition fails). *)
 exception Inapplicable of string
@@ -173,11 +173,11 @@ val tar_norm : Seq.t -> app
 
 val mem_any_l : Seq.t -> FS.elt -> app
 
-(** in-inner-L (doc/calculus.md): t' in t.inner splits into t' in t.i
+(** in-inner-L (doc/qda/calculus.md): t' in t.inner splits into t' in t.i
     for the lines i < n_F - 1 of tar(t) = F. *)
 val mem_inner_l : Seq.t -> FS.elt -> app
 
-(** in-inner-R (doc/calculus.md): t' in t.inner from t' in t.i,
+(** in-inner-R (doc/qda/calculus.md): t' in t.inner from t' in t.i,
     i < n_F - 1. *)
 val mem_inner_r : Seq.t -> FS.elt -> int -> app
 

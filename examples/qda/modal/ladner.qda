@@ -1,5 +1,6 @@
 // A quantified Boolean formula as a modal formula: Ladner's reduction, by which
-// modal logic K is PSPACE-hard. The formula
+// modal logic K is PSPACE-hard (Ladner 1977; references in
+// doc/qda/README.md). The formula
 //
 //   forall x1. exists x2. forall x3. exists x4. (x2 <-> x1) && (x4 <-> x3) && x3
 //

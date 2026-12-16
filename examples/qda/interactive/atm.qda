@@ -90,7 +90,7 @@ assert onceEach: &tar == ATM && [$*.(0 | 2.$*.(1 | 2) | 3.1 | 4.(1 | 2 | 3 | 4.(
   -> forall[inner.any*] s. (@s &tar == DISPENSE -> [inner.any*](&tar == DISPENSE -> s));
 
 // (9) the cash in the machine never becomes negative, for no customer:
-// an invariant of the iterations (Lemma 8.1 of [1]), which needs no
+// an invariant of the iterations (the induction axiom of PDL), which needs no
 // variant, as the machine serves without end
 assert_helper payCash: &tar == PAY_CHECKED && <0>(0 <= cash) -> [#](0 <= cash);
 assert_helper withdrawCash: &tar == WITHDRAW_CHECKED && <0>(0 <= cash) -> [#](0 <= cash);

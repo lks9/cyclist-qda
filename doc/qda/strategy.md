@@ -1,6 +1,6 @@
 # Proof Search Strategy
 
-References `[n]` refer to [../README.md](../README.md#references).
+References refer to [README.md](README.md#references).
 
 ---
 
@@ -26,8 +26,9 @@ References `[n]` refer to [../README.md](../README.md#references).
 ## Two-Layer Architecture
 
 Assertions are proved by the **cyclic prover** from lemmas. The
-lemmas that depend on the program are **basic dependent assertions** [2], each
-proved independently by the **symbolic execution prover** (`Symex_prover`):
+lemmas that depend on the program are **basic dependent assertions**
+Grätz 2025, each proved independently by the **symbolic execution prover**
+(`Symex_prover`):
 
 | Layer | Allowed Rules | Back-Links (Cycles) |
 | :--- | :--- | :--- |
@@ -237,13 +238,14 @@ Before handing a sequent to `Symex_prover`:
    iteration or recursive call) is added as one hypothesis
    `@x forall[any*] r. @r psi[r/z]`. It is derived by `forall-R` with a fresh
    `r in x.(any*)` and the contract at `r` (as `[•*]` before the contract of
-   `print` in (3) of [2]; `examples/qda/basics/foo.qda`). `Symex_prover`
-   instantiates it at the frames of the callee that it reaches (see [Frames
-   Below a Frame](#frames-below-a-frame-any)), so the call sites need not be
-   known in advance. At `x` itself, only what does not say how the frame
-   ends is added, such as `[$.0] p`, variant assertions, and contracts about
-   the frames below. It only adds facts, but a contract with `<#>` would be
-   used instead of the body. Assertions about iterations are for the tableau.
+   `print` in (3) of Grätz 2025; `examples/qda/basics/foo.qda`).
+   `Symex_prover` instantiates it at the frames of the callee that it reaches
+   (see [Frames Below a Frame](#frames-below-a-frame-any)), so the call sites
+   need not be known in advance. At `x` itself, only what does not say how the
+   frame ends is added, such as `[$.0] p`, variant assertions, and contracts
+   about the frames below. It only adds facts, but a contract with `<#>` would
+   be used instead of the body. Assertions about iterations are for the
+   tableau.
 3. **Discharge:** `Symex_prover` proves the leaf, and it is closed with a
    lemma application.
 
@@ -278,9 +280,8 @@ plan only makes a proof fail.
   call graph. A `repeat` is a call of the procedure itself. The iterations of a
   frame `s` are the frames `s.$*`, where `s.$` is the frame at the last line,
   if this is a `repeat` ([calculus.md](calculus.md#the-repeat-statement-extension))
-  or a call of the procedure itself (such as `SORT_LOOP` in Fig. 1 of [1]). For
-  unknown code, the edges of the call graph come from the body
-  specifications.
+  or a call of the procedure itself. For unknown code, the edges of the call
+  graph come from the body specifications.
 * **The assertions:** the procedure `F` of an antecedent (`&tar == F`), the
   terms of variant assertions, and body specifications.
 * **Exit conditions:** the terms that may decrease, see [Variants](#variants).
@@ -328,7 +329,8 @@ is asked where none of them proves the sequent.
 
 ### Invariants
 
-For an invariant `... -> [$*.0] I`, this is Lemma 8.1 of [1]: the link goes from
+For an invariant `... -> [$*.0] I`, the cycle is that of the induction axiom
+of PDL, `p && [r*](p -> [r]p) -> [r*]p` (Segerberg 1977): the link goes from
 the next iteration `m.$` to `m`, the thread is the membership `x in m.$*`, and
 the theory adds `I` at `m.$`. No variant is needed, also not for a loop that
 never ends (`cashBound` in `examples/qda/interactive/atm.qda`).
@@ -352,9 +354,7 @@ A contract of a loop or a recursive procedure is proved by the
 [tableau](#the-tableau-cyclic_tableau), too, with the same nodes and links. A
 `repeat` is a call. The theory (`Contract_prover`) chooses the calls, and says
 which values get smaller on the way to them: a link is allowed if a value gets
-smaller, as for an invariant if a way gets shorter. This goes back to the
-recursion scheme of Sect. 8.2 of [1], where Fig. 6 shows the cycle for
-`INSERT`.
+smaller, as for an invariant if a way gets shorter.
 
 For a contract `A -> psi` with `A = &tar == F && <0>pre && ...`, a **node** is
 a frame `m` of `F` with `A`, and with `0 <= t` for the [variants](#variants)
@@ -604,7 +604,7 @@ finite derivation using a single-pass, non-backtracking search:
    gives the corresponding membership rules (`in-.-R`, `in-*-R`, etc.); the
    search ends, as the states and positions are finite.
 6. **Forward execution:** Steps through program lines one row of Table 1 of
-   [1] at a time (`frame`, `tar`, `return`, `assign`; `pass` acts as an
+   Grätz 2027 at a time (`frame`, `tar`, `return`, `assign`; `pass` acts as an
    assignment without effect, `repeat` as a call) up to the succedent's target
    states. A loop or recursion whose frame no hypothesis summarizes is
    unrolled: its next iteration or recursive call is entered (with

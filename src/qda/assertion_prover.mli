@@ -1,5 +1,5 @@
 (** Proves the assertions of a file. Each is proved by the first of these that
-    succeeds (doc/strategy.md): by logic from the assertions before it
+    succeeds (doc/qda/strategy.md): by logic from the assertions before it
     ([Cyclic_tableau] without the program); as a contract of a loop or recursion ([Contract_prover]); then, if
     it is about iterations, by [Iteration_prover], or else as one question to
     [Symex_prover] ([Basic_assertions]). *)

@@ -1,10 +1,10 @@
-// int max(int a[]) of Listing 10.2 of [3] (Chapter 10, Example 10),
+// int max(int a[]) of Graetz, Haehnle and Bubel 2022,
 // corrected: k is incremented once per iteration (max.repeat has the bug).
 // The for loop is the procedure MAX_LOOP, called in line 2; the
 // conditional block is the procedure UPD (the language has no other
 // conditional than "if c return"). len is a.length.
 //
-// References [n] are those of src/qda/README.md.
+// References are those of doc/qda/README.md.
 
 fn MAX(a, len, m)
   0 m = a[0]

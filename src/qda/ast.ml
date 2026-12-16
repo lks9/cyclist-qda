@@ -1,37 +1,37 @@
 (* Abstract syntax of Quantified Dependent Assertion logic (QDA) and of the
    labeled sequents of the QDA calculus.
 
-   Reference: Sect. 2, 3 and 6 of [1].
+   Reference: Sect. 2, 3 and 6 of Graetz 2027.
 
    Everything is printed in ASCII; the printer produces input that the parser
    (Parse) reads back.
 
-   References [n] are those of src/qda/README.md. *)
+   References are those of doc/qda/README.md. *)
 
 (* ------------------------------------------------------------------------- *)
 (* Dynamic indices, state terms and relations                                *)
 (* ------------------------------------------------------------------------- *)
 
-(** The letters of dynamic indices: Sigma = N (Def. 2.3 of [1]). In state
-    terms, # and $ abbreviate n_F and n_F - 1 for the procedure F of the
+(** The letters of dynamic indices: Sigma = N (Def. 2.3 of Graetz 2027). In
+    state terms, # and $ abbreviate n_F and n_F - 1 for the procedure F of the
     frame they follow (tau.# = tau.n_F is the return state of tau, tau.$ =
-    tau.(n_F - 1) its last line; doc/calculus.md): they are not letters of
+    tau.(n_F - 1) its last line; doc/qda/calculus.md): they are not letters of
     Sigma, but the calculus keeps them until F is known. *)
 type letter = L of int | Dollar | Hash
 
-(** State terms tau ::= sigma | eps | tau.a (Def. 6.3 of [1]). A state term is a base
-    (a state variable or eps) followed by a word. *)
+(** State terms tau ::= sigma | eps | tau.a (Def. 6.3 of Graetz 2027). A state
+    term is a base (a state variable or eps) followed by a word. *)
 type sbase = SV of string | Eps
 
 type st = { base : sbase; path : letter list }
 
 (** Relations alpha ::= a | any | empty | eps | alpha.alpha | alpha u alpha |
-    alpha* (Def. 3.1 of [1]). *)
+    alpha* (Def. 3.1 of Graetz 2027). *)
 type rel =
   | RLet of letter
   | RAny
   | RInner  (** inner : the lines 0, ..., n_F - 2 of the frame u: any but the last line ($) and the return (#) (∘ in the paper) *)
-  | RHash  (** # : the return state u.n_F of the frame u (Def. 3.2 of [1]) *)
+  | RHash  (** # : the return state u.n_F of the frame u (Def. 3.2 of Graetz 2027) *)
   | RDollar  (** $ : the last line u.(n_F - 1) of the frame u *)
   | REmpty
   | REps
@@ -46,11 +46,11 @@ type rel =
 
 type cmp = Le | Lt | Eq
 
-(** Terms (Def. 3.1 of [1]), extended by the distributed basic terms of Def. 6.4 of [1]:
-    [Loc (tau, x, t)] is @tau x[t] with a rigid index t and [LocTar tau] is
-    @tau &tar. The description tar = F of [1] is written &tar == F; &tar
-    occurs only there (an integer constant for the SMT solver, with a junk
-    value outside frames, so tar = F is false there). *)
+(** Terms (Def. 3.1 of Graetz 2027), extended by the distributed basic terms
+    of Def. 6.4: [Loc (tau, x, t)] is @tau x[t] with a rigid index t and
+    [LocTar tau] is @tau &tar. The description tar = F is written &tar == F;
+    &tar occurs only there (an integer constant for the SMT solver, with a
+    junk value outside frames, so tar = F is false there). *)
 type term =
   | Num of int
   | Var of string * term  (** program variable x[t] in the current state *)
@@ -69,13 +69,13 @@ type term =
   | Cond of form  (** a condition used as a term: 1 if it holds, else 0 *)
   | Ite of form * term * term  (** c ? t : t' (ite of SMT-LIB) *)
   | Sel of des * term
-      (** f[t] for an update term f (Sect. 6.1 of [1]); [Sel (DAt (tau, x), t)] is
-          not used, that is [Loc (tau, x, t)] *)
+      (** f[t] for an update term f (Sect. 6.1 of Graetz 2027);
+          [Sel (DAt (tau, x), t)] is not used, that is [Loc (tau, x, t)] *)
 
-(** Formulas (Def. 3.1 of [1]). [Tru], [Fls], [Not], [And], [Or], [Iff], [AllI],
-    [AllB], [Dia], [Box] are the abbreviations of Sect. 3 of [1]; they are kept as
-    constructors and handled by the derived rules (App. H, Fig. 7 of [1]).
-    [Perm] is the binder-free permutation formula of Def. C.1 of [1]. *)
+(** Formulas (Def. 3.1 of Graetz 2027). [Tru], [Fls], [Not], [And], [Or],
+    [Iff], [AllI], [AllB], [Dia], [Box] are the abbreviations of Sect. 3;
+    they are kept as constructors and handled by the derived rules (App. H,
+    Fig. 7). [Perm] is the binder-free permutation formula of Def. C.1. *)
 and form =
   | Cmp of cmp * term * term
   | Tru
@@ -93,7 +93,7 @@ and form =
   | Dia of rel * form
   | Box of rel * form
   | Perm of des * des * term * term
-  | Nom of st  (** the nominal sigma: it holds exactly at the state sigma (Def. 3.1 of [1]) *)
+  | Nom of st  (** the nominal sigma: it holds exactly at the state sigma *)
   | Pred of string * term list
       (** R(t1, ..., tn) for a relation symbol R declared in the input
           (relation R/n): uninterpreted, constrained only by the axioms *)
@@ -101,17 +101,18 @@ and form =
       (** a formula metavariable applied to state terms and terms; only in
           the schemas of derived rules ([Kernel]) *)
 
-(** Array designators A in {x, @sigma x} (Sect. 4 of [1]). *)
+(** Array designators A in {x, @sigma x} (Sect. 4 of Graetz 2027). *)
 and des =
   | DCur of string
   | DAt of st * string
   | DUpd of des * term * term
-      (** update term f[t := t'] (Sect. 6.1 of [1]): the array f changed at t to t'
-          (store); f is @tau x or an update term, t and t' are rigid *)
+      (** update term f[t := t'] (Sect. 6.1 of Graetz 2027): the array f
+          changed at t to t' (store); f is @tau x or an update term, t and t'
+          are rigid *)
 
-(** Formulas of sequents (Def. 6.3 of [1]): labeled formulas @tau phi and membership
-    atoms tau' in tau.alpha. A rigid formula phi is stored as [Lab (eps, phi)]
-    in distributed normal form (see [norm_sf]). *)
+(** Formulas of sequents (Def. 6.3 of Graetz 2027): labeled formulas @tau phi
+    and membership atoms tau' in tau.alpha. A rigid formula phi is stored as
+    [Lab (eps, phi)] in distributed normal form (see [norm_sf]). *)
 type sf = Lab of st * form | Mem of st * st * rel
 
 (* ------------------------------------------------------------------------- *)
@@ -131,8 +132,8 @@ let rec conj = function
   | [ f ] -> f
   | f :: fs -> And (f, conj fs)
 
-(** Q(tau) := @tau down_sigma T = @tau exists_eps sigma. T (Sect. 6.1 of [1]). The
-    bound name is the canonical one produced by [canon]. *)
+(** Q(tau) := @tau down_sigma T = @tau exists_eps sigma. T (Sect. 6.1 of
+    Graetz 2027). The bound name is the canonical one produced by [canon]. *)
 let q_body = ExB (REps, "_b0", Tru)
 
 let mkQ tau = Lab (tau, q_body)
@@ -146,7 +147,7 @@ let tar tau = LocTar tau
 (* Printing: ASCII (re-parseable, the default) or Unicode (paper notation)   *)
 (* ------------------------------------------------------------------------- *)
 
-(** If set, the printers use the notation of [1] in Unicode (for the
+(** If set, the printers use the notation of Graetz 2027 in Unicode (for the
     DOT export). Subscripts are Unicode subscript characters where they
     exist (digits, + - ( ) =); other subscripts are written in brackets. *)
 let unicode = ref false
@@ -277,7 +278,7 @@ and pf prec f =
   | ExB (REps, s, g) when !unicode -> paren 0 ("\xe2\x86\x93" ^ sv_name s ^ ". " ^ pf 0 g)
   | ExB ((RLet (L 0) as r), s, g)
     when !unicode && bound_index s <> None && not (List.mem "old" (!fv_sv_ref g)) ->
-      (* the entry state of a contract: print it as old, as in [1] *)
+      (* the entry state of a contract: print it as old *)
       let saved = !sv_rename in
       sv_rename := (s, "old") :: saved;
       let body = pf 0 g in
@@ -292,8 +293,8 @@ and pf prec f =
         (if !unicode then "\xe2\x88\x80[" ^ string_of_rel r ^ "]" ^ sv_name s ^ ". " ^ pf 0 g
          else "forall[" ^ string_of_rel r ^ "] " ^ s ^ ". " ^ pf 0 g)
   | ExI (k, g) -> paren 0 (u "exists " "\xe2\x88\x83" ^ lv_name k ^ ". " ^ pf 0 g)
-  (* copy formulas (equality of whole arrays) in the notation of [1]:
-     @tau' y = @tau y, and @tau' p = @tau y for parameters *)
+  (* copy formulas (equality of whole arrays): @tau' y = @tau y, and
+     @tau' p = @tau y for parameters *)
   | AllI (k, Cmp (Eq, Loc (t1, x, LV k1), Loc (t2, y, LV k2))) when !unicode && k1 = k && k2 = k ->
       (* the later state (in the order of the trace) on the left *)
       let rank = function L i -> i | Dollar -> max_int - 1 | Hash -> max_int in
@@ -331,7 +332,7 @@ let string_of_form f = pf 0 f
 let string_of_sf = function
   | Lab (tau, ExB (REps, _, Tru)) -> "Q(" ^ string_of_st tau ^ ")"
   | Lab (tau, And (ExB (REps, _, Tru), g)) when !unicode ->
-      (* Q(tau) /\ @tau phi, as written in [1] *)
+      (* Q(tau) /\ @tau phi *)
       "Q(" ^ string_of_st tau ^ ") \xe2\x88\xa7 @" ^ string_of_st tau ^ " " ^ pf 10 g
   | Lab ({ base = Eps; path = [] }, f) -> pf 0 f
   | Lab (tau, f) -> "@" ^ string_of_st tau ^ " " ^ pf 10 f
@@ -463,7 +464,7 @@ let st_occ_sf = function
   | Mem (a, b, _) -> [ a; b ]
 
 (* ------------------------------------------------------------------------- *)
-(* Binder-freeness, rigidity, distribution (Def. 6.4 of [1])                *)
+(* Binder-freeness, rigidity, distribution                                   *)
 (* ------------------------------------------------------------------------- *)
 
 let rec binder_free = function
@@ -491,8 +492,8 @@ and bf_d = function DCur _ | DAt _ -> true | DUpd (d, i, v) -> bf_d d && bf_t i 
 
 exception Not_rigid
 
-(** Distribute @tau over a binder-free formula (Def. 6.4 of [1]): the result contains
-    no Var, Tar, AtT, At or DCur. *)
+(** Distribute @tau over a binder-free formula (Def. 6.4 of Graetz 2027): the
+    result contains no Var, Tar, AtT, At or DCur. *)
 let rec dist_t tau = function
   | Num n -> Num n
   | LV k -> LV k
@@ -716,9 +717,9 @@ let canon_f ?(prefix = "_b") f =
 
 (** Normal form of sequent formulas. Rigid labeled formulas @tau phi (phi
     binder-free) are identified with their distributed form, written without
-    a label (Def. 6.4 of [1] and the label rules @L/@R, which are invertible); the
-    label of @tau @tau' phi is tau' (label rule). Bound variables get
-    canonical names, and constants are folded. *)
+    a label (Def. 6.4 of Graetz 2027 and the label rules @L/@R, which are
+    invertible); the label of @tau @tau' phi is tau' (label rule). Bound
+    variables get canonical names, and constants are folded. *)
 let rec norm_sf = function
   | Lab (_, At (tau', f)) -> norm_sf (Lab (tau', f))
   | Lab (tau, f) ->
@@ -746,9 +747,9 @@ let rec split_conj sf =
 (* Relations                                                                 *)
 (* ------------------------------------------------------------------------- *)
 
-(** Does the word [w] lie in [u]·alpha (Def. 3.2 of [1]), for words [u] and
-    [w]? [n_at v] is n_F for the frame v (tar(v) = F), if known; #, $ and
-    inner are not decided without it. *)
+(** Does the word [w] lie in [u]·alpha (Def. 3.2 of Graetz 2027), for words
+    [u] and [w]? [n_at v] is n_F for the frame v (tar(v) = F), if known; #, $
+    and inner are not decided without it. *)
 let in_rel ?(n_at = fun (_ : letter list) -> (None : int option)) (u : letter list) (w : letter list) r =
   let lu = List.length u in
   if List.length w < lu || List.filteri (fun i _ -> i < lu) w <> u then false

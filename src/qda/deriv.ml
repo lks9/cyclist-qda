@@ -4,9 +4,9 @@
    A node is only created from a kernel application whose premises equal
    the sequents of the children, so every derivation is made of kernel rule
    applications. [check] converts a derivation into a Cyclist proof and lets
-   Cyclist check the global thread condition (Def. 6.8 of [1]).
+   Cyclist check the global thread condition (Def. 6.8 of Graetz 2027).
 
-   References [n] are those of src/qda/README.md. *)
+   References are those of doc/qda/README.md. *)
 
 open Generic
 

@@ -5,7 +5,7 @@
    double quotes, comments // ... and /* ... */. Any non-ASCII byte is
    rejected.
 
-   References [n] are those of src/qda/README.md. *)
+   References are those of doc/qda/README.md. *)
 
 open Ast
 open Program
@@ -174,7 +174,7 @@ and p_ratom p =
   | SYM "(" -> advance p; let r = p_rel p in expect p ")"; r
   | _ -> fail p "expected a relation (letter, $, #, any, inner, eps, empty or '(')"
 
-(* after '@': a state variable (Def. 3.1 of [1]); state terms with a
+(* after '@': a state variable (Def. 3.1 of Graetz 2027); state terms with a
    base eps or a path occur only in sequents *)
 let p_stx p =
   let b = expect_id p in
@@ -537,10 +537,10 @@ let p_proc p =
   let params = ref (List.rev (p_params p)) in
   let body = ref [] in
   let idx = ref 0 in
-  (* the body ends before the next declaration (Def. 2.2 of [1]); repeat
-     can only be its last line. The last line is a call, a repeat or a
-     pass; after an assignment or an if, and in an empty body, this pass
-     is implicit. A label is the number of the line, or $ for the last. *)
+  (* the body ends before the next declaration (Def. 2.2 of Graetz 2027);
+     repeat can only be its last line. The last line is a call, a repeat or a
+     pass; after an assignment or an if, and in an empty body, this pass is
+     implicit. A label is the number of the line, or $ for the last. *)
   let at_end () = match peek p with ID ("fn" | "extern") | EOF -> true | _ -> false in
   while not (at_end ()) do
     let start = p.pos and label = peek p in
@@ -720,7 +720,8 @@ and build_program file pre ext : program =
         { name = x; id = List.assoc x ids; params = ps; body = [||] })
       ext
   in
-  (* a call has exactly one argument per parameter (Def. 2.2 of [1]) *)
+  (* a call has exactly one argument per parameter (Def. 2.2 of
+     Graetz 2027) *)
   List.iter
     (fun p ->
       Array.iter
@@ -798,7 +799,8 @@ let parse_program_files (fs : string list) : program =
 
    An abbreviation is expanded where it is used. There are no other items:
    assumptions such as pre-conditions are abbreviations that occur on the
-   left of an implication, as in Chapter 10 of [3]. *)
+   left of an implication, as the labeled assumptions of Graetz, Haehnle
+   and Bubel 2022. *)
 
 type goal = {
   gname : string;
@@ -1014,13 +1016,13 @@ let parse_input_file ?program (f : string) : input =
       match it with
       | IProgram _ -> ()
       | IDefine (n, ps, body) ->
-          if n = "Perm" then cerr e "Perm is built in (Def. C.1 of [1])";
+          if n = "Perm" then cerr e "Perm is built in";
           if n = "abs" then cerr e "abs is built in (SMT-LIB)";
           if List.mem_assoc n e.rels then cerr e (n ^ " is a relation");
           if List.mem n !early then early := List.filter (( <> ) n) !early
           else if Hashtbl.mem e.macros n then cerr e (n ^ " is defined twice");
-          Hashtbl.replace e.macros n { mparams = ps; mbody = body };
-          (if ps = [] && is_formula_ex body then
+          Hashtbl.replace e.macros n { mparams = ps; mbody = body }; (if ps =
+          [] && is_formula_ex body then
              try defs := (n, to_form e body) :: !defs with Parse_error _ -> ())
       | IAssert (n, ex, line, _) | IAssume (n, ex, line) ->
           if List.exists (fun g -> g.gname = n) !goals || List.mem_assoc n !axioms then cerr e (n ^ " is declared twice");
@@ -1092,7 +1094,7 @@ let parse_input_file ?program (f : string) : input =
                      code there and has a body here is an assertion here
                      (a proof obligation), and a hypothesis of the
                      assertions of g at the frames below theirs
-                     (src/qda/doc/calculus.md, "use_proved") *)
+                     (doc/qda/calculus.md, "use_proved") *)
                   match tar_proc a with
                   | Some id when List.exists (fun (q : proc) -> q.id = id) prog.procs
                                  && List.mem (proc_name prog id) (try Hashtbl.find file_externs g with Not_found -> []) ->

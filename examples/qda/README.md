@@ -1,13 +1,12 @@
 # Examples for `cyclist qda prove`
 
 Dependent assertions (QDA formulas), in folders by topic, each with its
-negative tests in `negative/`, and the examples of Chapter 10 of the thesis [3] (references as in
-`src/qda/README.md`; for the use of generative AI, see
-`src/qda/AI-DECLARATION.md`). The contracts of loops and
-helper procedures are `assert_helper`: they are proved, but a file that
-reads the example by `use_proved` gets only its other assertions. The
-last line of a procedure is named by `$` or by its number, in the program as
-in the assertions.
+negative tests in `negative/`, and the examples of Grätz, Hähnle and Bubel
+2022 (references as in `doc/qda/README.md`; for the use of generative AI, see
+`doc/qda/AI-DECLARATION.md`). The contracts of loops and helper procedures are
+`assert_helper`: they are proved, but a file that reads the example by
+`use_proved` gets only its other assertions. The last line of a procedure is
+named by `$` or by its number, in the program as in the assertions.
 
 ## Tutorial: start here (`tutorial/`)
 
@@ -20,7 +19,7 @@ Three small programs about a bank account, each with a new concept:
   a call inside each iteration (`<inner.any*>`); `pay_impl.repeat`
   implements the unknown code, to run the program
 
-## Basics: small examples of the paper and the thesis (`basics/`)
+## Basics: small examples of the papers (`basics/`)
 
 * `mutual.qda` (`mutual.repeat`): mutual recursion; F and G call each
   other, and each assertion is proved with the other one at its call
@@ -28,15 +27,14 @@ Three small programs about a bank account, each with a new concept:
   contracts that need each other, as one assertion joined by `&&`
 * `twice.qda` (`twice.repeat`): sorting twice; the second call does not
   change the array (the binder `mid` names the state between the calls)
-* `min.qda` (`min.repeat`): Example 9 of [3], and an assertion about every
-  state after the entry of MIN (`[any]`), by the branching rule `in-any-L`;
-  a wrong variant of it is not proved; the contract of MIN by a
-  conditional term (`c ? t : t'`)
-* `max.qda` (`max.repeat`), `max_fixed.qda` (`max_fixed.repeat`): Example
-  10 of [3], the buggy and the corrected program
-* `foo.qda` (`foo.repeat`): foo of [2] (Listing 3, the assertions
-  (1)-(3)): a loop with a break, two iterations, the contract of `print`
-  inside it
+* `min.qda` (`min.repeat`): from Grätz, Hähnle and Bubel 2022, and an
+  assertion about every state after the entry of MIN (`[any]`), by the
+  branching rule `in-any-L`; a wrong variant of it is not proved; the contract
+  of MIN by a conditional term (`c ? t : t'`)
+* `max.qda` (`max.repeat`), `max_fixed.qda` (`max_fixed.repeat`): from
+  Grätz, Hähnle and Bubel 2022, the buggy and the corrected program
+* `foo.qda` (`foo.repeat`): foo of Grätz 2025: a loop with a break, two
+  iterations, the contract of `print` inside it
 * `unroll.qda` (`unroll.repeat`): a recursion with a loop without
   contract inside; `--unroll` limits the frames entered again per
   procedure (9 iterations of the loop, 2 recursive calls)
@@ -75,9 +73,9 @@ Three small programs about a bank account, each with a new concept:
 
 ## Sorting and selection (`sorting/`)
 
-* `insertion_sort.qda` (`insertion_sort.repeat`, the program of Fig. 1 of
-  [1]): `contr SORT` and the assertions of Table 2 of [1]; SORT_LOOP and
-  INSERT are tail-recursive and have contracts
+* `insertion_sort.qda` (`insertion_sort.repeat`): `contr SORT` and the
+  assertions of Grätz 2027; SORT_LOOP and INSERT are tail-recursive and have
+  contracts
 * `selection_sort.qda` (`selection_sort.repeat`)
 * `qsort.qda`, `qselect.qda` (`quick.repeat`): a contract of PART in four
   parts; QSORT is recursive
@@ -98,8 +96,8 @@ Three small programs about a bank account, each with a new concept:
 
 ## Interactive programs: input and output by unknown code (`interactive/`)
 
-* `cinema.qda` (`cinema.repeat`): Example 11 of [3]; input and output are
-  calls of extern procedures (unknown code)
+* `cinema.qda` (`cinema.repeat`): from Grätz, Hähnle and Bubel 2022; input and
+  output are calls of extern procedures (unknown code)
 * `phone.qda` (`phone.repeat`): the phone example: if the number read is
   among the given ones, CONNECT is called with it, in some iteration of
   the loop (a diamond over the iterations, proved as a contract of the
@@ -126,11 +124,11 @@ Three small programs about a bank account, each with a new concept:
   scheme (the loop of the PIN too)
 * `atm_live.qda` (`atm.repeat`): the machine serves the next customer if
   the unknown code returns (assumed): every iteration reaches its repeat
-* `dice.qda` (`dice.repeat`): a dice game (as in [2], the assertions
-  (8)-(10), and (6.8) of [3]): the prize is won iff some iteration of
-  the loop rolled a 6, without a ghost array and without a loop
-  invariant, with two contracts of the loop instead; the die reads
-  arbitrary values (a local array never set), no contract is assumed
+* `dice.qda` (`dice.repeat`): a dice game (as in Grätz 2025): the prize
+  is won iff some iteration of the loop rolled a 6, without a ghost array
+  and without a loop invariant, with two contracts of the loop instead; the
+  die reads arbitrary values (a local array never set), no contract is
+  assumed
 
 ## Libraries: use_proved, callbacks, body specifications (`libraries/`)
 
@@ -194,8 +192,8 @@ execution. Only `pattern_loop.qda` names a program.
 * `modal.qda`: classical formulas of modal logic (K, duality, T and 4 for `1*`),
   and what holds as each letter leads to at most one state
 * `pdl.qda`: the axioms of propositional dynamic logic, induction over
-  several relations, laws of `*`, and the example of Das and Girlando
-* `loop_pattern.qda`: the Basic Loop-Invariant Pattern, Theorem 1 of [2]
+  several relations, laws of `*`, and the example of Das and Girlando 2022
+* `loop_pattern.qda`: the Basic Loop-Invariant Pattern of Grätz 2025
 * `pattern_loop.qda`: the same at a loop of a program
 * `ladner.qda`: a quantified Boolean formula as a modal formula (Ladner's
   reduction)

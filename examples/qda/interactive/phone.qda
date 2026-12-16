@@ -5,7 +5,7 @@
 // say: if CONNECT is called, then with n; the diamond also says that it
 // is called.
 //
-// References [n] are those of src/qda/README.md.
+// References are those of doc/qda/README.md.
 
 program "phone.repeat";
 

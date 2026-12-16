@@ -1,10 +1,10 @@
-(* The rules of the calculus: the primitive rules (Figs. 2-4 of [1], and
-   the definitions of the abbreviations of Sect. 3 of [1]), two derived
-   rules with a proof by hand (in-eps-L on every occurrence, and re*,
-   arith; doc/calculus.md), and the schemas of the other derived
-   rules: their derivations are checked here, and their applications are
-   instances ([make_schema], [apply]). The schemas themselves are made in
-   [Derived], which is not trusted.
+(* The rules of the calculus: the primitive rules (Figs. 2-4 of Graetz 2027,
+   and the definitions of the abbreviations of Sect. 3), two derived rules
+   with a proof by hand (in-eps-L on every occurrence, and re*, arith;
+   doc/qda/calculus.md), and the schemas of the other derived rules: their
+   derivations are checked here, and their applications are instances
+   ([make_schema], [apply]). The schemas themselves are made in [Derived],
+   which is not trusted.
 
    Every rule is a function from its conclusion (and the choices the rule
    leaves open: a principal formula, a witness, a fresh name, ...) to its
@@ -17,12 +17,12 @@
 
    Every application has a kind:
    - [Logical]: the structural, logical and arithmetic rules (Fig. 2 of
-     [1]), the membership, label and binder rules (Fig. 3 of [1]), of those
-     for # and $ (Fig. 4 of [1]) in-o-L, and in-o-R for a state written
-     tau.o, the definitions, and the rules derived from them;
-   - [Program]: the program rules (Fig. 4 of [1]): symbolic execution
-     rules (forward and backward, branching, among them in-any-L, and
-     closing) and rewrite rules (re-r); and re*, arith;
+     Graetz 2027), the membership, label and binder rules (Fig. 3), of those
+     for # and $ (Fig. 4) in-o-L, and in-o-R for a state written tau.o, the
+     definitions, and the rules derived from them;
+   - [Program]: the program rules (Fig. 4): symbolic execution rules
+     (forward and backward, branching, among them in-any-L, and closing) and
+     rewrite rules (re-r); and re*, arith;
    - [Lemma n]: the proved sequent n under a substitution, with weakening.
    The cyclic prover (Assertion_prover) may only use [Logical] and [Lemma], the
    symbolic execution prover (Symex_prover) only [Logical] and [Program].
@@ -31,7 +31,7 @@
    rules are only used inside re*, arith ([keep_repl] gives their
    instances).
 
-   References [n] are those of src/qda/README.md. *)
+   References are those of doc/qda/README.md. *)
 
 open Generic
 open Ast
@@ -78,13 +78,13 @@ let assume_lemma name seq =
   register_lemma name seq
 
 (* ------------------------------------------------------------------------- *)
-(* Thread pairs (Def. 6.8 of [1])                                           *)
+(* Thread pairs (Def. 6.8 of Graetz 2027)                                   *)
 (* ------------------------------------------------------------------------- *)
 
 let tag = Seq.tag_of
 
-(** Item 1 and 2 of Def. 6.8 of [1] for a rule edge: identical values, and pairs
-    (v, v') of rigid terms with v' < v (progress) or v' <= v in the
+(** Item 1 and 2 of Def. 6.8 of Graetz 2027 for a rule edge: identical values,
+    and pairs (v, v') of rigid terms with v' < v (progress) or v' <= v in the
     antecedent of the premise. *)
 let tp_rule (conc : Seq.t) (prem : Seq.t) =
   let tvc = Seq.thread_values conc and tvp = Seq.thread_values prem in
@@ -108,10 +108,10 @@ let tp_rule (conc : Seq.t) (prem : Seq.t) =
   (Tagpairs.of_list !all, Tagpairs.of_list !progr)
 
 (* ------------------------------------------------------------------------- *)
-(* Well-formed sequents (doc/calculus.md)                                    *)
+(* Well-formed sequents (doc/qda/calculus.md)                                *)
 (* ------------------------------------------------------------------------- *)
 
-(** tau.# and tau.$ denote words for every tau (doc/calculus.md): tau.n_F
+(** tau.# and tau.$ denote words for every tau (doc/qda/calculus.md): tau.n_F
     and tau.(n_F - 1) if tau is a frame of F (n_F >= 1 for $), otherwise
     words tau.k, tau.k' chosen by the structure. So no rule needs a condition on the terms it brings in, and
     no rule may rely on the choice. *)
@@ -153,7 +153,7 @@ let id (s : Seq.t) =
 let mem_empty_l (s : Seq.t) =
   if FS.exists (function Mem (_, _, REmpty) -> true | _ -> false) s.ante then axiom s "in-empty-L" else fail "in-empty-L"
 
-(** in-any* (extension, doc/calculus.md): tau' in tau.alpha [f] and
+(** in-any* (extension, doc/qda/calculus.md): tau' in tau.alpha [f] and
     sigma in tau'.(any* ) [g], with Q(sigma), give sigma in tau.(any* ),
     for every relation alpha: a state below a state below tau is below tau
     (tau' = tau.w, sigma = tau'.v, and w.v is a word of any* ). *)
@@ -168,8 +168,8 @@ let mem_any_star (s : Seq.t) f g =
       mk_app s "in-any*" [ p ]
   | _ -> fail "in-any*"
 
-(** nom (Fig. 3 of [1]): the nominal @tau tau' is the membership tau' in
-    tau.eps (tau' is tau), in the antecedent or the succedent. *)
+(** nom (Fig. 3 of Graetz 2027): the nominal @tau tau' is the membership tau'
+    in tau.eps (tau' is tau), in the antecedent or the succedent. *)
 let nom (s : Seq.t) f =
   match f with
   | Lab (tau, Nom t') ->
@@ -190,7 +190,7 @@ let arith ?hyps ?goals (s : Seq.t) =
   if Smt.valid hyps goals then axiom s "arith" else fail "arith: not proved"
 
 (* ------------------------------------------------------------------------- *)
-(* Structural rules (Fig. 2 of [1])                                         *)
+(* Structural rules (Fig. 2 of Graetz 2027)                                 *)
 (* ------------------------------------------------------------------------- *)
 
 let wk (s : Seq.t) (p : Seq.t) =
@@ -201,7 +201,7 @@ let wk (s : Seq.t) (p : Seq.t) =
 (** A rigid term (after distribution). *)
 let rigid_witness t = rt (match norm_sf (Lab (eps, Cmp (Le, t, t))) with Lab (_, Cmp (_, a, _)) -> a | _ -> t) || rt t
 
-(** The condition of subst (Fig. 2 of [1]): Q(eta(sigma)) is in the
+(** The condition of subst (Fig. 2 of Graetz 2027): Q(eta(sigma)) is in the
     antecedent [ante] of the conclusion for every sigma of [vars] that eta
     does not map to a state variable (state variables denote states). *)
 let subst_q_ok ante vars st =
@@ -232,7 +232,7 @@ let subst (s : Seq.t) (p : Seq.t) ~st ~lv =
 let cut (s : Seq.t) f = mk_app s "cut" [ Seq.add_succ [ f ] s; Seq.add_ante [ f ] s ]
 
 (* ------------------------------------------------------------------------- *)
-(* Logical rules (Fig. 2 of [1])                                            *)
+(* Logical rules (Fig. 2 of Graetz 2027)                                    *)
 (* ------------------------------------------------------------------------- *)
 
 let lab tau f = norm_sf (Lab (tau, f))
@@ -251,7 +251,7 @@ let imp_r (s : Seq.t) f =
   | Lab (tau, Imp (a, b)) -> mk_app s "->R" [ Seq.rem_succ f s |> Seq.add_ante [ lab tau a ] |> Seq.add_succ [ lab tau b ] ]
   | _ -> fail "->R: not an implication"
 
-(** The abbreviations of Sect. 3 of [1], unfolded once at the top:
+(** The abbreviations of Sect. 3 of Graetz 2027, unfolded once at the top:
     !A := A -> FALSE, A /\ B := !(A -> !B), A \/ B := !A -> B,
     A <-> B := (A -> B) /\ (B -> A), <alpha>A := exists<alpha> s. @s A,
     [alpha]A := !<alpha>!A, forall[alpha] s. A := !exists<alpha> s. !A,
@@ -290,7 +290,7 @@ let unfold (s : Seq.t) f =
   | Mem _ -> fail "def: membership atom"
 
 (* ------------------------------------------------------------------------- *)
-(* Binder rules (Fig. 3 of [1])                                             *)
+(* Binder rules (Fig. 3 of Graetz 2027)                                     *)
 (* ------------------------------------------------------------------------- *)
 
 (** exists-alpha-L and exists-k-L. [fresh] names the new state or logic
@@ -309,7 +309,7 @@ let binder_l ?fresh (s : Seq.t) f =
       { (mk_app s "exists-k-L" [ Seq.add_ante [ lab tau (subst_form ~lv:[ (k, LV k') ] phi) ] s' ]) with eig = [ k' ] }
   | _ -> fail "binder L"
 
-(** Q-var (Fig. 3 of [1]): a state variable denotes a state. *)
+(** Q-var (Fig. 3 of Graetz 2027): a state variable denotes a state. *)
 let q_var (s : Seq.t) v =
   if v = "" || Seq.hasQ s (sv v) then fail "Q-var: Q(%s) present" v;
   mk_app s "Q-var" [ Seq.add_ante [ mkQ (sv v) ] s ]
@@ -333,7 +333,7 @@ let term_witness (s : Seq.t) f t =
   | _ -> fail "exists-k-R"
 
 (* ------------------------------------------------------------------------- *)
-(* Membership rules (Fig. 3 of [1])                                         *)
+(* Membership rules (Fig. 3 of Graetz 2027)                                 *)
 (* ------------------------------------------------------------------------- *)
 
 (** in-.-L, in-a-L, in-u-L on an atom of the antecedent; [fresh] names the
@@ -351,7 +351,8 @@ let mem_l ?fresh (s : Seq.t) f =
   | _ -> fail "membership L"
 
 (** in-*-L: the source of descent. The thread value t' in t.a* progresses
-    to t' in mu.a* in the second premise (item 3 of Def. 6.8 of [1]). *)
+    to t' in mu.a* in the second premise (item 3 of Def. 6.8 of
+    Graetz 2027). *)
 let star_l ?fresh (s : Seq.t) f =
   require_ante s f "in-*-L";
   match f with
@@ -373,15 +374,15 @@ let prefix (s : Seq.t) t' t =
   if Seq.hasQ s t then fail "prefix: Q(%s) present" (string_of_st t);
   mk_app s "prefix" [ Seq.add_ante [ mkQ t ] s ]
 
-(** parent (Fig. 3 of [1]): every state other than eps has a parent. With
-    Q(tau): tau in eps.eps, or Q(mu), tau in mu.any for a fresh mu. *)
+(** parent (Fig. 3 of Graetz 2027): every state other than eps has a parent.
+    With Q(tau): tau in eps.eps, or Q(mu), tau in mu.any for a fresh mu. *)
 let parent ?fresh (s : Seq.t) tau =
   if not (Seq.hasQ s tau) then fail "parent: Q(%s) missing" (string_of_st tau);
   let mu = match fresh with Some v when fresh_in s v && v <> "" -> v | _ -> fail "parent: fresh variable" in
   { (mk_app s "parent" [ Seq.add_ante [ Mem (tau, eps, REps) ] s; Seq.add_ante [ mkQ (sv mu); Mem (tau, sv mu, RAny) ] s ]) with eig = [ mu ] }
 
-(** free, free-eps (Fig. 3 of [1]): tau.a in tau'.b.eps with a <> b, or
-    tau.a in eps.eps, in the antecedent: states are words. *)
+(** free, free-eps (Fig. 3 of Graetz 2027): tau.a in tau'.b.eps with a <> b,
+    or tau.a in eps.eps, in the antecedent: states are words. *)
 let free (s : Seq.t) =
   let r =
     FS.exists
@@ -389,7 +390,7 @@ let free (s : Seq.t) =
         | Mem (t1, t2, REps) -> (
             match (List.rev t1.path, List.rev t2.path) with
             (* two numeric last letters; tau.# and tau.$ stand for numbers
-               that depend on the frame (doc/calculus.md) *)
+               that depend on the frame (doc/qda/calculus.md) *)
             | L i :: _, L j :: _ -> i <> j
             | _ :: _, _ :: _ -> false
             | _ :: _, [] -> t2.base = Eps
@@ -399,7 +400,8 @@ let free (s : Seq.t) =
   in
   if r then axiom s "free" else fail "free"
 
-(** cancel (Fig. 3 of [1]): tau.a in tau'.a.eps gives tau in tau'.eps. *)
+(** cancel (Fig. 3 of Graetz 2027): tau.a in tau'.a.eps gives tau in
+    tau'.eps. *)
 let cancel (s : Seq.t) f =
   require_ante s f "cancel";
   match f with
@@ -412,10 +414,9 @@ let cancel (s : Seq.t) f =
       | _ -> fail "cancel")
   | _ -> fail "cancel"
 
-(** The right membership rules (Fig. 3 of [1]) for tau' in tau.alpha in the
-    succedent: in-eps (axiom), in-a-R, in-.-R (with the
-    intermediate state [mu]), in-u-R, in-*-R and in-any-R (with the letter
-    [letter]). *)
+(** The right membership rules (Fig. 3 of Graetz 2027) for tau' in tau.alpha
+    in the succedent: in-eps (axiom), in-a-R, in-.-R (with the intermediate
+    state [mu]), in-u-R, in-*-R and in-any-R (with the letter [letter]). *)
 let mem_r ?mu ?letter (s : Seq.t) f =
   require_succ s f "membership R";
   let s' = Seq.rem_succ f s in
@@ -454,7 +455,7 @@ let lemma_ax (s : Seq.t) name ~st ~lv =
       axiom ~kind:(Lemma name) s ("lemma " ^ name)
 
 (* ------------------------------------------------------------------------- *)
-(* Program rules (Fig. 4 of [1])                                            *)
+(* Program rules (Fig. 4 of Graetz 2027)                                    *)
 (* ------------------------------------------------------------------------- *)
 
 let papp conc name prems = mk_app ~kind:Program conc name prems
@@ -473,7 +474,7 @@ let tar_of (s : Seq.t) tau =
 
 (** The procedure F of the frame tau, if @tau tar = F is in the antecedent
     and F is declared: then End_F(n) holds for n = n_F (the program is read
-    directly, Appendix K of [1]). *)
+    directly, Appendix K of Graetz 2027). *)
 let cur_proc (s : Seq.t) tau =
   match tar_of s tau with Some id when declared !prog id -> Some (find_proc !prog id) | _ -> None
 
@@ -507,8 +508,8 @@ let line_of (s : Seq.t) tau a =
   | Hash -> Option.map n_of (cur_proc s tau)
   | Dollar -> Option.map (fun p -> n_of p - 1) (cur_proc s tau)
 
-(** The return state tau# in Req (Fig. 4 of [1]): the state term tau.#
-    (tau.n_F, doc/calculus.md) if Q(tau.#) is in the antecedent. *)
+(** The return state tau# in Req (Fig. 4 of Graetz 2027): the state term tau.#
+    (tau.n_F, doc/qda/calculus.md) if Q(tau.#) is in the antecedent. *)
 let return_of (s : Seq.t) tau = if Seq.hasQ s (tau +/ Hash) then Some (tau +/ Hash) else None
 
 (** A return state: tau.# for a frame tau. *)
@@ -516,10 +517,10 @@ let frame_of_return (rho : st) = match split_last rho with Some (tau, Hash) -> S
 
 (** Line i of the procedure of tau: a call or a repeat (the extension: a
     call of the procedure itself with every variable by reference,
-    doc/calculus.md). *)
+    doc/qda/calculus.md). *)
 let callee_at (p : proc) i = match stmt_at p i with Some (Call (g, _)) -> Some g | Some Repeat -> Some p.id | _ -> None
 
-(** The forward symbolic execution rules (Fig. 4 of [1]) for the state
+(** The forward symbolic execution rules (Fig. 4 of Graetz 2027) for the state
     [x], with Q(x) in the antecedent: frame (if @x tar = G is known),
     otherwise the rule for x as a line tau.i of F: assign (also for pass),
     or tar at a call (for a repeat, with target F). *)
@@ -542,8 +543,8 @@ let step_forward (s : Seq.t) (x : st) =
               | Some (IfRet _) -> fail "step: if is a branching rule"
               | None -> fail "step: line %d is the end" i)))
 
-(** return (Fig. 4 of [1]): Q(tau.i#) gives Q(tau.(i+1)), for the return
-    state [rho] = tau.i.# of the frame tau.i. *)
+(** return (Fig. 4 of Graetz 2027): Q(tau.i#) gives Q(tau.(i+1)), for the
+    return state [rho] = tau.i.# of the frame tau.i. *)
 let return_ (s : Seq.t) (rho : st) =
   if not (Seq.hasQ s rho) then fail "return: Q(%s) missing" (string_of_st rho);
   let r =
@@ -563,7 +564,7 @@ let root (s : Seq.t) =
   if Seq.hasQ s eps then fail "root: nothing new";
   mk_app s "root" [ Seq.add_ante [ mkQ eps ] s ]
 
-(** tar-Q (Fig. 4 of [1]): @tau tar = G gives Q(tau). *)
+(** tar-Q (Fig. 4 of Graetz 2027): @tau tar = G gives Q(tau). *)
 let tar_q (s : Seq.t) tau =
   match tar_of s tau with Some _ -> expand s "tar-Q" [ mkQ tau ] | None -> fail "tar-Q"
 
@@ -573,8 +574,8 @@ let n_o o n = match o with RHash -> n | _ -> n - 1
 (** The letter of o in {#, $} in state terms. *)
 let letter_o = function RHash -> Hash | _ -> Dollar
 
-(** in-o-L (Fig. 4 of [1]) for o in {#, $}: tau' in tau.o gives tau' in
-    tau.o.eps, with the abbreviation tau.o of tau.n_o (doc/calculus.md;
+(** in-o-L (Fig. 4 of Graetz 2027) for o in {#, $}: tau' in tau.o gives tau'
+    in tau.o.eps, with the abbreviation tau.o of tau.n_o (doc/qda/calculus.md;
     tau.o is the only element of tau.o, if any). *)
 let mem_o_l (s : Seq.t) f =
   require_ante s f "in-o-L";
@@ -584,8 +585,8 @@ let mem_o_l (s : Seq.t) f =
       mk_app s name [ Seq.add_ante [ Mem (t', tau +/ letter_o o, REps) ] (Seq.rem_ante f s) ])
   | _ -> fail "in-o-L"
 
-(** in-o-tar (Fig. 4 of [1]): tau' in tau.o splits on the procedure of the
-    frame tau, @tau tar = G for every G in Proc. *)
+(** in-o-tar (Fig. 4 of Graetz 2027): tau' in tau.o splits on the procedure of
+    the frame tau, @tau tar = G for every G in Proc. *)
 let mem_o_tar (s : Seq.t) f =
   require_ante s f "in-o-tar";
   match f with
@@ -595,7 +596,7 @@ let mem_o_tar (s : Seq.t) f =
       papp s "in-o-tar" (List.map (fun g -> Seq.add_ante [ tar_eq tau g ] s) ids)
   | _ -> fail "in-o-tar"
 
-(** in-o-R (Fig. 4 of [1]): with @tau tar = F and End_F(n) in the
+(** in-o-R (Fig. 4 of Graetz 2027): with @tau tar = F and End_F(n) in the
     antecedent, tau' in tau.o follows from tau' in tau.n_o.eps. If tau' is
     written tau.o, the number n_o is not needed, so F may be extern. Nothing is
     read from the program then: the rule is logical, as in-o-L is. *)
@@ -610,7 +611,7 @@ let mem_o_r (s : Seq.t) f =
       | None -> fail "in-o-R: procedure of %s unknown" (string_of_st tau))
   | _ -> fail "in-o-R"
 
-(** The abbreviations # and $ in state terms (doc/calculus.md): with @tau
+(** The abbreviations # and $ in state terms (doc/qda/calculus.md): with @tau
     tar = F and End_F(n) in the antecedent, tau.n_F is written tau.# and
     tau.$ is written tau.(n_F - 1), everywhere in the sequent, until
     nothing changes. *)
@@ -640,7 +641,7 @@ let norm_letters (s : Seq.t) =
   (s', fun t -> List.fold_right (fun g t -> g t) gs t)
 
 (** tar-norm: the conclusion with its state terms in the normal form of
-    [norm_letters] (the premise says the same, doc/calculus.md). *)
+    [norm_letters] (the premise says the same, doc/qda/calculus.md). *)
 let tar_norm (s : Seq.t) =
   let p, g = norm_letters s in
   if Seq.equal p s then fail "tar-norm: nothing to change";
@@ -653,7 +654,7 @@ let tar_norm (s : Seq.t) =
   in
   { conc = s; name = "tar-norm"; kind = Program; prems = [ (p, tp_map ~f:map_tv s p, Tagpairs.empty) ]; nest = true; eig = [] }
 
-(** The branching rule in-any-L (Fig. 4 of [1]): with Q(t'), Q(t) and
+(** The branching rule in-any-L (Fig. 4 of Graetz 2027): with Q(t'), Q(t) and
     tar(t) = F in the antecedent, t' in t.any splits into t' in t.a for the
     letters a in {0, ..., n_F}. *)
 let mem_any_l (s : Seq.t) f =
@@ -670,7 +671,7 @@ let mem_any_l (s : Seq.t) f =
       | None -> fail "in-any-L: procedure of %s unknown" (string_of_st t))
   | _ -> fail "in-any-L"
 
-(** in-inner-L (doc/calculus.md): with tar(t) = F in the
+(** in-inner-L (doc/qda/calculus.md): with tar(t) = F in the
     antecedent, t' in t.inner splits into t' in t.i for the lines
     i in {0, ..., n_F - 2} (no premise if n_F < 2). *)
 let mem_inner_l (s : Seq.t) f =
@@ -685,7 +686,7 @@ let mem_inner_l (s : Seq.t) f =
       | None -> fail "in-inner-L: procedure of %s unknown" (string_of_st t))
   | _ -> fail "in-inner-L"
 
-(** in-inner-R (doc/calculus.md): with tar(t) = F in the
+(** in-inner-R (doc/qda/calculus.md): with tar(t) = F in the
     antecedent, t' in t.inner follows from t' in t.i for a line
     i < n_F - 1. *)
 let mem_inner_r (s : Seq.t) f i =
@@ -698,7 +699,7 @@ let mem_inner_r (s : Seq.t) f i =
       | None -> fail "in-inner-R: procedure of %s unknown" (string_of_st t))
   | _ -> fail "in-inner-R"
 
-(** The branching rule if (Fig. 4 of [1]). The return premise has
+(** The branching rule if (Fig. 4 of Graetz 2027). The return premise has
     Q(tau.(i+1)) in the succedent: the next line is not reached (re-ret
     requires it). *)
 let if_ (s : Seq.t) (x : st) =
@@ -715,11 +716,11 @@ let if_ (s : Seq.t) (x : st) =
       | _ -> fail "if: requirements")
   | _ -> fail "if"
 
-(** pred-frame (Fig. 4 of [1]): Q(tau.#) gives Q(tau.0). *)
+(** pred-frame (Fig. 4 of Graetz 2027): Q(tau.#) gives Q(tau.0). *)
 let pred_frame (s : Seq.t) tau =
   if Seq.hasQ s (tau +/ Hash) then expand s "pred-frame" [ mkQ (tau +/ L 0) ] else fail "pred-frame"
 
-(** pred-line (Fig. 4 of [1]): Q(tau.(i+1)), @tau tar = F and
+(** pred-line (Fig. 4 of Graetz 2027): Q(tau.(i+1)), @tau tar = F and
     F[i+1] <> end give Q(tau.i). *)
 let pred_line (s : Seq.t) (x : st) =
   if not (Seq.hasQ s x) then fail "pred-line: Q missing";
@@ -730,7 +731,7 @@ let pred_line (s : Seq.t) (x : st) =
       | _ -> fail "pred-line: requirements")
   | _ -> fail "pred-line"
 
-(** pred-call (Fig. 4 of [1]): Theta_F(tau.i), F[i] = call (or repeat)
+(** pred-call (Fig. 4 of Graetz 2027): Theta_F(tau.i), F[i] = call (or repeat)
     and Q(tau.(i+1)) give Q(tau.i.#). *)
 let pred_call (s : Seq.t) tau i =
   match theta s tau i with
@@ -740,10 +741,10 @@ let pred_call (s : Seq.t) tau i =
       expand s "pred-call" [ mkQ (ti +/ Hash) ]
   | _ -> fail "pred-call: requirements"
 
-(** pred-return (Fig. 4 of [1]): with Theta_F(tau.i) and Q(tau#), the next
-    line is reached, or F[i] = ifret or F[i] = end and it is not (the
-    second premise; for other lines it closes by the description rules,
-    the program being read directly). *)
+(** pred-return (Fig. 4 of Graetz 2027): with Theta_F(tau.i) and Q(tau#), the
+    next line is reached, or F[i] = ifret or F[i] = end and it is not (the
+    second premise; for other lines it closes by the description rules, the
+    program being read directly). *)
 let pred_return (s : Seq.t) (tau : st) i =
   match theta s tau i with
   | Some p when return_of s tau <> None ->
@@ -752,11 +753,11 @@ let pred_return (s : Seq.t) (tau : st) i =
       papp s "pred-return" (Seq.add_ante [ next ] s :: (if ends then [ Seq.add_succ [ next ] s ] else []))
   | _ -> fail "pred-return"
 
-(** The closing rules (Fig. 4 of [1]): no-child (Q(tau'), tau' in tau#.any;
-    or tau' = rho.a with rho in tau.#), no-call (Q(tau'), tau' = tau.i.a or
-    tau' in tau.i.any, line i not a call or repeat), no-line (Q(tau.i),
-    Q(tau.(i+1)), F[i] = end). For tau' = rho.a, tau' in rho.any is derived
-    by in-any-R, in-a-R and tau in tau. *)
+(** The closing rules (Fig. 4 of Graetz 2027): no-child (Q(tau'), tau' in
+    tau#.any; or tau' = rho.a with rho in tau.#), no-call (Q(tau'), tau' =
+    tau.i.a or tau' in tau.i.any, line i not a call or repeat), no-line
+    (Q(tau.i), Q(tau.(i+1)), F[i] = end). For tau' = rho.a, tau' in rho.any is
+    derived by in-any-R, in-a-R and tau in tau. *)
 let closing (s : Seq.t) =
   let is_return rho = frame_of_return rho <> None in
   let not_call (rho : st) =
@@ -793,14 +794,14 @@ let closing (s : Seq.t) =
   match r with Some n -> axiom ~kind:Program s n | None -> fail "closing"
 
 (* ------------------------------------------------------------------------- *)
-(* Instances of the rewrite rules (Fig. 4 of [1])                            *)
+(* Instances of the rewrite rules (Fig. 4 of Graetz 2027)                   *)
 (* ------------------------------------------------------------------------- *)
 
 (** The replacement of the rewrite rule re-r of some row r for the basic
     term @t' z, if the requirements of the row are in the sequent. A repeat
     passes every variable by reference: re-param gives @tau.i.0 z ~>
     @tau.i z and re-arg @tau.(i+1) z ~> @tau.i# z for every z (the
-    extension, doc/calculus.md). *)
+    extension, doc/qda/calculus.md). *)
 let keep_repl (s : Seq.t) (t' : st) (z : string) : des option =
   let hasQ = Seq.hasQ s in
   let mk p = { t' with path = List.rev p } in
@@ -883,16 +884,16 @@ let keep_repl (s : Seq.t) (t' : st) (z : string) : des option =
   | None -> None
 
 (* ------------------------------------------------------------------------- *)
-(* Derived rules with a proof by hand (doc/calculus.md)                      *)
+(* Derived rules with a proof by hand (doc/qda/calculus.md)                  *)
 (* ------------------------------------------------------------------------- *)
 
 (* in-eps-L on every occurrence, and re*, arith: each application is a
    sequence of applications of the primitive rules in-eps-L, of the
    rewrite rules, and arith, whose length depends on the sequent; their
-   proofs are in doc/calculus.md. *)
+   proofs are in doc/qda/calculus.md. *)
 
-(** in-eps-L (Fig. 3 of [1]) applied to every occurrence: with x in t.eps
-    (or t in x.eps) in the antecedent, where x is a state variable not
+(** in-eps-L (Fig. 3 of Graetz 2027) applied to every occurrence: with x in
+    t.eps (or t in x.eps) in the antecedent, where x is a state variable not
     occurring in t, replace x by t everywhere else. *)
 let rep (s : Seq.t) f =
   require_ante s f "rep";
@@ -910,7 +911,7 @@ let rep (s : Seq.t) f =
 
 (** re*: the normal form of a rigid formula under the rewrite rules whose
     requirements are present. Every replacement goes to an earlier state
-    (Def. 6.1 of [1]), so this terminates. *)
+    (Def. 6.1 of Graetz 2027), so this terminates. *)
 let keep_normalizer (s : Seq.t) : form -> form =
   (* memo tables for s (the normal form depends only on the antecedent and
      the Q(tau) of the succedent): the normal forms of terms and designators, and the replacements
@@ -1038,7 +1039,7 @@ let keep_arith ?hyps ?goals ?(quick = false) (s : Seq.t) =
    minus eta(C), the premises are K, eta(Pi) and the leaves K, eta(Lj).
    This is sound because the derivation of C stays a derivation when the
    metavariables are instantiated and every sequent is extended by K
-   (doc/calculus.md, "Derived rules"): the rules used are sound for every
+   (doc/qda/calculus.md, "Derived rules"): the rules used are sound for every
    value of a metavariable, and their side conditions hold in the instance
    (eigenvariables are fresh: they are ?-names, which no sequent of a
    proof contains, or instantiated by fresh variables; logic variables are

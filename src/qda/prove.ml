@@ -292,7 +292,7 @@ let cmd =
          ([
             `S Manpage.s_description;
             `P "Proves the assertions of $(i,FILE), a QDA input file (.qda) with the program it names, by the cyclic \
-                proof search with symbolic execution (src/qda/doc/strategy.md). It lists the axioms and assumptions \
+                proof search with symbolic execution (doc/qda/strategy.md). It lists the axioms and assumptions \
                 of the file ($(b,AXIOM), $(b,ASSUMED)), then every assertion: $(b,PROVED), $(b,FAILED) (the search \
                 ended without a proof; with the limits it hit) or $(b,TIMEOUT) (not proved \
                 within the budget). The options of the group LIMITS can also be given \

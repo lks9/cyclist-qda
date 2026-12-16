@@ -1,6 +1,7 @@
-(* Programs of the language Repeat_arr (Sect. 2, Def. 2.1 and 2.2 of [1]).
+(* Programs of the language Repeat_arr (Sect. 2, Def. 2.1 and 2.2 of
+   Graetz 2027).
 
-   References [n] are those of src/qda/README.md. *)
+   References are those of doc/qda/README.md. *)
 
 open Ast
 
@@ -15,11 +16,13 @@ type stmt =
   | Call of int * arg list  (** call G(a1..am), G the number of a procedure (names) *)
   | Assign of string * term * term  (** x[e1] = e2 *)
   | IfRet of form  (** if c return *)
-  | Pass  (** pass: no effect (an extension of [1], doc/calculus.md) *)
+  | Pass
+      (** pass: no effect (an extension of Graetz 2027,
+          doc/qda/calculus.md) *)
   | Repeat
       (** repeat, only as the last line: like a call of the procedure itself
-          with every variable passed by reference (an extension of [1],
-          doc/calculus.md) *)
+          with every variable passed by reference (an extension of
+          Graetz 2027, doc/qda/calculus.md) *)
 
 type proc = {
   name : string;
@@ -46,13 +49,13 @@ let n_of p = Array.length p.body
 let stmt_at p i = if 0 <= i && i < n_of p then Some p.body.(i) else None
 
 (** A procedure declared by extern F(p1..pm) is unknown code (App. K of
-    [1]: a procedure without description of its body): its parameters are
-    known, so the rewrite rules for parameters and arguments apply at its
+    Graetz 2027: a procedure without description of its body): its parameters
+    are known, so the rewrite rules for parameters and arguments apply at its
     calls, but no program rule applies in its frames; the call need not
-    return, and its parameters are arbitrary at the return. A proved
-    assertion thus holds for every program that gives the extern
-    procedures some bodies (input, output and other unknown code are calls
-    of such procedures). [declared] means: declared with a body (fn). *)
+    return, and its parameters are arbitrary at the return. A proved assertion
+    thus holds for every program that gives the extern procedures some bodies
+    (input, output and other unknown code are calls of such procedures).
+    [declared] means: declared with a body (fn). *)
 let declared prog id = List.exists (fun p -> p.id = id) prog.procs
 
 let is_extern prog id = List.exists (fun p -> p.id = id) prog.externs

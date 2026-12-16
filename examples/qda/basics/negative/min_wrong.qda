@@ -1,9 +1,9 @@
-// Example 9 of [3] (Chapter 10): the validation of min with
-// located propositions. Every assertion is a QDA formula; the
+// The validation of min with located propositions (Graetz, Haehnle and
+// Bubel 2022). Every assertion is a QDA formula; the
 // preconditions aLb and aGb are abbreviations (not verified), aRes and bRes
 // are verified, and the implicit assertion at the termination point follows.
 //
-// References [n] are those of src/qda/README.md.
+// References are those of doc/qda/README.md.
 
 program "../min.repeat";
 

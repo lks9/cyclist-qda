@@ -1,6 +1,6 @@
 # The `Repeat_arr` Language
 
-References `[n]` refer to [../README.md](../README.md#references).
+References refer to [README.md](README.md#references).
 
 `Repeat_arr` is a minimal imperative programming language for programs verified by `cyclist qda prove` and executed by `cyclist qda run`. Programs are stored in `.repeat` files and consist of `include` directives, `extern` declarations, and procedure definitions (`fn`) in any order.
 
@@ -28,7 +28,7 @@ A `.repeat` file is composed of top-level declarations (`fn`, `extern`, and `inc
 * **Conditionals (`if ... return`):** The only branching statement is `if c return`. When `c` evaluates to true (non-zero), the procedure exits immediately and returns control to its caller; otherwise, execution continues to line `i + 1`. So a frame that returns early does not reach its last line `$`.
 * **Structured `repeat` loops:** The last line of a procedure may be `repeat` (see [calculus.md](calculus.md#the-repeat-statement-extension)). It jumps back to line `0` of the same procedure with all current variable values preserved, and returns those updated values when a subsequent iteration exits via `return`.
 
-The following complete program ([wallet.repeat](../../../examples/qda/tutorial/wallet.repeat)) illustrates a `repeat` loop (`PAY_BILLS`), a conditional helper (`CHECK_AND_PAY`), and an external procedure (`PAY`):
+The following complete program ([wallet.repeat](../../examples/qda/tutorial/wallet.repeat)) illustrates a `repeat` loop (`PAY_BILLS`), a conditional helper (`CHECK_AND_PAY`), and an external procedure (`PAY`):
 
 ```repeat
 extern PAY(amt, bal)
@@ -98,7 +98,7 @@ call CHECK_AND_PAY(amt, ref bal)
 * **Target & arity:** The target `G` must be a procedure declared by `fn` or `extern` anywhere in the program (including included files). The call must supply exactly one argument per formal parameter of `G`.
 * **Arguments are variables:** Each argument is the name of a variable, `x` or `ref x`. Expressions (`x + 1`, `5`) and array elements (`a[i]`) are syntax errors; assign them to a variable first, as `amt = bills[i]` above.
 * **Pass by value (`x`):** By default, arguments are passed by value. The callee receives a copy of the caller's entire array `x` in its corresponding parameter; any modifications the callee makes to that parameter are discarded when the callee returns.
-* **Pass by reference (`ref x`):** Prefixing an argument with `ref` passes the variable by reference (Table 1 of [1]). The callee still starts with a copy of `x`, and when the callee returns, the final state of the callee's parameter array is copied back into the caller's variable `x`.
+* **Pass by reference (`ref x`):** Prefixing an argument with `ref` passes the variable by reference (Table 1 of Grätz 2027). The callee still starts with a copy of `x`, and when the callee returns, the final state of the callee's parameter array is copied back into the caller's variable `x`.
 * **Distinct `ref` arguments:** Every `ref` argument in a single `call` statement must be a distinct variable (for example, `call F(ref x, ref x)` is a syntax error) so that return copy-back is unambiguous.
 
 ---
@@ -111,7 +111,7 @@ Procedures whose implementation is unknown, external, or supplied by a caller ar
 extern PAY(amt, bal)
 ```
 
-* **Semantics:** The parameter list is known, but the body is not (App. K of [1]: a procedure without description).
+* **Semantics:** The parameter list is known, but the body is not (App. K of Grätz 2027: a procedure without description).
 * **Call behavior:** A call to an `extern` procedure is not guaranteed to return. If it does return, its parameters hold arbitrary integer values, so any argument passed as `ref x` receives arbitrary values at every index.
 
 ---
@@ -136,7 +136,7 @@ include "wallet.repeat";
 cyclist qda run FILE... PROC [INPUT...] [--steps N] [--trace] [--seed N]
 ```
 
-`cyclist qda run` executes procedure `PROC` on concrete inputs under the operational semantics of `Exec` (Table 1 of [1]) and prints the memory of its frame upon return:
+`cyclist qda run` executes procedure `PROC` on concrete inputs under the operational semantics of `Exec` (Table 1 of Grätz 2027) and prints the memory of its frame upon return:
 
 * **Linking multiple `.repeat` files:** Pass several `.repeat` files before `PROC` to link programs together. An `extern` procedure in one file resolves to a matching `fn` body in another (such as linking a library or main program with an implementation file).
 * **Concrete inputs:** Pass scalar values (`bal=30`), single array elements (`bills[0]=10`), or full arrays starting at index `0` (`'bills=[10,25,5]'`). Every unspecified entry value at the entry of `PROC` defaults to `0`.

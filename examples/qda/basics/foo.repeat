@@ -1,4 +1,4 @@
-// foo of the TASE paper [2] (Listing 3), the translation of
+// foo of Graetz 2025, the translation of
 //
 //   fn foo() -> i32 {
 //     let mut num = 3;

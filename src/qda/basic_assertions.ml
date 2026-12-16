@@ -52,7 +52,7 @@ let relevant (s : Seq.t) =
   let keep f =
     match f with
     (* a state x in t.(any* ) of a goal: the frames below t, split by
-       Symex_prover (doc/strategy.md, "Frames below a frame") *)
+       Symex_prover (doc/qda/strategy.md, "Frames below a frame") *)
     | Mem (t1, t2, r) when t1.path = [] && (match r with RStar _ | RSeq _ -> true | _ -> false)
                            && FS.exists (fun g -> List.exists (fun (x : st) -> x.base = t1.base) (st_occ_sf g)) s.succ ->
         List.mem t2.base bases

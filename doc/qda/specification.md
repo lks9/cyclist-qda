@@ -1,6 +1,6 @@
 # QDA Specifications (`.qda` Files)
 
-References `[n]` refer to [../README.md](../README.md#references).
+References refer to [README.md](README.md#references).
 
 A `.qda` file links to a [`Repeat_arr` program](repeat.md) and states
 specifications in **Quantified Dependent Assertion Logic (QDA)**. An
@@ -130,7 +130,7 @@ and the prover proves it at every frame of `F` (as a contract, see
 
 Listed from **weakest** to **strongest** precedence:
 
-| QDA Notation [1] | ASCII Syntax | Notes |
+| QDA Notation (Grätz 2027) | ASCII Syntax | Notes |
 | :--- | :--- | :--- |
 | `φ ↔ ψ`, `φ → ψ` | `phi <-> psi`, `phi -> psi` | Logical equivalence and implication (right-associative) |
 | | `phi ? t : t'` | Conditional term (right-associative, as in C) |
@@ -165,7 +165,7 @@ Listed from **weakest** to **strongest** precedence:
 
 Listed from **strongest** to **weakest** precedence of the operators:
 
-| QDA Notation [1] | ASCII Syntax | Meaning |
+| QDA Notation (Grätz 2027) | ASCII Syntax | Meaning |
 | :--- | :--- | :--- |
 | `0`, `1`, ... | `0`, `1`, ... | Program line numbers |
 | `$` | `$` | The last line in a procedure (a tail call, `repeat` or `pass`) |
@@ -214,8 +214,8 @@ to prove it for this one (see [strategy.md](strategy.md#contracts)).
   assertion may use what is proved, assumed or read before it. Put those about
   a procedure after those of the procedures it calls.
 * **Contract or invariant:** An invariant (`[$*.0] I`, or `[3*.0] I` for
-  nested calls at line 3) is proved by induction over the iterations (Lemma
-  8.1 of [1]), also for a loop that never ends
+  nested calls at line 3) is proved by induction over the iterations (the
+  induction axiom of PDL), also for a loop that never ends
   (`examples/qda/interactive/atm.qda`), but it says nothing about the end of
   the loop. To use a loop in its caller, state its contract.
 * **What the loop does not change** must be said in `post` if the caller needs it,

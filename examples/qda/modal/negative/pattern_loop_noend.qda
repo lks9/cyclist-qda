@@ -1,12 +1,12 @@
 // NEGATIVE TEST: pattern_loop.qda without (7): LOOP may run forever, with inv at
 // each iteration, and never reach its return.
 //
-// References [n] are those of src/qda/README.md.
+// References are those of doc/qda/README.md.
 
 program "../../basics/reuse.repeat";
 
-// Corollary 3 of [2]: what holds at the return of the next iteration holds at
-// the return of this one
+// a corollary of the pattern (Graetz 2025): what holds at the return of the
+// next iteration holds at the return of this one
 define Cor3 := [any*](<$.#>inv -> <#>inv);
 
 // (5): each iteration keeps the invariant or returns with it
