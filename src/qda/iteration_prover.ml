@@ -65,7 +65,7 @@ let assume_invariants ~hyps (x : st) (s : Seq.t) k =
   in
   let invariant (s : Seq.t) ({ name = n; form = f; _ } : Lemmas.about) =
     match (f, try_ (fun () -> K.lemma s n ~st:[ (Lemmas.wv, x) ] ~lv:[])) with
-    | Imp (a, _), Some ({ prems = [ (p, _, _) ]; _ } as lemma) -> (
+    | Imp (a, _), Some ([ p ], lemma) -> (
         match try_ (fun () -> K.imp_l p (lab x f)) with
         | Some ({ prems = [ (p1, _, _); (p2, _, _) ]; _ } as imp) ->
             let q = Seq.mk (Seq.ante s) [ lab x a ] in
@@ -73,7 +73,7 @@ let assume_invariants ~hyps (x : st) (s : Seq.t) k =
               (fun d ->
                 let d = if Seq.equal q p1 then d else D.rule p1 (K.wk p1 q) [ d ] in
                 let p2' = Seq.rem_ante (lab x f) p2 in
-                (p2', fun d2 -> D.rule s lemma [ D.rule p imp [ d; (if Seq.equal p2 p2' then d2 else D.rule p2 (K.wk p2 p2') [ d2 ]) ] ]))
+                (p2', fun d2 -> lemma [ D.rule p imp [ d; (if Seq.equal p2 p2' then d2 else D.rule p2 (K.wk p2 p2') [ d2 ]) ] ]))
               (implied q)
         | _ -> None)
     | _ -> None

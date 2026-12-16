@@ -41,9 +41,8 @@ let rec add_hypotheses (s : Seq.t) (ls : (string * (string * st) list) list) (k 
   | [] -> k s
   | (n, eta) :: rest -> (
       match try_ (fun () -> K.lemma s n ~st:eta ~lv:[]) with
-      | Some ({ prems = [ (p, _, _) ]; _ } as a) -> (
-          match add_hypotheses p rest k with Some d -> Some (D.rule s a [ d ]) | None -> None)
-      | Some ({ prems = []; _ } as a) -> Some (D.axiom s a)
+      | Some ([ p ], mk) -> ( match add_hypotheses p rest k with Some d -> Some (mk [ d ]) | None -> None)
+      | Some ([], mk) -> Some (mk [])
       | _ -> add_hypotheses s rest k)
 
 (** Apply a lemma under a substitution, adding its hypotheses first. *)
@@ -52,8 +51,7 @@ let apply (s : Seq.t) name eta (k : Seq.t list -> D.t list option) : D.t option 
   let hyps = List.map (fun (n, e) -> (n, List.map (fun (x, t) -> (x, subst_st_st eta [] t)) e)) l.hyps in
   add_hypotheses s hyps (fun s' ->
       match try_ (fun () -> K.lemma s' name ~st:eta ~lv:[]) with
-      | Some a -> (
-          match k (List.map (fun (p, _, _) -> p) a.prems) with Some ds -> Some (D.rule s' a ds) | None -> None)
+      | Some (ps, mk) -> ( match k ps with Some ds -> Some (mk ds) | None -> None)
       | None -> None)
 
 (** The lemmas a derivation depends on, transitively, each before the
@@ -95,7 +93,7 @@ let specification id = List.find_opt (fun (_, (b : Plan.body_spec)) -> b.bproc =
 let specifications () = !all_specifications
 
 let rec about_return f =
-  let rec ret = function RHash -> true | RSeq (a, b) | RAlt (a, b) -> ret a || ret b | _ -> false in
+  let rec ret = function RLet Hash -> true | RSeq (a, b) | RAlt (a, b) -> ret a || ret b | _ -> false in
   match f with
   | Box (r, g) | AllB (r, _, g) | Dia (r, g) | ExB (r, _, g) -> ret r || about_return g
   | Not g | At (_, g) | ExI (_, g) | AllI (_, g) -> about_return g

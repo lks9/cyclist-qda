@@ -127,7 +127,8 @@ private types), formula normalization, `Smt`, and Cyclist's global soundness
 check:
 
 * **Strict Layer Separation:** Every rule application is tagged as *logical*,
-  *program*, or *lemma* (a proved sequent under substitution and weakening).
+  *program*, or *lemma* (a proved sequent; its instances follow by `subst`
+  and `wk`).
   The cyclic prover uses no program rule, and warns about a cyclic proof that
   contains one; `Symex_prover` makes no back-links and applies no lemmas.
 * **Acyclic Lemma Dependencies:** A lemma is registered only after its own

@@ -103,8 +103,7 @@ let rec cword (s : Seq.t) (t : st) r =
   match r with
   | REps -> Some []
   | RLet a -> Some [ a ]
-  (* tau.# is the return state in normal form; tau.$ is tau.(n_F - 1) *)
-  | RHash -> Some [ Hash ]
+  (* tau.$ is tau.(n_F - 1) *)
   | RDollar -> (
       match proc_of s t with
       | Some p -> Some [ L (n_of p - 1) ]
@@ -315,8 +314,41 @@ let axiom (s : Seq.t) rule = Option.map (D.axiom s) (try_ rule)
 (** By an axiom of logic. *)
 let by_axiom (s : Seq.t) = List.find_map (axiom s) [ (fun () -> K.id s); (fun () -> K.mem_ax s) ]
 
+(** Q(rho.a) where rho is a return state or a line that is not a call:
+    closed by no-child or no-call after a cut with rho.a in rho.any, which
+    in-any-R, in-a-R and tau in tau derive. *)
+let close_child (s : Seq.t) =
+  let childless (rho : st) =
+    K.frame_of_return rho <> None
+    || Seq.hasQ s rho
+       && (match K.split_last rho with
+          | Some (tau, L i) -> ( match K.cur_proc s tau with Some p -> K.callee_at p i = None | None -> false)
+          | _ -> false)
+  in
+  FS.elements s.ante
+  |> List.find_map (fun f ->
+         match destQ f with
+         | Some t' -> (
+             match K.split_last t' with
+             | Some (rho, a) when childless rho && not (FS.mem (Mem (t', rho, RAny)) s.ante) ->
+                 let m = Mem (t', rho, RAny) in
+                 try_ (fun () ->
+                     let s2 = Seq.add_ante [ m ] s in
+                     let close = D.axiom s2 (K.closing s2) in
+                     let s1 = Seq.add_succ [ m ] s in
+                     let d1 =
+                       D.by1 s1 (K.mem_r ~letter:a s1 m) (fun p ->
+                           D.by1 p (K.mem_r p (Mem (t', rho, RLet a))) (fun q -> D.axiom q (K.mem_r q (Mem (t', t', REps)))))
+                     in
+                     D.rule s (K.cut s m) [ d1; close ])
+             | _ -> None)
+         | None -> None)
+
 (** By an axiom of logic or the closing rules. *)
-let close_trivial (s : Seq.t) = match by_axiom s with Some d -> Some d | None -> axiom s (fun () -> K.closing s)
+let close_trivial (s : Seq.t) =
+  match by_axiom s with
+  | Some d -> Some d
+  | None -> ( match axiom s (fun () -> K.closing s) with Some d -> Some d | None -> close_child s)
 
 (** What is known about the values at the states of s is enough: by an axiom, or
     one question to Z3 about the plain formulas (0 < @w.# x), also whether they
@@ -450,8 +482,8 @@ let invertible (s : Seq.t) : K.app option =
               x in t.a.eps (in-a-L), then x replaced by t.a (in-eps-L) *)
            | Mem (_, _, RAny) -> try_ (fun () -> K.mem_any_l s f)
            | Mem (_, _, RInner) -> try_ (fun () -> K.mem_inner_l s f)
-           (* a return state or last line: in-o-L, then in-eps-L *)
-           | Mem ({ base = SV _; path = [] }, _, (RHash | RDollar)) -> try_ (fun () -> K.mem_o_l s f)
+           (* a last line: in-$-L, then in-eps-L *)
+           | Mem ({ base = SV _; path = [] }, _, RDollar) -> try_ (fun () -> K.mem_o_l s f)
            | Mem ({ base = SV _; path = [] }, _, RLet _) -> try_ (fun () -> K.mem_l s f)
            | Mem ({ base = SV _; path = [] }, _, RSeq _) when Seq.hasQ s (List.hd (st_occ_sf f)) ->
                try_ (fun () -> K.mem_l ~fresh:(fresh s "m") s f)
@@ -524,7 +556,7 @@ let hyp_goals (s : Seq.t) =
           FS.fold
             (fun f acc ->
               match f with
-              | Mem ({ base; path = [] }, t, r) when base = g.base && r <> RHash -> (
+              | Mem ({ base; path = [] }, t, r) when base = g.base && r <> RLet Hash -> (
                   match cword s t r with
                   | Some w -> st_append (st_append t w) g.path :: acc
                   | None -> if exact then acc else (t +/ L 0) :: acc)
@@ -858,7 +890,7 @@ let next_step (s : Seq.t) (unroll : st list) : K.app option =
           | Some a -> Some a
           | None ->
           match try_ (fun () -> K.step_forward s x) with
-          | Some a when a.name = "tar" -> Some a
+          | Some a when a.name = "tar" || a.name = "tar-rep" -> Some a
           | Some a when (not at_goal) || (a.name = "frame" && entered_frame) -> Some a
           | _ -> None))
       states
@@ -870,8 +902,11 @@ let next_step (s : Seq.t) (unroll : st list) : K.app option =
         match try_ (fun () -> K.pred_line s x) with
         | Some a -> Some a
         | None -> (
-            (* pred-call for x = tau.(i+1) after a call in tau.i *)
+            (* pred-call for x = tau.i+ after a call or repeat in tau.i:
+               tau.(i+1), or tau.# after a repeat in the last line *)
             match K.split_last x with
+            | Some (tau, Hash) -> (
+                match K.cur_proc s tau with Some p -> try_ (fun () -> K.pred_call s tau (Program.n_of p - 1)) | None -> None)
             | Some (tau, a) -> (
                 match K.line_of s tau a with
                 | Some i1 when i1 >= 1 -> try_ (fun () -> K.pred_call s tau (i1 - 1))
@@ -886,7 +921,7 @@ let next_step (s : Seq.t) (unroll : st list) : K.app option =
         match K.split_last x with
         | Some (tau, L i)
           when K.return_of s tau <> None
-               && (not (Seq.hasQ s (K.line_st s tau (i + 1))))
+               && (not (Seq.hasQ s (K.next_st s tau i)))
                (* a call whose return is not known (a summarized frame) *)
                && K.return_of s x = None
                && (match K.cur_proc s tau with Some p -> K.callee_at p i <> None | None -> false) -> (
@@ -931,7 +966,7 @@ let next_if (s : Seq.t) (unroll : st list) =
           || iterations s x > !max_iterations
           (* decided on this branch: it returned *)
           || (match K.split_last x with
-              | Some (tau, L i) -> K.succQ s (K.line_st s tau (i + 1))
+              | Some (tau, L i) -> K.succQ s (tau +/ L (i + 1))
               | _ -> false)
         then None
          else
@@ -987,7 +1022,7 @@ let rec se (unroll : st list) (s : Seq.t) : D.t option =
             (fun z ->
               Seq.hasQ s (z +/ L 0) && (not (List.mem z unroll)) && K.return_of s z = None
               (* nor the state after the call z = tau.i in the caller *)
-              && (match K.split_last z with Some (tau, L i) -> not (Seq.hasQ s (K.line_st s tau (i + 1))) | _ -> true)
+              && (match K.split_last z with Some (tau, L i) -> not (Seq.hasQ s (K.next_st s tau i)) | _ -> true)
               && match K.cur_proc s z with Some p -> not (Plan.loops p) | None -> false)
             (hyp_frames s)
         in

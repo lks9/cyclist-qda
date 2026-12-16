@@ -175,10 +175,10 @@ let assume_variants m x facts (s : Seq.t) k =
           | Imp (a, b) -> (
               let q = Seq.mk facts [ lab x b ] in
               match try_ (fun () -> K.lemma q n ~st:[ (Lemmas.wv, x) ] ~lv:[]) with
-              | Some ({ prems = [ (p, _, _) ]; _ } as l) ->
+              | Some ([ p ], l) ->
                   Option.bind (try_ (fun () -> K.imp_l p (lab x f))) (fun i ->
                       all p i (fun p -> by_axiom p |? fun () -> Basic_assertions.prove { p with succ = FS.singleton (lab x a) } |> fun d -> Option.bind d (fun d -> weaken p d.D.seq (fun _ -> Some d)))
-                      |> Option.map (fun d -> (lab x b, q, D.rule q l [ d ])))
+                      |> Option.map (fun d -> (lab x b, q, l [ d ])))
               | _ -> None)
           | _ -> None
         in
@@ -259,12 +259,12 @@ let by_contracts ~(own : st) =
                      List.find_map
                        (fun cn ->
                          match if List.mem (cn, Some x) used || List.mem (cn, None) used then None else try_ (fun () -> K.lemma s cn ~st:[ (Lemmas.wv, x) ] ~lv:[]) with
-                         | Some ({ prems = [ (p1, _, _) ]; _ } as a1) -> (
+                         | Some ([ p1 ], a1) -> (
                              match FS.elements (FS.diff p1.ante s.ante) with
-                             | [ h ] when FS.mem h s.succ -> Option.map (fun d -> D.rule s a1 [ d ]) (by_axiom p1)
+                             | [ h ] when FS.mem h s.succ -> Option.map (fun d -> a1 [ d ]) (by_axiom p1)
                              | [ (Lab (_, Imp _) as h) ] -> (
                                  match try_ (fun () -> K.imp_l p1 h) with
-                                 | Some a2 -> Option.map (fun d -> D.rule s a1 [ d ]) (all p1 a2 (fun p -> go ((cn, if FS.equal p.succ p1.succ then Some x else None) :: used) p))
+                                 | Some a2 -> Option.map (fun d -> a1 [ d ]) (all p1 a2 (fun p -> go ((cn, if FS.equal p.succ p1.succ then Some x else None) :: used) p))
                                  | None -> None)
                              | _ -> None)
                          | _ -> None)
@@ -275,12 +275,13 @@ let by_contracts ~(own : st) =
       by_contract ()
       |? fun () ->
       (* the invertible steps *)
+      let app f = Option.map (of_app s) (try_ f) in
       let step =
         FS.elements s.succ
         |> List.find_map (function
-             | Lab (_, Imp _) as g -> try_ (fun () -> K.imp_r s g)
-             | Lab (_, And _) as g -> try_ (fun () -> K.prop_r s g)
-             | Lab (t, (ExB (RLet (L 0), _, _) | Dia (RLet (L 0), _))) as g when Seq.hasQ s (t +/ L 0) -> try_ (fun () -> K.witness_r s g (t +/ L 0))
+             | Lab (_, Imp _) as g -> app (fun () -> K.imp_r s g)
+             | Lab (_, And _) as g -> app (fun () -> K.prop_r s g)
+             | Lab (t, (ExB (RLet (L 0), _, _) | Dia (RLet (L 0), _))) as g when Seq.hasQ s (t +/ L 0) -> app (fun () -> K.witness_r s g (t +/ L 0))
              | Lab (t, (ExB (RLet (L 0), _, _) | Dia (RLet (L 0), _))) -> (
                  (* Q(t.0), the witness, by a basic dependent
                     assertion (rule frame) *)
@@ -290,17 +291,17 @@ let by_contracts ~(own : st) =
                      | Some n -> try_ (fun () -> K.lemma s n ~st:[] ~lv:[])
                      | None -> None)
                  | None -> None)
-             | Lab (_, Box _) as g -> try_ (fun () -> K.binder_r ~fresh:(fresh s "r") s g)
+             | Lab (_, Box _) as g -> app (fun () -> K.binder_r ~fresh:(fresh s "r") s g)
              | _ -> None)
         |> fun o ->
         o
         |? fun () ->
         FS.elements s.ante
         |> List.find_map (function
-             | Lab (_, (And _ | Not _)) as g when not (Ast.is_rigid_sf g) -> try_ (fun () -> K.prop_l s g)
+             | Lab (_, (And _ | Not _)) as g when not (Ast.is_rigid_sf g) -> app (fun () -> K.prop_l s g)
              | _ -> None)
       in
-      match step with Some a -> all s a (go used) | None -> None
+      match step with Some st -> all_of st (go used) | None -> None
   in
   go
 

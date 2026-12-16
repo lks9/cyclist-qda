@@ -37,10 +37,11 @@ let () =
   K.assume_lemma "L" (Seq.mk [] [ a ]);
   let s = Seq.mk [ a ] [ b ] in
   accepts "lemma rule with its conclusion in Gamma" (fun () ->
-      let app = D.lemma s "L" ~st:[] ~lv:[] in
-      match app.prems with
-      | [ (p, _, _) ] when Seq.equal p s -> ()
+      match D.lemma s "L" ~st:[] ~lv:[] with
+      | [ p ], _ when Seq.equal p s -> ()
       | _ -> K.fail "the premise is not the conclusion");
+  rejects "the lemma closes only its own sequent" (fun () -> K.lemma (Seq.mk [ b ] [ a ]) "L");
+  accepts "an instance of the lemma by wk (Deriv.lemma)" (fun () -> ignore (Deriv.lemma (Seq.mk [ b ] [ a; b ]) "L" ~st:[] ~lv:[]));
   rejects "the old lemma rule (no premise) as a schema without premises" (fun () ->
       let d = K.meta_sf "?D0" in
       K.make_schema "bad lemma" ~conc:(Seq.mk [ d ] []) ~prems:[]
@@ -49,7 +50,7 @@ let () =
       let d = K.meta_sf "?D0" in
       let sc = K.make_schema "bad lemma" ~conc:(Seq.mk [ d ] []) ~prems:[] K.PLeaf in
       let e = { K.no_inst with i_sf = [ ("?D0", a) ] } in
-      K.apply sc e s [ K.lemma_ax s "L" ~st:[] ~lv:[] ]);
+      K.apply sc e s [ K.lemma (Seq.mk [] [ a ]) "L" ]);
 
   (* derivations of schemas *)
   rejects "a rule applied to another node" (fun () ->
@@ -144,38 +145,32 @@ let () =
   check "nothing in a frame of an extern procedure (no program rule)" None (K.keep_repl s_pos (t0 +/ L 1) "x");
   report (K.return_of (Seq.mk (List.filter (fun f -> f <> mkQ ret0) base) []) t0 = None) "a return state needs Q" "";
 
-  (* repeat: a call of H itself with every variable by reference *)
+  (* repeat: re-rep at the entry of the iteration, re-rep-ret after it *)
   let h = sv "h" in
   let h2 = h +/ L 2 in
   let hb = [ K.tar_eq h 3; mkQ h2; mkQ (h2 +/ L 0); mkQ (h2 +/ Hash); mkQ (h +/ Hash) ] in
   let s_h = Seq.mk hb [] in
-  check "the iteration starts with the values of the repeat line (re-param)" (Some (DAt (h2, "i"))) (K.keep_repl s_h (h2 +/ L 0) "i");
+  check "the iteration starts with the values of the repeat line (re-rep)" (Some (DAt (h2, "i"))) (K.keep_repl s_h (h2 +/ L 0) "i");
   check "every variable at the repeat line, also one H does not mention" (Some (DAt (h2, "k"))) (K.keep_repl s_h (h2 +/ L 0) "k");
-  check "after the repeat, every variable has its value at the return of the iteration (re-arg)" (Some (DAt (h2 +/ Hash, "i")))
+  check "after the repeat, every variable has its value at the return of the iteration (re-rep-ret)" (Some (DAt (h2 +/ Hash, "i")))
     (K.keep_repl s_h (h +/ Hash) "i");
-  accepts "tar at the repeat line: the target is H" (fun () ->
+  accepts "tar-rep at the repeat line: the target is H" (fun () ->
       let a = K.step_forward (Seq.mk [ K.tar_eq h 3; mkQ h2 ] []) h2 in
       match a.prems with
-      | [ (p, _, _) ] when FS.mem (K.tar_eq h2 3) p.ante -> ()
-      | _ -> K.fail "no @h.2 tar = H");
-  accepts "in-#-L: the return state of a frame is h.#" (fun () ->
-      let f = Mem (rho, h, RHash) in
-      let a = K.mem_o_l (Seq.mk [ f ] []) f in
-      match a.prems with
-      | [ (p, _, _) ] when FS.mem (Mem (rho, h +/ Hash, REps)) p.ante -> ()
-      | _ -> K.fail "no rho in h.#.eps");
+      | [ (p, _, _) ] when FS.mem (K.tar_eq h2 3) p.ante && a.name = "tar-rep" -> ()
+      | _ -> K.fail "no @h.2 tar = H by tar-rep");
   accepts "in-$-L: the last line of a frame is h.$" (fun () ->
       let f = Mem (rho, h, RDollar) in
       let a = K.mem_o_l (Seq.mk [ f ] []) f in
       match a.prems with
       | [ (p, _, _) ] when FS.mem (Mem (rho, h +/ Dollar, REps)) p.ante -> ()
       | _ -> K.fail "no rho in h.$.eps");
-  accepts "tar-norm: with tar(h) = H, h.3 is h.# and h.$ is h.2" (fun () ->
+  accepts "tar-norm: with tar(h) = H, h.$ is h.2" (fun () ->
       let a = K.tar_norm (Seq.mk [ K.tar_eq h 3; mkQ (h +/ L 3); mkQ (h +/ Dollar +/ L 0) ] []) in
       match a.prems with
-      | [ (p, _, _) ] when FS.mem (mkQ (h +/ Hash)) p.ante && FS.mem (mkQ (h2 +/ L 0)) p.ante -> ()
+      | [ (p, _, _) ] when FS.mem (mkQ (h +/ L 3)) p.ante && FS.mem (mkQ (h2 +/ L 0)) p.ante -> ()
       | _ -> K.fail "not in normal form");
-  rejects "tar-norm: h.# and h.3 are not related without tar(h)" (fun () -> K.tar_norm (Seq.mk [ mkQ (h +/ L 3); mkQ (h +/ Hash) ] []));
+  rejects "tar-norm: h.3 is not h.#, also with tar(h) = H" (fun () -> K.tar_norm (Seq.mk [ K.tar_eq h 3; mkQ (h +/ L 3); mkQ (h +/ Hash) ] []));
   (* in-any* (extension): below a state below h is below h *)
   let below = Mem (x, h, RStar (RLet (L 3))) and yx = Mem (h2, x, RStar RAny) in
   accepts "in-any*: x in h.3*, y in x.(any*) give y in h.(any*)" (fun () ->
@@ -211,7 +206,9 @@ let () =
       let f = Lab (h, Nom x) in
       let a = K.nom (Seq.mk [] [ f ]) f in
       match a.prems with [ (p, _, _) ] when FS.mem (Mem (x, h, REps)) p.succ -> () | _ -> K.fail "not rewritten");
-  rejects "free: h.# and h.3 are not distinct without tar(h)" (fun () -> K.free (Seq.mk [ Mem (h +/ Hash, h +/ L 3, REps) ] []));
+  accepts "free: h.# and h.3 are distinct (# is a letter)" (fun () -> K.free (Seq.mk [ Mem (h +/ Hash, h +/ L 3, REps) ] []));
+  rejects "free: h.$ and h.3 are not distinct without tar(h)" (fun () -> K.free (Seq.mk [ Mem (h +/ Dollar, h +/ L 3, REps) ] []));
+  accepts "free: h.$ and h.# are distinct" (fun () -> K.free (Seq.mk [ Mem (h +/ Dollar, h +/ Hash, REps) ] []));
   (* tau.# denotes a word for every tau: a cut may bring it in *)
   let pxr = Lab (x +/ Hash, Cmp (Le, Var ("i", Num 0), Num 0)) in
   accepts "cut: @x.# i <= 0" (fun () -> K.cut (Seq.mk [] [ a ]) pxr);
@@ -225,6 +222,30 @@ let () =
       | [ (p, _, _) ] when FS.mem (mkQ (h +/ Hash)) p.ante -> ()
       | _ -> K.fail "not the return state");
       if K.keep_repl s (h +/ Hash) "i" <> Some (DAt (h +/ L 1, "i")) then K.fail "other values");
+  (* the rules of Fig. 4 at F: 0 if, 1 call, 2 the end *)
+  let fig4 () = K.prog := Parse.parse_program_string "fn F(i)\n  0 if i <= 0 return\n  1 call F(i)\n" in
+  let tf = K.tar_eq h 1 in
+  accepts "pred-line without tar(h)" (fun () -> fig4 (); ignore (K.pred_line (Seq.mk [ mkQ (h +/ L 2) ] []) (h +/ L 2)));
+  accepts "no-line: h.3 after the end" (fun () -> fig4 (); K.closing (Seq.mk [ tf; mkQ (h +/ L 2); mkQ (h +/ L 3) ] []));
+  accepts "no-child: x in h.#.any" (fun () -> fig4 (); K.closing (Seq.mk [ mkQ x; Mem (x, h +/ Hash, RAny) ] []));
+  rejects "no-child: not Q(h.#.0) alone" (fun () -> fig4 (); K.closing (Seq.mk [ mkQ (h +/ Hash +/ L 0) ] []));
+  accepts "no-call: x in h.0.any at an if" (fun () -> fig4 (); K.closing (Seq.mk [ tf; mkQ (h +/ L 0); mkQ x; Mem (x, h +/ L 0, RAny) ] []));
+  rejects "no-call: not at a call" (fun () -> fig4 (); K.closing (Seq.mk [ tf; mkQ (h +/ L 1); mkQ x; Mem (x, h +/ L 1, RAny) ] []));
+  accepts "pred-return at the end: two premises" (fun () ->
+      fig4 ();
+      if List.length (K.pred_return (Seq.mk [ tf; mkQ (h +/ L 2); mkQ (h +/ Hash) ] []) h 2).prems <> 2 then K.fail "one premise");
+  accepts "return after the call in line 1: Q(h.2)" (fun () ->
+      fig4 ();
+      match (K.return_ (Seq.mk [ tf; mkQ (h +/ L 1); mkQ (h +/ L 1 +/ Hash) ] []) (h +/ L 1 +/ Hash)).prems with
+      | [ (p, _, _) ] when FS.mem (mkQ (h +/ L 2)) p.ante -> ()
+      | _ -> K.fail "not h.2");
+  rejects "return: not at an if" (fun () -> fig4 (); K.return_ (Seq.mk [ tf; mkQ (h +/ L 0); mkQ (h +/ L 0 +/ Hash) ] []) (h +/ L 0 +/ Hash));
+  accepts "re-ret at the if in line 0" (fun () ->
+      fig4 ();
+      if K.keep_repl (Seq.mk [ tf; mkQ (h +/ L 0); mkQ (h +/ Hash) ] [ mkQ (h +/ L 1) ]) (h +/ Hash) "i" <> Some (DAt (h +/ L 0, "i")) then K.fail "no re-ret");
+  accepts "no re-ret at the call in line 1" (fun () ->
+      fig4 ();
+      if K.keep_repl (Seq.mk [ tf; mkQ (h +/ L 1); mkQ (h +/ Hash) ] [ mkQ (h +/ L 2) ]) (h +/ Hash) "i" <> None then K.fail "re-ret at a call");
   let body s = match (Parse.parse_program_string s).procs with p :: _ -> Array.to_list p.body | [] -> [] in
   let same what a b = report (match (body a, body b) with x, y -> x = y | exception Parse.Parse_error _ -> false) what "" in
   let ends what s n =
@@ -247,12 +268,11 @@ let () =
   rejected "the label $ at a call" "fn F(x)\n  $ call F(x)\n";
   rejected "pass is no statement" "fn F(x)\n  0 pass\n";
 
-  (* in-o-R at a frame of unknown code: u.$ is in u.$ and u.# in u.#, as
-     every procedure has a last line; not without tar(u) *)
+  (* in-$-R at a frame of unknown code: u.$ is in u.$, as every procedure
+     has a last line; not without tar(u) *)
   let unknown () = K.prog := Parse.parse_program_string "extern U(x)\nfn F(x)\n  0 call U(x)\n" in
   let in_o_r o a tars = let f = Mem (h +/ a, h, o) in K.mem_o_r (Seq.mk tars [ f ]) f in
   accepts "in-$-R: h.$ in h.$ for unknown code" (fun () -> unknown (); in_o_r RDollar Dollar [ K.tar_eq h 2 ]);
-  accepts "in-#-R: h.# in h.# for unknown code" (fun () -> unknown (); in_o_r RHash Hash [ K.tar_eq h 2 ]);
   (* it is logical if no line number is read from the program *)
   let kind what k t' =
     accepts what (fun () ->

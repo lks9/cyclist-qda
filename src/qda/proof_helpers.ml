@@ -42,6 +42,15 @@ let by_axiom (s : Seq.t) = match Symex_prover.by_axiom s with Some d when not (D
 (** The rule [a], all its premises proved by [k]. *)
 let all (s : Seq.t) a k = rule s a (fun _ -> k)
 
+(** A step as its premises and the derivation from theirs: a rule, or a
+    lemma (Derived.lemma). *)
+let of_app (s : Seq.t) (a : K.app) = (List.map (fun (p, _, _) -> p) a.prems, D.rule s a)
+
+(** The step, all its premises proved by [k]. *)
+let all_of ((ps, mk) : Seq.t list * (D.t list -> D.t)) k =
+  let rec go ds = function [] -> Some (mk (List.rev ds)) | p :: ps -> Option.bind (k p) (fun d -> go (d :: ds) ps) in
+  go [] ps
+
 (** The rule [rule] at [s], if it applies, its premises proved by [k]. *)
 let step_by (s : Seq.t) rule k = match try_ (fun () -> rule s) with Some a -> all s a k | None -> None
 

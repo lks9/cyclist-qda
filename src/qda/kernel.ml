@@ -18,12 +18,13 @@
    Every application has a kind:
    - [Logical]: the structural, logical and arithmetic rules (Fig. 2 of
      Graetz 2027), the membership, label and binder rules (Fig. 3), of those
-     for # and $ (Fig. 4) in-o-L, and in-o-R for a state written tau.o, the
+     for $ (App. I) in-$-L, and in-$-R for a state written tau.$, the
      definitions, and the rules derived from them;
    - [Program]: the program rules (Fig. 4): symbolic execution rules
      (forward and backward, branching, among them in-any-L, and closing) and
      rewrite rules (re-r); and re*, arith;
-   - [Lemma n]: the proved sequent n under a substitution, with weakening.
+   - [Lemma n]: the proved sequent n (its instances by subst and wk,
+     Deriv.lemma).
    The cyclic prover (Assertion_prover) may only use [Logical] and [Lemma], the
    symbolic execution prover (Symex_prover) only [Logical] and [Program].
 
@@ -111,10 +112,10 @@ let tp_rule (conc : Seq.t) (prem : Seq.t) =
 (* Well-formed sequents (doc/qda/calculus.md)                                *)
 (* ------------------------------------------------------------------------- *)
 
-(** tau.# and tau.$ denote words for every tau (doc/qda/calculus.md): tau.n_F
-    and tau.(n_F - 1) if tau is a frame of F (n_F >= 1 for $), otherwise
-    words tau.k, tau.k' chosen by the structure. So no rule needs a condition on the terms it brings in, and
-    no rule may rely on the choice. *)
+(** tau.$ denotes a word for every tau (doc/qda/calculus.md): tau.(n_F - 1)
+    if tau is a frame of F (n_F >= 1), otherwise a word tau.k chosen by the
+    structure. So no rule needs a condition on the terms it brings in, and no
+    rule may rely on the choice. *)
 
 let mk_app ?(kind = Logical) conc name prems =
   { conc; name; kind; prems = List.map (fun p -> let a, pr = tp_rule conc p in (p, a, pr)) prems; nest = true; eig = [] }
@@ -389,10 +390,11 @@ let free (s : Seq.t) =
       (function
         | Mem (t1, t2, REps) -> (
             match (List.rev t1.path, List.rev t2.path) with
-            (* two numeric last letters; tau.# and tau.$ stand for numbers
-               that depend on the frame (doc/qda/calculus.md) *)
-            | L i :: _, L j :: _ -> i <> j
-            | _ :: _, _ :: _ -> false
+            (* two letters of Sigma = N u {#}; tau.$ stands for a number
+               that depends on the frame (doc/qda/calculus.md) *)
+            | Dollar :: _, b :: _ -> b = Hash
+            | a :: _, Dollar :: _ -> a = Hash
+            | a :: _, b :: _ -> a <> b
             | _ :: _, [] -> t2.base = Eps
             | _ -> false)
         | _ -> false)
@@ -439,20 +441,14 @@ let mem_r ?mu ?letter (s : Seq.t) f =
 (* Lemmas                                                                    *)
 (* ------------------------------------------------------------------------- *)
 
-(** A proved sequent G => D under a substitution (subst and wk): closes
-    Gamma => Delta if G eta is contained in Gamma and D eta in Delta. The
-    substitution replaces state variables by state terms and logic
-    variables by rigid terms. *)
-let lemma_ax (s : Seq.t) name ~st ~lv =
-  match find_lemma name with
-  | None -> fail "lemma %s is not proved" name
-  | Some l ->
-      List.iter (fun (_, t) -> if not (rigid_witness t) then fail "lemma %s: substituted term not rigid" name) lv;
-      let inst = Seq.subst ~st ~lv l.lseq in
-      if not (Seq.subset inst s) then fail "lemma %s: not an instance" name;
-      (* subst (after wk with the Q atoms) and wk *)
-      if not (subst_q_ok s.ante (Seq.state_vars l.lseq) st) then fail "lemma %s: Q of a substituted state term missing" name;
-      axiom ~kind:(Lemma name) s ("lemma " ^ name)
+(** The sequent of a proved lemma. *)
+let lemma_seq name = match find_lemma name with Some l -> l.lseq | None -> fail "lemma %s is not proved" name
+
+(** A proved lemma: its sequent, without premises. An instance in another
+    sequent follows by subst and wk (Deriv.lemma). *)
+let lemma (s : Seq.t) name =
+  if not (Seq.equal s (lemma_seq name)) then fail "lemma %s: another sequent" name;
+  axiom ~kind:(Lemma name) s ("lemma " ^ name)
 
 (* ------------------------------------------------------------------------- *)
 (* Program rules (Fig. 4 of Graetz 2027)                                    *)
@@ -474,7 +470,7 @@ let tar_of (s : Seq.t) tau =
 
 (** The procedure F of the frame tau, if @tau tar = F is in the antecedent
     and F is declared: then End_F(n) holds for n = n_F (the program is read
-    directly, Appendix I of Graetz 2027). *)
+    directly, App. I of Graetz 2027). *)
 let cur_proc (s : Seq.t) tau =
   match tar_of s tau with Some id when declared !prog id -> Some (find_proc !prog id) | _ -> None
 
@@ -493,37 +489,39 @@ let expand (s : Seq.t) name adds =
 
 let split_last (tau : st) = match List.rev tau.path with a :: r -> Some ({ tau with path = List.rev r }, a) | [] -> None
 
-(** The state tau.i of line i of the frame tau, written tau.# for i = n_F
-    if the procedure F of tau is known (the normal form, [norm_letters]). *)
-let line_st (s : Seq.t) tau i = match cur_proc s tau with Some p when i = n_of p -> tau +/ Hash | _ -> tau +/ L i
+(** The state tau.i+ after line i of a frame tau of F = p (Fig. 4 of
+    Graetz 2027): tau.# after a repeat or the end, tau.(i+1) otherwise. *)
+let next_of (p : proc) tau i = match stmt_at p i with Some (Repeat | End) -> tau +/ Hash | _ -> tau +/ L (i + 1)
+
+(** The state after line i of the frame tau: tau.i+ if the procedure of tau
+    is known, tau.(i+1) otherwise. *)
+let next_st (s : Seq.t) tau i = match cur_proc s tau with Some p -> next_of p tau i | None -> tau +/ L (i + 1)
 
 (** Theta_F(tau.i) with F = p: Q(tau.i) and @tau tar = F. *)
-let theta (s : Seq.t) tau i = match cur_proc s tau with Some p when Seq.hasQ s (line_st s tau i) -> Some p | _ -> None
+let theta (s : Seq.t) tau i = match cur_proc s tau with Some p when Seq.hasQ s (tau +/ L i) -> Some p | _ -> None
 
-(** The line of the letter [a] after the frame tau: i for i, n_F for #
-    and n_F - 1 for $ (if the procedure F of tau is known; n_F >= 1). *)
+(** The line of the letter [a] after the frame tau: i for i and n_F - 1 for
+    $ (if the procedure F of tau is known; n_F >= 1); # is no line. *)
 let line_of (s : Seq.t) tau a =
   match a with
   | L i -> Some i
-  | Hash -> Option.map n_of (cur_proc s tau)
+  | Hash -> None
   | Dollar -> Option.map (fun p -> n_of p - 1) (cur_proc s tau)
 
 (** The return state tau# in Req (Fig. 4 of Graetz 2027): the state term tau.#
-    (tau.n_F, doc/qda/calculus.md) if Q(tau.#) is in the antecedent. *)
+    if Q(tau.#) is in the antecedent. *)
 let return_of (s : Seq.t) tau = if Seq.hasQ s (tau +/ Hash) then Some (tau +/ Hash) else None
 
 (** A return state: tau.# for a frame tau. *)
 let frame_of_return (rho : st) = match split_last rho with Some (tau, Hash) -> Some tau | _ -> None
 
-(** Line i of the procedure of tau: a call or a repeat (the extension: a
-    call of the procedure itself with every variable by reference,
-    doc/qda/calculus.md). *)
+(** The procedure called (or repeated) at line i. *)
 let callee_at (p : proc) i = match stmt_at p i with Some (Call (g, _)) -> Some g | Some Repeat -> Some p.id | _ -> None
 
 (** The forward symbolic execution rules (Fig. 4 of Graetz 2027) for the state
     [x], with Q(x) in the antecedent: frame (if @x tar = G is known),
     otherwise the rule for x as a line tau.i of F: assign (also for the end),
-    or tar at a call (for a repeat, with target F). *)
+    tar at a call, tar-rep at a repeat. *)
 let step_forward (s : Seq.t) (x : st) =
   if not (Seq.hasQ s x) then fail "step: Q(%s) missing" (string_of_st x);
   match tar_of s x with
@@ -537,24 +535,22 @@ let step_forward (s : Seq.t) (x : st) =
           | Some p -> (
               let i = match line_of s tau a with Some i -> i | None -> -1 in
               match stmt_at p i with
-              | Some (Assign _ | End) -> expand s "assign" [ mkQ (line_st s tau (i + 1)) ]
+              | Some (Assign _ | End) -> expand s "assign" [ mkQ (next_of p tau i) ]
               | Some (Call (g, _)) -> expand s "tar" [ tar_eq x g ]
-              | Some Repeat -> expand s "tar" [ tar_eq x p.id ]
+              | Some Repeat -> expand s "tar-rep" [ tar_eq x p.id ]
               | Some (IfRet _) -> fail "step: if is a branching rule"
-              | None -> fail "step: line %d is the end" i)))
+              | None -> fail "step: %s is no line" (string_of_st x))))
 
-(** return (Fig. 4 of Graetz 2027): Q(tau.i#) gives Q(tau.(i+1)), for the
-    return state [rho] = tau.i.# of the frame tau.i. *)
+(** return (Fig. 4 of Graetz 2027): Theta_F(tau.i), a call or a repeat in
+    line i, and Q(tau.i#) give Q(tau.i+), for the return state [rho] =
+    tau.i.# of the frame tau.i. *)
 let return_ (s : Seq.t) (rho : st) =
   if not (Seq.hasQ s rho) then fail "return: Q(%s) missing" (string_of_st rho);
   let r =
-    match frame_of_return rho with
-    | Some t -> (
-        match split_last t with
-        | Some (tau, a) -> (
-            match line_of s tau a with
-            | Some i when not (Seq.hasQ s (line_st s tau (i + 1))) -> Some (line_st s tau (i + 1))
-            | _ -> None)
+    match Option.bind (frame_of_return rho) split_last with
+    | Some (tau, a) -> (
+        match line_of s tau a with
+        | Some i -> ( match theta s tau i with Some p when callee_at p i <> None -> Some (next_of p tau i) | _ -> None)
         | None -> None)
     | None -> None
   in
@@ -568,53 +564,45 @@ let root (s : Seq.t) =
 let tar_q (s : Seq.t) tau =
   match tar_of s tau with Some _ -> expand s "tar-Q" [ mkQ tau ] | None -> fail "tar-Q"
 
-(** n_o for o in {#, $}: n_# = n, n_$ = n - 1. *)
-let n_o o n = match o with RHash -> n | _ -> n - 1
-
-(** The letter of o in {#, $} in state terms. *)
-let letter_o = function RHash -> Hash | _ -> Dollar
-
-(** in-o-L (Fig. 4 of Graetz 2027) for o in {#, $}: tau' in tau.o gives tau'
-    in tau.o.eps, with the abbreviation tau.o of tau.n_o (doc/qda/calculus.md;
-    tau.o is the only element of tau.o, if any). *)
+(** in-$-L (App. I of Graetz 2027): tau' in tau.$ gives tau' in tau.$.eps,
+    with the abbreviation tau.$ of tau.(n_F - 1) (doc/qda/calculus.md;
+    tau.$ is the only element of tau.$, if any). *)
 let mem_o_l (s : Seq.t) f =
-  require_ante s f "in-o-L";
+  require_ante s f "in-$-L";
   match f with
-  | Mem (t', tau, ((RHash | RDollar) as o)) -> (
-      let name = "in-" ^ string_of_rel o ^ "-L" in
-      mk_app s name [ Seq.add_ante [ Mem (t', tau +/ letter_o o, REps) ] (Seq.rem_ante f s) ])
-  | _ -> fail "in-o-L"
+  | Mem (t', tau, RDollar) -> mk_app s "in-$-L" [ Seq.add_ante [ Mem (t', tau +/ Dollar, REps) ] (Seq.rem_ante f s) ]
+  | _ -> fail "in-$-L"
 
-(** in-o-tar (Fig. 4 of Graetz 2027): tau' in tau.o splits on the procedure of
-    the frame tau, @tau tar = G for every G in Proc. *)
+(** in-o-tar (App. I of Graetz 2027): tau' in tau.$ splits on the procedure
+    of the frame tau, @tau tar = G for every G in Proc. *)
 let mem_o_tar (s : Seq.t) f =
   require_ante s f "in-o-tar";
   match f with
-  | Mem (_, tau, (RHash | RDollar)) ->
+  | Mem (_, tau, RDollar) ->
       if tar_of s tau <> None then fail "in-o-tar: tar(%s) known" (string_of_st tau);
       let ids = List.map snd !prog.names in
       papp s "in-o-tar" (List.map (fun g -> Seq.add_ante [ tar_eq tau g ] s) ids)
   | _ -> fail "in-o-tar"
 
-(** in-o-R (Fig. 4 of Graetz 2027): with @tau tar = F and End_F(n) in the
-    antecedent, tau' in tau.o follows from tau' in tau.n_o.eps. If tau' is
-    written tau.o, the number n_o is not needed, so F may be extern. Nothing is
-    read from the program then: the rule is logical, as in-o-L is. *)
+(** in-$-R (App. I of Graetz 2027): with @tau tar = F in the antecedent,
+    tau' in tau.$ follows from tau' in tau.(n_F - 1).eps. If tau' is written
+    tau.$, the number n_F is not needed, so F may be extern. Nothing is read
+    from the program then: the rule is logical, as in-$-L is. *)
 let mem_o_r (s : Seq.t) f =
-  require_succ s f "in-o-R";
+  require_succ s f "in-$-R";
   match f with
-  | Mem (t', tau, ((RHash | RDollar) as o)) -> (
-      let by ?(kind = Program) a = mk_app ~kind s ("in-" ^ string_of_rel o ^ "-R") [ Seq.add_succ [ Mem (t', tau +/ a, REps) ] (Seq.rem_succ f s) ] in
+  | Mem (t', tau, RDollar) -> (
+      let by ?(kind = Program) a = mk_app ~kind s "in-$-R" [ Seq.add_succ [ Mem (t', tau +/ a, REps) ] (Seq.rem_succ f s) ] in
       match cur_proc s tau with
-      | _ when st_suffix ~prefix:tau t' = Some [ letter_o o ] && tar_of s tau <> None -> by ~kind:Logical (letter_o o)
-      | Some p -> by (L (n_o o (n_of p)))
-      | None -> fail "in-o-R: procedure of %s unknown" (string_of_st tau))
-  | _ -> fail "in-o-R"
+      | _ when st_suffix ~prefix:tau t' = Some [ Dollar ] && tar_of s tau <> None -> by ~kind:Logical Dollar
+      | Some p -> by (L (n_of p - 1))
+      | None -> fail "in-$-R: procedure of %s unknown" (string_of_st tau))
+  | _ -> fail "in-$-R"
 
-(** The abbreviations # and $ in state terms (doc/qda/calculus.md): with @tau
-    tar = F and End_F(n) in the antecedent, tau.n_F is written tau.# and
-    tau.$ is written tau.(n_F - 1), everywhere in the sequent, until
-    nothing changes. *)
+(** The abbreviation $ in state terms (doc/qda/calculus.md): with @tau tar =
+    F in the antecedent, tau.$ is written tau.(n_F - 1), everywhere in the
+    sequent, until nothing changes (each pass replaces some $, and none
+    comes back). *)
 let norm_letters (s : Seq.t) =
   let once (s : Seq.t) =
     let g (t : st) =
@@ -623,7 +611,6 @@ let norm_letters (s : Seq.t) =
         | a :: rest ->
             let a' =
               match (a, cur_proc s pre) with
-              | L i, Some p when i = n_of p -> Hash
               | Dollar, Some p -> L (n_of p - 1)
               | _ -> a
             in
@@ -633,11 +620,11 @@ let norm_letters (s : Seq.t) =
     in
     (Seq.mk (List.map (map_st_sf g) (Seq.ante s)) (List.map (map_st_sf g) (Seq.succ s)), g)
   in
-  let rec fix s gs n =
+  let rec fix s gs =
     let s', g = once s in
-    if Seq.equal s' s || n = 0 then (s, gs) else fix s' (g :: gs) (n - 1)
+    if Seq.equal s' s then (s, gs) else fix s' (g :: gs)
   in
-  let s', gs = fix s [] 8 in
+  let s', gs = fix s [] in
   (s', fun t -> List.fold_right (fun g t -> g t) gs t)
 
 (** tar-norm: the conclusion with its state terms in the normal form of
@@ -710,8 +697,8 @@ let if_ (s : Seq.t) (x : st) =
           match stmt_at p i with
           | Some (IfRet c) ->
               papp s "if"
-                [ Seq.add_succ [ mkQ (line_st s tau (i + 1)) ] (Seq.add_ante [ cond_at tau i c; mkQ (tau +/ Hash) ] s);
-                  Seq.add_ante [ ncond_at tau i c; mkQ (line_st s tau (i + 1)) ] s ]
+                [ Seq.add_succ [ mkQ (tau +/ L (i + 1)) ] (Seq.add_ante [ cond_at tau i c; mkQ (tau +/ Hash) ] s);
+                  Seq.add_ante [ ncond_at tau i c; mkQ (tau +/ L (i + 1)) ] s ]
           | _ -> fail "if: not an if")
       | _ -> fail "if: requirements")
   | _ -> fail "if"
@@ -720,57 +707,44 @@ let if_ (s : Seq.t) (x : st) =
 let pred_frame (s : Seq.t) tau =
   if Seq.hasQ s (tau +/ Hash) then expand s "pred-frame" [ mkQ (tau +/ L 0) ] else fail "pred-frame"
 
-(** pred-line (Fig. 4 of Graetz 2027): Q(tau.(i+1)), @tau tar = F and
-    F[i+1] <> end give Q(tau.i). *)
+(** pred-line (Fig. 4 of Graetz 2027): Q(tau.(i+1)) gives Q(tau.i). *)
 let pred_line (s : Seq.t) (x : st) =
   if not (Seq.hasQ s x) then fail "pred-line: Q missing";
   match split_last x with
-  | Some (tau, L i1) when i1 >= 1 -> (
-      match cur_proc s tau with
-      | Some p when i1 < n_of p -> expand s "pred-line" [ mkQ (tau +/ L (i1 - 1)) ]
-      | _ -> fail "pred-line: requirements")
+  | Some (tau, L i1) when i1 >= 1 -> expand s "pred-line" [ mkQ (tau +/ L (i1 - 1)) ]
   | _ -> fail "pred-line"
 
-(** pred-call (Fig. 4 of Graetz 2027): Theta_F(tau.i), F[i] = call (or repeat)
-    and Q(tau.(i+1)) give Q(tau.i.#). *)
+(** pred-call (Fig. 4 of Graetz 2027): Theta_F(tau.i), F[i] = call or
+    repeat, and Q(tau.i+) give Q(tau.i.#). *)
 let pred_call (s : Seq.t) tau i =
   match theta s tau i with
-  | Some p when callee_at p i <> None && Seq.hasQ s (line_st s tau (i + 1)) ->
+  | Some p when callee_at p i <> None && Seq.hasQ s (next_of p tau i) ->
       let ti = tau +/ L i in
       if return_of s ti <> None then fail "pred-call: %s# present" (string_of_st ti);
       expand s "pred-call" [ mkQ (ti +/ Hash) ]
   | _ -> fail "pred-call: requirements"
 
 (** pred-return (Fig. 4 of Graetz 2027): with Theta_F(tau.i) and Q(tau#), the
-    next line is reached, or F[i] = ifret or F[i] = end and it is not (the
-    second premise; for other lines it closes by the description rules, the
-    program being read directly). *)
+    next line tau.(i+1) is reached, or F[i] is an if, a repeat or the end and
+    it is not (the second premise; for other lines it closes by the
+    description rules, the program being read directly). *)
 let pred_return (s : Seq.t) (tau : st) i =
   match theta s tau i with
   | Some p when return_of s tau <> None ->
-      let next = mkQ (line_st s tau (i + 1)) in
-      let ends = match stmt_at p i with Some (IfRet _) | None -> true | _ -> false in
+      let next = mkQ (tau +/ L (i + 1)) in
+      let ends = match stmt_at p i with Some (IfRet _ | Repeat | End) -> true | _ -> false in
       papp s "pred-return" (Seq.add_ante [ next ] s :: (if ends then [ Seq.add_succ [ next ] s ] else []))
   | _ -> fail "pred-return"
 
 (** The closing rules (Fig. 4 of Graetz 2027): no-child (Q(tau'), tau' in
-    tau#.any; or tau' = rho.a with rho in tau.#), no-call (Q(tau'), tau' =
-    tau.i.a or tau' in tau.i.any, line i not a call or repeat), no-line
-    (Q(tau.i), Q(tau.(i+1)), F[i] = end). For tau' = rho.a, tau' in rho.any is
-    derived by in-any-R, in-a-R and tau in tau. *)
+    tau#.any), no-call (Q(tau'), tau' in tau.i.any, line i not a call or
+    repeat), no-line (Theta_F(tau.i), F[i] a repeat or the end,
+    Q(tau.(i+1))). *)
 let closing (s : Seq.t) =
-  let is_return rho = frame_of_return rho <> None in
   let not_call (rho : st) =
     match split_last rho with
-    | Some (tau, a) -> (
-        match line_of s tau a with
-        | Some i -> ( match theta s tau i with Some p -> callee_at p i = None | None -> false)
-        | None -> false)
-    | None -> false
-  in
-  let parents (t' : st) =
-    (match split_last t' with Some (rho, _) -> [ rho ] | None -> [])
-    @ FS.fold (fun f acc -> match f with Mem (a, rho, (RAny | RInner)) when a = t' -> rho :: acc | _ -> acc) s.ante []
+    | Some (tau, L i) -> ( match theta s tau i with Some p -> callee_at p i = None | None -> false)
+    | _ -> false
   in
   let r =
     FS.fold
@@ -778,17 +752,19 @@ let closing (s : Seq.t) =
         match acc with
         | Some _ -> acc
         | None -> (
-            match destQ f with
-            | Some t' ->
-                let ps = parents t' in
-                if List.exists is_return ps then Some "no-child"
-                else if List.exists not_call ps then Some "no-call"
-                else (
-                  match split_last t' with
-                  | Some (tau, L i1) when i1 >= 1 -> (
-                      match theta s tau (i1 - 1) with Some p when i1 - 1 >= n_of p -> Some "no-line" | _ -> None)
-                  | _ -> None)
-            | None -> None))
+            match f with
+            | Mem (t', rho, RAny) when Seq.hasQ s t' ->
+                if frame_of_return rho <> None then Some "no-child" else if not_call rho then Some "no-call" else None
+            | _ -> (
+                match destQ f with
+                | Some t' -> (
+                    match split_last t' with
+                    | Some (tau, L i1) when i1 >= 1 -> (
+                        match theta s tau (i1 - 1) with
+                        | Some p -> ( match stmt_at p (i1 - 1) with Some (Repeat | End) -> Some "no-line" | _ -> None)
+                        | None -> None)
+                    | _ -> None)
+                | None -> None)))
       s.ante None
   in
   match r with Some n -> axiom ~kind:Program s n | None -> fail "closing"
@@ -798,17 +774,16 @@ let closing (s : Seq.t) =
 (* ------------------------------------------------------------------------- *)
 
 (** The replacement of the rewrite rule re-r of some row r for the basic
-    term @t' z, if the requirements of the row are in the sequent. A repeat
-    passes every variable by reference: re-param gives @tau.i.0 z ~>
-    @tau.i z and re-arg @tau.(i+1) z ~> @tau.i# z for every z (the
-    extension, doc/qda/calculus.md). *)
+    term @t' z, if the requirements of the row are in the sequent. At a
+    repeat in line i: re-rep, @tau.i.0 z ~> @tau.i z, and re-rep-ret,
+    @tau.# z ~> @tau.i.# z, for every z. *)
 let keep_repl (s : Seq.t) (t' : st) (z : string) : des option =
   let hasQ = Seq.hasQ s in
   let mk p = { t' with path = List.rev p } in
   let by_line =
     match List.rev t'.path with
     | L 0 :: a :: rest when line_of s (mk rest) a <> None -> (
-        (* re-param *)
+        (* re-param, re-rep *)
         let tau = mk rest in
         let i = Option.get (line_of s tau a) in
         let ti = tau +/ L i in
@@ -836,8 +811,6 @@ let keep_repl (s : Seq.t) (t' : st) (z : string) : des option =
             (* re-assign, re-keep *)
             | Some (Assign (x, e1, e2)) ->
                 if z = x then Some (DUpd (DAt (ti, x), dist_t ti e1, dist_t ti e2)) else Some (DAt (ti, z))
-            (* re-end *)
-            | Some End -> Some (DAt (ti, z))
             (* re-ifnext *)
             | Some (IfRet _) when hasQ t' -> Some (DAt (ti, z))
             | Some (Call (g, args)) when hasQ t' && has_params !prog g -> (
@@ -851,9 +824,20 @@ let keep_repl (s : Seq.t) (t' : st) (z : string) : des option =
                   | _ -> None
                 in
                 match go h.params args with
-                | Some pj -> Option.map (fun rho -> DAt (rho, pj)) (return_of s ti)
+                | Some pj -> Some (DAt (ti +/ Hash, pj))
                 | None -> Some (DAt (ti, z)))
-            | Some Repeat when hasQ t' -> Option.map (fun rho -> DAt (rho, z)) (return_of s ti)
+            | _ -> None)
+        | None -> None)
+    | Hash :: rest -> (
+        (* re-end, re-rep-ret: the last line i = $ of the frame tau *)
+        let tau = mk rest in
+        match cur_proc s tau with
+        | Some p -> (
+            let i = n_of p - 1 in
+            let ti = tau +/ L i in
+            match (theta s tau i, stmt_at p i) with
+            | Some _, Some End -> Some (DAt (ti, z))
+            | Some _, Some Repeat when hasQ t' -> Some (DAt (ti +/ Hash, z))
             | _ -> None)
         | None -> None)
     | _ -> None
@@ -861,27 +845,18 @@ let keep_repl (s : Seq.t) (t' : st) (z : string) : des option =
   match by_line with
   | Some d -> Some d
   | None when hasQ t' -> (
-      (* re-ret: Q(tau.i), Q(tau.#) in Gamma and Q(tau.(i+1)) in Delta, for
-         t' = tau.# *)
-      Option.bind (frame_of_return t')
-        (fun tau ->
+      (* re-ret: Theta_F(tau.i) with an if in line i, Q(tau.#) in Gamma and
+         Q(tau.(i+1)) in Delta, for t' = tau.# *)
+      Option.bind (frame_of_return t') (fun tau ->
           match cur_proc s tau with
           | Some p ->
               List.find_map
-                (fun i -> if hasQ (tau +/ L i) && succQ s (line_st s tau (i + 1)) then Some (DAt (tau +/ L i, z)) else None)
+                (fun i ->
+                  match stmt_at p i with
+                  | Some (IfRet _) when hasQ (tau +/ L i) && succQ s (tau +/ L (i + 1)) -> Some (DAt (tau +/ L i, z))
+                  | _ -> None)
                 (List.init (n_of p) Fun.id)
-          | None ->
-              (* the procedure of tau need not be known: any i with the
-                 requirements *)
-              FS.fold
-                (fun f acc ->
-                  match (acc, destQ f) with
-                  | None, Some ({ path = _ :: _; _ } as ti) -> (
-                      match split_last ti with
-                      | Some (t0, L i) when t0 = tau && succQ s (tau +/ L (i + 1)) -> Some (DAt (ti, z))
-                      | _ -> None)
-                  | _ -> acc)
-                s.ante None))
+          | None -> None))
   | None -> None
 
 (* ------------------------------------------------------------------------- *)
@@ -1080,7 +1055,7 @@ let rec rel_metas acc = function
   | RMeta n -> n :: acc
   | RSeq (a, b) | RAlt (a, b) -> rel_metas (rel_metas acc a) b
   | RStar a -> rel_metas acc a
-  | RLet _ | RAny | RInner | RHash | RDollar | REmpty | REps -> acc
+  | RLet _ | RAny | RInner | RDollar | REmpty | REps -> acc
 
 let rec form_metas acc = function
   | Meta (n, _, ts) -> List.fold_left term_metas (n :: acc) ts
@@ -1152,7 +1127,7 @@ let rec inst_rel e = function
   | RSeq (a, b) -> RSeq (inst_rel e a, inst_rel e b)
   | RAlt (a, b) -> RAlt (inst_rel e a, inst_rel e b)
   | RStar a -> RStar (inst_rel e a)
-  | (RLet _ | RAny | RInner | RHash | RDollar | REmpty | REps) as r -> r
+  | (RLet _ | RAny | RInner | RDollar | REmpty | REps) as r -> r
 
 (* formula and relation metavariables (after the substitution of the state
    and logic variables): the body of a formula metavariable gets fresh bound

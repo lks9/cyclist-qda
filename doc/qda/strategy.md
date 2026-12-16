@@ -266,7 +266,8 @@ So that equal sequents are equal as text:
 
 * Fresh variables receive the smallest unused numeric index.
 * Next-iteration states (`y in s.$`) and return states (`k in rho.#`) are
-  canonicalized to the state terms `s.$` and `rho.#` (`in-o-L`, `in-eps-L`),
+  canonicalized to the state terms `s.$` and `rho.#` (`in-$-L`, `in-a-L`,
+  `in-eps-L`),
   and the resulting equality from `in-eps-L` is weakened away.
 
 ---
@@ -610,9 +611,9 @@ finite derivation using a single-pass, non-backtracking search:
    unrolled: its next iteration or recursive call is entered (with
    `--unroll N`, at most `N` frames of a procedure entered again; none in a
    base case).
-7. **State normalization:** Normalizes `tau.n_F` to `tau.#` and `tau.$` to
-   `tau.(n_F - 1)` once `tar(tau)` is known (`tar-norm`), and makes
-   return/last-line states explicit (`in-#-L`, `in-$-L`, `in-eps-L`). A
+7. **State normalization:** Normalizes `tau.$` to `tau.(n_F - 1)` once
+   `tar(tau)` is known (`tar-norm`), and makes return/last-line states
+   explicit (`in-a-L`, `in-$-L`, `in-eps-L`). A
    return state `tau.#` is a state term, not a fresh variable, so different
    branches produce identical sequents for caching.
 8. **Backward state explanation & prefixes:** Explains assumed states via

@@ -101,9 +101,9 @@ let star_lemma (c : Lemmas.contract) =
             let seq = Seq.mk [] [ goal ] in
             match try_ (fun () -> K.binder_r ~fresh:"_r" seq goal) with
             | Some ({ prems = [ (p, _, _) ]; _ } as a) -> (
-                match try_ (fun () -> K.lemma_ax p c.cname ~st:[ (z, sv "_r") ] ~lv:[]) with
-                | Some ax ->
-                    let dd = D.rule seq a [ D.axiom p ax ] in
+                match try_ (fun () -> D.lemma p c.cname ~st:[ (z, sv "_r") ] ~lv:[]) with
+                | Some dl ->
+                    let dd = D.rule seq a [ dl ] in
                     if Lemmas.register_cyclic name dd then Some name else (tr "star_lemma %s: check fails" c.cname; None)
                 | None -> tr "star_lemma %s: not an instance: %s" c.cname (Seq.to_string p); None)
             | _ -> tr "star_lemma %s: forall-R fails" c.cname; None)
@@ -151,9 +151,9 @@ let boxed_hyp (s : Seq.t) ((n, eta) as h) =
                     let seq = Seq.mk [] [ goal ] in
                     match try_ (fun () -> K.binder_r seq goal) with
                     | Some ({ prems = [ (p, _, _) ]; _ } as a) -> (
-                        match try_ (fun () -> K.lemma_ax p n ~st:[ (z, yw) ] ~lv:[]) with
-                        | Some c ->
-                            let dd = D.rule seq a [ D.axiom p c ] in
+                        match try_ (fun () -> D.lemma p n ~st:[ (z, yw) ] ~lv:[]) with
+                        | Some dl ->
+                            let dd = D.rule seq a [ dl ] in
                             Lemmas.register_cyclic name dd
                         | None -> false)
                     | _ -> false
@@ -248,7 +248,7 @@ let rec prove ?focus ?(label = "") ?hyps ?(no_reentry = []) (s : Seq.t) : D.t op
                 r
           in
           match name with
-          | Some n -> ( match try_ (fun () -> K.lemma s2 n ~st:[] ~lv:[]) with Some a when a.prems = [] -> Some (D.axiom s2 a) | _ -> None)
+          | Some n -> ( match try_ (fun () -> K.lemma s2 n ~st:[] ~lv:[]) with Some ([], mk) -> Some (mk []) | _ -> None)
           | None -> None))
 
 (** A basic dependent assertion [seq] proved as a lemma, by its name: the

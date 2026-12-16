@@ -80,20 +80,9 @@ let rec split_last = function
   | [ x ] -> Some ([], x)
   | x :: r -> ( match split_last r with Some (p, l) -> Some (x :: p, l) | None -> None)
 
-(** n_F of the frame [w] in the execution: the end of the body of F
-    (Def. 2.2 of Graetz 2027). An extern procedure runs one step here, which
-    gives its parameters arbitrary values (the seeds of its return state). *)
-let n_frame prog tar w =
-  match Hashtbl.find_opt tar w with
-  | Some g when declared prog g -> Some (n_of (find_proc prog g))
-  | Some _ -> Some 1
-  | None -> None
-
-(** The state [w] with the letters $ and # for the last line and the end of
-    a frame. *)
+(** The state [w] with the letter $ for the last line of a frame. *)
 let show prog tar w =
   let letter pre = function
-    | L i when Some i = n_frame prog tar pre -> Hash
     | L i when (match Hashtbl.find_opt tar pre with Some g -> declared prog g && i = n_of (find_proc prog g) - 1 | None -> false) -> Dollar
     | a -> a
   in
@@ -104,15 +93,13 @@ let show prog tar w =
     nu_eps, seeds) for at most [max_steps] steps (Table 1 of Graetz 2027, with
     the main statement call tar0(), whose frame eps has the memory nu_eps).
     The state 0 starts with its seed, not with the memory of eps. A repeat in
-    s.i calls the procedure of s with every variable passed by reference
-    (doc/qda/calculus.md). *)
+    s.i enters s.i.0 with the same values, and s.i.# gives s.#. *)
 let run ?(max_steps = 100000) (prog : program) ~(tar0 : int) ~(nu_eps : mem) ~(seed : word -> string -> int -> int) =
   let tar = Hashtbl.create 64 and vals = Hashtbl.create 1024 in
   let fresh w = { arrays = SM.empty; default = seed w } in
   Hashtbl.replace tar [] tar0;
   Hashtbl.replace vals [] nu_eps;
   let trace = ref [ [] ] in
-  let n_at w = Option.get (n_frame prog tar w) in
   let rec loop w steps =
     if steps >= max_steps then false
     else
@@ -120,9 +107,9 @@ let run ?(max_steps = 100000) (prog : program) ~(tar0 : int) ~(nu_eps : mem) ~(s
       let next w' m = Hashtbl.replace vals w' m; trace := w' :: !trace; loop w' (steps + 1) in
       match split_last w with
       | None -> next [ L 0 ] (fresh [ L 0 ])
-      | Some ([], L i) when i = n_at [] -> true
-      | Some (s, L i) when i = n_at s -> (
-          (* the end of the frame s = s'.j: return to s'.(j+1) (Table 1) *)
+      | Some ([], Hash) -> true
+      | Some (s, Hash) -> (
+          (* the return state of the frame s = s'.j: return to s'.j+ (Table 1) *)
           match split_last s with
           | Some (s', L j) -> (
               let caller = Hashtbl.find vals s in
@@ -139,12 +126,13 @@ let run ?(max_steps = 100000) (prog : program) ~(tar0 : int) ~(nu_eps : mem) ~(s
                   in
                   back hp.params args;
                   next (s' @ [ L (j + 1) ]) !m
-              | Some Repeat -> next (s' @ [ L (j + 1) ]) v
+              | Some Repeat -> next (s' @ [ Hash ]) v
               | _ -> failwith "return from a non-call")
           | Some (_, (Hash | Dollar)) | None -> failwith "ill-formed state")
-      | Some (s, L i) when not (declared prog (Hashtbl.find tar s)) ->
-          (* the step of an extern procedure (see n_frame) *)
-          let r = s @ [ L (i + 1) ] in
+      | Some (s, L _) when not (declared prog (Hashtbl.find tar s)) ->
+          (* an extern procedure runs one step here, which gives its
+             parameters arbitrary values (the seeds of its return state) *)
+          let r = s @ [ Hash ] in
           let ps = (find_proc prog (Hashtbl.find tar s)).params in
           let arrays = SM.filter (fun x _ -> not (List.mem x ps)) v.arrays in
           next r { arrays; default = (fun x k -> if List.mem x ps then seed r x k else v.default x k) }
@@ -162,9 +150,9 @@ let run ?(max_steps = 100000) (prog : program) ~(tar0 : int) ~(nu_eps : mem) ~(s
               Hashtbl.replace tar w f.id;
               next (w @ [ L 0 ]) v
           | Some (Assign (x, e1, e2)) -> next (s @ [ L (i + 1) ]) (set v x (eval_e v e1) (eval_e v e2))
-          | Some End -> next (s @ [ L (i + 1) ]) v
-          | Some (IfRet c) -> if eval_c v c then next (s @ [ L (n_of f) ]) v else next (s @ [ L (i + 1) ]) v)
-      | Some (_, (Hash | Dollar)) -> failwith "ill-formed state"
+          | Some End -> next (s @ [ Hash ]) v
+          | Some (IfRet c) -> if eval_c v c then next (s @ [ Hash ]) v else next (s @ [ L (i + 1) ]) v)
+      | Some (_, Dollar) -> failwith "ill-formed state"
   in
   let terminated = loop [] 0 in
   { states = List.rev !trace; tar; vals; terminated; prog }

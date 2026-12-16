@@ -107,10 +107,12 @@ val cancel : Seq.t -> FS.elt -> app
 val mem_r :
   ?mu:Ast.st -> ?letter:Ast.letter -> Seq.t -> FS.elt -> app
 
-val lemma_ax :
-  Seq.t ->
-  string ->
-  st:(string * Ast.st) list -> lv:(string * Ast.term) list -> app
+(** The sequent of a proved lemma. *)
+val lemma_seq : string -> Seq.t
+
+(** A proved lemma: its sequent, without premises (instances by subst and
+    wk, Deriv.lemma). *)
+val lemma : Seq.t -> string -> app
 
 val tar_of : Seq.t -> Ast.st -> int option
 
@@ -138,12 +140,13 @@ val return_of : Seq.t -> Ast.st -> Ast.st option
 (** The frame tau of a return state tau.#. *)
 val frame_of_return : Ast.st -> Ast.st option
 
-(** The line of a letter after the frame tau (# is n_F, $ is n_F - 1, if
-    the procedure of tau is known). *)
+(** The line of a letter after the frame tau ($ is n_F - 1, if the
+    procedure of tau is known; # is no line). *)
 val line_of : Seq.t -> Ast.st -> Ast.letter -> int option
 
-(** The state of line i of the frame tau in normal form (tau.# for n_F). *)
-val line_st : Seq.t -> Ast.st -> int -> Ast.st
+(** The state after line i of the frame tau: tau.# after a repeat or the end,
+    tau.(i+1) otherwise (tau.(i+1) if the procedure of tau is unknown). *)
+val next_st : Seq.t -> Ast.st -> int -> Ast.st
 
 (** The procedure called (or repeated) at line i. *)
 val callee_at : Program.proc -> int -> int option
@@ -160,8 +163,8 @@ val mem_o_tar : Seq.t -> FS.elt -> app
 
 val mem_o_r : Seq.t -> FS.elt -> app
 
-(** The normal form of the state terms by the procedures known
-    (tau.n_F as tau.#, tau.$ as tau.(n_F - 1)), and the map of state terms. *)
+(** The normal form of the state terms by the procedures known (tau.$ as
+    tau.(n_F - 1)), and the map of state terms. *)
 val norm_letters : Seq.t -> Seq.t * (Ast.st -> Ast.st)
 
 (** tar-norm: the premise is the conclusion in that normal form. *)

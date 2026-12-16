@@ -79,9 +79,9 @@ $.#                      BISECT[#]  end
   about to run; `u.0` is the **entry** of `u`. The values at `u.i` are those
   before line `i` runs. At the entry of a callee, its parameters have the
   values of the arguments; its other variables have arbitrary values.
-* **Return (`#`):** `u.#` is the state after the last line, `u.n_F` for a
-  procedure `F` with `n_F` lines: `#` (`3`) for `ISQRT`, `$.#` (`2.5`) for
-  `BISECT`. An `if … return` jumps there (`$.$.$.$.#`). After a call at line
+* **Return (`#`):** `u.#` is the return state of the frame `u`, a letter of
+  its own, not a line: `#` for `ISQRT`, `$.#` for `BISECT`. The end and an
+  `if … return` go there (`$.$.$.$.#`). After a call at line
   `i`, the caller continues at `u.(i+1)` with the values that the callee
   returned for its `ref` arguments.
 * **Last line (`$`):** `u.$` is the last line, `u.(n_F - 1)`. It is a

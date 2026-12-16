@@ -15,7 +15,7 @@ Grätz 2027.
   * [The Relation `∘` (`inner`)](#the-relation--inner)
   * [Calculus Extensions (`in-any*`, `use_proved`)](#calculus-extensions-in-any-use_proved)
 * [Program Rules](#program-rules)
-  * [The Letters `#` and `$` (Extension)](#the-letters--and--extension)
+  * [The Letter `#` and the Abbreviation `$`](#the-letter--and-the-abbreviation-)
   * [Rule Mapping (Fig. 4)](#rule-mapping-fig-4-of-grätz-2027)
   * [Integer Operations (Extension)](#integer-operations-extension)
   * [The End](#the-end)
@@ -54,9 +54,9 @@ the two proving layers:
 
 | Kind | Rules |
 | :--- | :--- |
-| **logical** | Fig. 2 (`id`, `wk`, `subst`, `cut`, `->L`, `->R`, `arith`), Fig. 3 (membership rules including `in-eps-L` and `prefix`, label and binder rules), `in-o-L` and, for a state written `tau.o`, `in-o-R`, abbreviation definitions, and derived rules built solely from them. |
+| **logical** | Fig. 2 (`id`, `wk`, `subst`, `cut`, `->L`, `->R`, `arith`), Fig. 3 (membership rules including `in-eps-L` and `prefix`, label and binder rules), `in-$-L` and, for a state written `tau.$`, `in-$-R`, abbreviation definitions, and derived rules built solely from them. |
 | **program** | The other rules of Fig. 4 (see [Program Rules](#program-rules)), including at a `repeat` (see [The `repeat` Statement](#the-repeat-statement-extension)); `re*, arith`; and any derived rule whose derivation uses a program rule. |
-| **lemma** | A proved sequent applied via `subst` and `wk` (and the derived lemma rule built on it). |
+| **lemma** | A proved sequent (`Kernel.lemma`), its instances by `subst` and `wk` (`Deriv.lemma`), and the derived lemma rule built on it. |
 
 * The **cyclic prover** uses no `program` rule.
 * The **symbolic execution prover** (`Symex_prover`) uses no `lemma`
@@ -89,14 +89,15 @@ forall k. A  :=  !exists k. !A
 * **Built-in label rules:** The label rules of Fig. 3 are built
   into the formula normal form (see [Normal Form of
   Formulas](#normal-form-of-formulas)).
-* **Lemma application (`lemma_ax`):** A proved sequent `G => D` closes
-  `Gamma => Delta` if `G eta` is contained in `Gamma` and `D eta` is
-  contained in `Delta` (`subst` and `wk`). Proved sequents are registered
+* **Lemmas (`Kernel.lemma`):** A proved sequent `G => D` is an axiom for
+  `G => D` only. `Deriv.lemma` derives an instance in `Gamma => Delta`, with
+  `G eta` in `Gamma` and `D eta` in `Delta`, by `wk` (adding `Q(sigma)` for
+  the condition of `subst`), `subst` and `wk`. Proved sequents are registered
   only through `Kernel.Derivation.register_lemma`, which checks their proofs.
 * **Rules with `Q` conditions (Fig. 3):**
-  * `subst` (Fig. 2) and `lemma_ax` require `Q(eta(sigma))` in the
-    antecedent of the conclusion for every state variable `sigma` of the
-    premise mapped by `eta` to a state term other than a state variable.
+  * `subst` (Fig. 2) requires `Q(eta(sigma))` in the antecedent of the
+    conclusion for every state variable `sigma` of the premise mapped by
+    `eta` to a state term other than a state variable.
   * `in-.-L` and `in-*-L` require `Q(tau')`.
   * `exists-alpha-L` introduces `tau' in tau.alpha` and `@tau' phi` for a
     fresh `tau'`, while `Q-var` introduces `Q(sigma)` for a state variable
@@ -109,15 +110,15 @@ forall k. A  :=  !exists k. !A
   Fig. 3 (encoding that states are words and every non-`eps`
   state has a parent) are implemented as `Kernel.parent` (premises
   `tau in eps.eps`, and `Q(mu), tau in mu.any` for fresh `mu`), `Kernel.free`
-  (axiom for `tau.a in tau'.b.eps` with numbers `a != b`, and for
-  `tau.a in eps.eps`), and `Kernel.cancel`.
+  (axiom for `tau.a in tau'.b.eps` with letters `a != b` of `Σ = ℕ ∪ {#}`,
+  and for `tau.a in eps.eps`), and `Kernel.cancel`.
 
 ---
 
 ### The Relation `∘` (`inner`)
 
 For a frame `u` with `tar(u) = F`, `u.inner` denotes `{u.0, ..., u.(n_F - 2)}`—all
-letters of `any` except `#` (`n_F`) and `$` (`n_F - 1`), i.e., steps into
+letters of `any` except `#` and `$` (`n_F - 1`), i.e., steps into
 lines of the frame rather than out of the frame or into the next iteration.
 Its rules are `Kernel.mem_inner_l` and `Kernel.mem_inner_r`, given
 `@tau &tar == F` in `Gamma` (read from the program, as the side conditions of
@@ -160,7 +161,7 @@ Gamma, tau' in tau.alpha, sigma in tau'.(any*) => Delta
   `any*`.
 * **Admissibility in the cyclic calculus:** With `Q(sigma)`, `Q(tau')` follows
   (`prefix`), and the left membership rules decompose `tau' in tau.alpha` by
-  the structure of `alpha` (`in-eps-L`, `in-empty-L`, `in-a-L`, `in-o-L`,
+  the structure of `alpha` (`in-eps-L`, `in-empty-L`, `in-a-L`, `in-$-L`,
   `in-.-L`, `in-u-L`; for a star, `in-*-L` with a back-link from
   `mu in tau.beta`, `tau' in mu.beta*` to the conclusion at `mu`). Each case
   gives `tau' in tau.(any*)` by the right rules (`in-any-R`, `in-*-R`); then
@@ -216,59 +217,39 @@ description rules of Fig. 5 are not needed).
 
 ---
 
-### The Letters `#` and `$` (Extension)
+### The Letter `#` and the Abbreviation `$`
 
-The alphabet remains `Σ = ℕ`. After a state term `tau`, `#` and `$` serve as
-abbreviations: `tau.#` stands for `tau.n_F` and `tau.$` for `tau.(n_F - 1)`
-where `F = tar(tau)` (Def. 6.2 defines the relations `#` and `$`
-the same way; `tau.o` is the one state of `tau.o`). Keeping `#` and `$` as
-letters while `F` is unknown avoids introducing fresh state variables for
-returns (App. I):
+As in Def. 2.2, `Σ = ℕ ∪ {#}`: `tau.#` is the return state of the frame
+`tau`, a word different from every `tau.k`. The relation `#` is the letter
+`#`, with the rules `in-a-L` and `in-a-R`; `free` separates `#` from every
+number.
 
-* **Return states:** `tau#` of Fig. 4 is represented directly as
-  `tau.#`. Rules that introduce it (`pred-call`, `if`) add `Q(tau.#)`; rules
-  that require it (`Kernel.return_of`, `Kernel.frame_of_return`) check
-  `Q(tau.#)` in the antecedent.
+`$` abbreviates `n_F - 1` for `F = tar(tau)`. The relation `$` has its own
+rules given `@tau &tar == F`, so assertions may use it without knowing the
+program (App. I, deviation (4)):
+
 * **Normal form (`tar-norm`):** Once `@tau &tar == F` is in the antecedent,
-  `tau.n_F` is written `tau.#` and `tau.$` is written `tau.(n_F - 1)`
-  (`Kernel.line_st`, `Kernel.norm_letters`). `Kernel.tar_norm` (kind
-  program, since it uses `End_F(n)`) rewrites a sequent to this normal form;
+  `tau.$` is written `tau.(n_F - 1)` (`Kernel.norm_letters`).
+  `Kernel.tar_norm` (kind program) rewrites a sequent to this normal form;
   its premise is the conclusion with each state term replaced by the equal
-  one, so it is sound by Leibniz' law for state terms denoting the same
-  state. Rules adding a state of line `n_F` add it in normal form, so
-  `tar-norm` is needed only where `tar(tau)` becomes known later.
-* **Definite descriptions (`in-o-L`):** For `o` in `#`, `$`, `in-o-L` derives
-  `tau' in tau.o.eps` from `tau' in tau.o` (kind logical, since `tau.o` is the
-  unique state of the relation; it never closes the branch as `n_F >= 1`, see
-  [the end](#the-end)). `in-eps-L` then substitutes
-  `tau.o` for `tau'`.
-* **Memberships (`in-o-R`):** `tau' in tau.o` follows from `tau' in
-  tau.n_o.eps` if `F` is declared. If `tau'` is written `tau.o`, the number
-  `n_o` is not needed, so `F` may also be `extern`: whatever its code is, it
-  has a last line (`n_F >= 1`), so `tau.o` denotes the one state of the
-  relation. Nothing is read from the program then, so this case is logical:
-  the cyclic prover needs it to go from an iteration to the next one, `tau.$`.
-  `@tau &tar == F` must be in the antecedent, as `tau` might be no frame
-  otherwise, and the relation empty.
-* **No syntactic distinction:** Since `n_F` may be any number while `F` is
-  unknown, no rule may tell `tau.#` or `tau.$` from `tau.k` syntactically:
-  `free` only distinguishes two numeric final letters.
-* **Total denotation:** If `tau` is not a frame, `tau.#` and `tau.$` stand for
-  some `tau.k` and `tau.k'`, fixed by the structure for each `tau`. A sequent
-  is valid if it is true for every such choice.
-  * Where `tau` is not a frame, these words are no states (a word that is not
-    a frame has no child in `Q`), so `Q(tau.o)` is false there; labels at
-    them have arbitrary values, like labels at any other word that is no
-    state.
-  * Every state term thus denotes a word, and no rule needs a condition on
-    the terms it brings in (`cut` included). No rule may rely on the choice:
-    rules that use `n_F` require `@tau &tar == F` (`in-o-R`, `tar-norm`) or
-    `Q` of the return state (`Kernel.return_of`).
-  * QDA formulas have no such terms (the parser reads `#` and `$` only as
-    relations); the calculus brings them in. The test semantics (`Exec`)
-    takes the choice `k = 0`, `k' = 1`.
-* **`extern` procedures:** `n_F` is unknown for an `extern` procedure, so
-  its return state remains `tau.#`.
+  one.
+* **Definite description (`in-$-L`):** `tau' in tau.$` gives
+  `tau' in tau.$.eps` (kind logical, since `tau.$` is the unique state of the
+  relation; it never closes the branch as `n_F >= 1`, see
+  [the end](#the-end)). `in-eps-L` then substitutes `tau.$` for `tau'`.
+* **Membership (`in-$-R`):** `tau' in tau.$` follows from
+  `tau' in tau.(n_F - 1).eps` if `F` is declared. If `tau'` is written
+  `tau.$`, the number is not needed, so `F` may also be `extern`: whatever
+  its code is, it has a last line. Nothing is read from the program then, so
+  this case is logical: the cyclic prover needs it to go from an iteration to
+  the next one. `@tau &tar == F` must be in the antecedent, as `tau` might be
+  no frame otherwise, and the relation empty.
+* **Total denotation:** If `tau` is not a frame, `tau.$` stands for some
+  `tau.k`, fixed by the structure for each `tau`; a sequent is valid if it is
+  true for every such choice. So every state term denotes a word, and no
+  rule needs a condition on the terms it brings in (`cut` included). Rules
+  that use `n_F` require `@tau &tar == F` (`in-$-R`, `tar-norm`). `free` does
+  not separate `tau.$` from a number, only from `#`.
 
 ---
 
@@ -278,23 +259,24 @@ returns (App. I):
 | :--- | :--- | :--- |
 | `root` | Symbolic execution | `root` |
 | `frame` | Symbolic execution | `step_forward` (`@tau &tar == G` and `Q(tau)` give `Q(tau.0)`) |
-| `return` | Symbolic execution | `return_` (`Q(tau.i#)` gives `Q(tau.(i+1))`) |
-| `assign` | Symbolic execution | `step_forward` (also at the end) |
-| `in-o-L` (`∈oL`, `o` in `#`, `$`) | Symbolic execution | `mem_o_l` (`tau' in tau.o.eps`) |
+| `return` | Symbolic execution | `return_` (`Theta_F(tau.i)`, a call or repeat, `Q(tau.i#)` give `Q(tau.i+)`) |
+| `assign` | Symbolic execution | `step_forward` (also at the end, then `Q(tau.#)`) |
+| `in-$-L` (ext.) | Symbolic execution | `mem_o_l` (`tau' in tau.$.eps`) |
 | `tar` | Symbolic execution | `step_forward` (`Theta_F(tau.i)` and `F[i] = call G` give `@tau.i &tar == G`) |
+| `tar-rep` | Symbolic execution | `step_forward` (`Theta_F(tau.i)` and `F[i] = repeat` give `@tau.i &tar == F`) |
 | `tar-Q` | Symbolic execution | `tar_q` |
-| `pred-line` | Symbolic execution | `pred_line` (`F[i+1] != end`, i.e., `i + 1 < n_F`) |
+| `pred-line` | Symbolic execution | `pred_line` |
 | `pred-frame` | Symbolic execution | `pred_frame` |
-| `pred-call` | Symbolic execution | `pred_call` (`Q(tau.i.#)`) |
+| `pred-call` | Symbolic execution | `pred_call` (`Q(tau.i+)` gives `Q(tau.i.#)`) |
 | `if` | Branching | `if_` (`Q(tau.#)` in the first premise) |
 | `in-any-L` (`∈•L`) | Branching | `mem_any_l` (letters `0, ..., n_F - 1, #`) |
 | `in-inner-L` (`∈∘L`) | Branching | `mem_inner_l` (letters `0, ..., n_F - 2`) |
 | `tar-norm` (ext.) | Symbolic execution | `tar_norm` |
 | `pred-return` | Branching | `pred_return` |
-| `in-o-tar` (`∈otar`) | Branching | `mem_o_tar` |
-| `in-o-R` (`∈oR`) | Branching (1 premise) | `mem_o_r` (logical if `tau'` is `tau.o`; `F` may be `extern` then) |
+| `in-o-tar` (ext.) | Branching | `mem_o_tar` (`tau' in tau.$`) |
+| `in-$-R` (ext.) | Branching (1 premise) | `mem_o_r` (logical if `tau'` is `tau.$`; `F` may be `extern` then) |
 | `no-child`, `no-call`, `no-line` | Closing | `closing` |
-| `re-param`, `re-arg`, `re-return`, `re-keep`, `re-assign`, `re-ifnext`, `re-ret` | Rewrite rules | `keep_repl` (inside `re*, arith`) |
+| `re-param`, `re-arg`, `re-return`, `re-keep`, `re-assign`, `re-ifnext`, `re-ret`, `re-end`, `re-rep`, `re-rep-ret` | Rewrite rules | `keep_repl` (inside `re*, arith`) |
 
 #### Implementation Notes on Program Rules
 
@@ -304,24 +286,18 @@ returns (App. I):
   `Gamma, Lambda, !C, Q(tau.(i+1)) => Delta`. `pred-line` yields `Q(tau.i)`
   alone; the negated condition follows via `if` (whose first premise closes
   by `id`).
-* **`pred-return`:** Has its second premise only when `F[i]` is an `if` or
-  `end` (as in Fig. 4: the premise contains
-  `F[i] = ifret \/ F[i] = end`, which is false for any other line, read from
-  the program).
-* **`in-o-L`:** Applies to a state variable `tau'`; `in-eps-L` then replaces
-  it by `tau.o`, and `tar-norm` by `tau.(n_F - 1)` for `$`.
-* **`no-child`, `no-call`, `no-line`:** Besides the forms of Fig. 4
-  (`Q(tau'), tau' in rho.any` with `rho = tau.#` for `no-child`,
-  resp. `rho = tau.i` with a line that is not a call for `no-call`; also with
-  `rho.inner`, a subset of `rho.any`), they accept the syntactic forms
-  `Q(rho.a)` and `Q(tau.i.a)`, since `rho.a in rho.any` follows by `in-any-R`,
-  `in-a-R`, and `tau in tau` (deviation (4) of App. I).
-  `no-line` closes `Theta_F(tau.i), Q(tau.(i+1))` when `i >= n_F` (there is no
-  line after `end`).
+* **`pred-return`:** Has its second premise when `F[i]` is an `if`, a
+  `repeat` or the end (as in Fig. 4: the premise contains the disjunction
+  `D`, which is false for any other line, read from the program).
+* **`in-$-L`:** Applies to a state variable `tau'`; `in-eps-L` then replaces
+  it by `tau.$`, and `tar-norm` by `tau.(n_F - 1)`.
+* **`no-child`, `no-call`, `no-line`:** Only the forms of Fig. 4. For
+  `Q(rho.a)`, the prover derives `rho.a in rho.any` first (a `cut`, then
+  `in-any-R`, `in-a-R` and `tau in tau`).
 * **Rewrite rules:** Do not refer to the condition `c`. `re-ret` replaces
-  `@tau.# y` by `@tau.i y` when `Q(tau.i)` and `Q(tau.#)` are in `Gamma` and
-  `Q(tau.(i+1))` is in `Delta`; `re-ifnext` replaces `@tau.(i+1) y` by
-  `@tau.i y`.
+  `@tau.# y` by `@tau.i y` when `F[i]` is an `if`, `Q(tau.i)` and
+  `Q(tau.#)` are in `Gamma` and `Q(tau.(i+1))` is in `Delta`; `re-ifnext`
+  replaces `@tau.(i+1) y` by `@tau.i y`.
 
 ---
 
@@ -354,41 +330,35 @@ line, and the last line is a `repeat` or the end. At the end, `assign` gives
 
 ---
 
-### The `repeat` Statement (Extension)
+### The `repeat` Statement
 
 A procedure `F` of `n` lines may end with `F[n-1] = repeat` (only as its last
-line). No new rules are needed: `repeat` at line `n - 1` is treated as a
-self-call passing every variable by reference,
-`call F(ref z1, ..., ref zk)` for all variables `z1, ..., zk`, with every
-variable a parameter of the iteration. That is, the iteration jumps to the
-start of the procedure with all values, and when it returns, the frame
-returns with all its values. The rules of Fig. 4 for a call
-apply with this reading:
+line). The iteration starts at the first line with all values, and when it
+returns, the frame returns with all its values. The rules of Fig. 4 for a
+`repeat`:
 
 | Rule | Behavior at `F[n-1] = repeat` |
 | :--- | :--- |
-| `tar` | `Theta_F(tau.(n-1))` derives `@tau.(n-1) &tar == F`. |
-| `pred-call`, `return` | Same as at a standard call. |
-| `re-param` | `@tau.(n-1).0 z ~> @tau.(n-1) z` for every variable `z`. |
-| `re-arg` | `@tau.# z ~> @tau.(n-1).# z` for every variable `z`. |
-| `no-call` | Does not apply (the line is a call). |
-| `re-return` | Does not apply (no argument is passed by value). |
+| `tar-rep` | `Theta_F(tau.(n-1))` derives `@tau.(n-1) &tar == F`. |
+| `pred-call`, `return` | As at a call, with the next state `tau.#`. |
+| `re-rep` | `@tau.(n-1).0 z ~> @tau.(n-1) z` for every variable `z`. |
+| `re-rep-ret` | `@tau.# z ~> @tau.(n-1).# z` for every variable `z`. |
+| `no-call` | Does not apply. |
 
 * **Iterations:** The iterations of a frame `tau` are thus `tau.$*`, where
   `tau.$` is the frame of the `repeat` (a frame of `F` again) and `tau`'s
   return is that of its last iteration.
-* **Semantics:** `Exec` follows Table 1 with this reading.
+* **Semantics:** `Exec` follows Table 1.
 * **`extern` procedures:** For `extern G(p1, ..., pm)` (unknown code), the
   descriptions `param G_k = p_k` are known but none of its body (App. I: a
   procedure without description). So `re-param`, `re-arg`, and `re-return`
   apply at calls to `G` as at the calls of any procedure, while
-  no program rule that reads a line applies in its frames. No `End_G(n)` is
-  known, so its return state stays `tau.#` (and its last line `tau.$`);
-  `in-o-L` and `in-o-R` apply to them in this form.
-* **Tests:** The kernel tests check `tar`, `re-param` and `re-arg` at a
-  `repeat`, `in-#-L`, `in-$-L`, `tar-norm`, that `free` and `tar-norm` do not
-  relate `tau.#` and `tau.k` without `tar(tau)`, and the replacements at the
-  calls of `extern` procedures.
+  no program rule that reads a line applies in its frames. Its last line
+  stays `tau.$`; `in-$-L` and `in-$-R` apply to it in this form.
+* **Tests:** The kernel tests check `tar-rep`, `re-rep` and `re-rep-ret` at
+  a `repeat`, `in-$-L`, `tar-norm`, that `free` separates `tau.#` from
+  `tau.k` but not `tau.$`, the rules of Fig. 4 at an `if`, a call and the
+  end, and the replacements at the calls of `extern` procedures.
 
 ---
 
@@ -410,7 +380,7 @@ sequent-formula metavariables.
   is a premise `Pi` or a leaf, and only schema variables are introduced;
   `subst`, lemmas, and applications of other derived rules are not allowed.
   A schema whose derivation uses a program rule (e.g., a membership axiom
-  with `in-o-R` for a line number) is a program rule itself, so the cyclic prover cannot use
+  with `in-$-R` for a line number) is a program rule itself, so the cyclic prover cannot use
   it. (`cyclist qda rules` prints all schemas with their derivations;
   `cyclist qda prove` checks the schemas of fixed shape at startup.)
 * **Instantiation (`Kernel.apply`):** To apply a schema to a sequent `S`
@@ -459,13 +429,13 @@ sequent-formula metavariables.
   `tau' in tau.v` (a leaf closed by the membership axioms) and `prefix`.
 * **Membership axioms:** An atom `tau' in tau.alpha` of `Delta` derived from
   atoms of `Gamma` by `in-eps`, `in-a-R`, `in-.-R`, `in-u-R`, `in-*-R`,
-  `in-any-R`, and, for `#`, `$`, and `inner` with the `@tau &tar == F` they
-  need, `in-o-R` and `in-inner-R` (one schema per goal and atoms used, with the
+  `in-any-R`, and, for `$` and `inner` with the `@tau &tar == F` they
+  need, `in-$-R` and `in-inner-R` (one schema per goal and atoms used, with the
   state variables renamed to schema variables).
 * **Lemma rule:** For a proved lemma `G => D1, ..., Dn` and a substitution
   `eta` with `G eta` contained in `Gamma`, the premises `Gamma, Di eta =>
   Delta` for each `Di eta` not in `Delta`: `n` cuts, the last premise
-  `Gamma => D1 eta, ..., Dn eta, Delta` a leaf closed by `lemma_ax`. A
+  `Gamma => D1 eta, ..., Dn eta, Delta` closed by `Deriv.lemma`. A
   `Di eta` already in `Gamma` still gives a premise, which is then the
   conclusion itself.
 * **Arithmetic cut (`cut_arith` in `Proof_helpers`):** A cut with a rigid

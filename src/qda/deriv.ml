@@ -12,6 +12,25 @@ let by (s : Seq.t) (a : Kernel.app) (k : Seq.t list -> t list) = rule s a (k (Li
 (** Apply a one-premise rule. *)
 let by1 s a (k : Seq.t -> t) = by s a (function [ p ] -> [ k p ] | _ -> raise (Mismatch (a.Kernel.name ^ ": one premise expected")))
 
+(** An instance G eta => D eta of the proved lemma G => D, contained in [s]:
+    the lemma, wk with Q(sigma) for every sigma that eta does not map to a
+    state variable (the condition of subst), subst and wk. *)
+let lemma (s : Seq.t) name ~st ~lv =
+  let l = Kernel.lemma_seq name in
+  let vars = Seq.state_vars l in
+  let qs =
+    List.filter_map
+      (fun (x, (t : Ast.st)) ->
+        match t with { base = SV _; path = [] } -> None | _ -> if List.mem x vars then Some (Ast.mkQ (Ast.sv x)) else None)
+      st
+  in
+  let pre = Seq.add_ante qs l in
+  let inst = Seq.subst ~st ~lv pre in
+  let d = axiom l (Kernel.lemma l name) in
+  let d = if Seq.equal pre l then d else rule pre (Kernel.wk pre l) [ d ] in
+  let d = if Seq.equal inst pre then d else rule inst (Kernel.subst inst pre ~st ~lv) [ d ] in
+  if Seq.equal inst s then d else rule s (Kernel.wk s inst) [ d ]
+
 (* ------------------------------------------------------------------------- *)
 (* Traversals                                                                *)
 (* ------------------------------------------------------------------------- *)

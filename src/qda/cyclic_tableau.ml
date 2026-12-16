@@ -237,9 +237,9 @@ let position ~branch m (s : Seq.t) =
     | _, _, (RSeq _ | RLet _) -> a (K.mem_l ~fresh:(fresh "y") s f)
     | _, _, RAlt _ when t = m && branch -> a (K.mem_l s f)
     | _, _, RStar _ when t = m && branch && iterates ~owns r -> a (K.star_l ~fresh:(fresh "y") s f)
-    | { base = SV _; path = [] }, _, (RHash | RDollar) when t = m ->
-        (* x is m.#; the position stays, as the letter of # is not known *)
-        let g = Mem (x, t +/ (if r = RHash then Hash else Dollar), REps) in
+    | { base = SV _; path = [] }, _, RDollar when t = m ->
+        (* x is m.$; the position stays, as the number of $ is not known *)
+        let g = Mem (x, t +/ Dollar, REps) in
         if FS.mem g s.ante then None else a (if FS.mem g s.succ then K.mem_o_l s f else K.cut s g)
     | _ -> None
   in
@@ -341,7 +341,7 @@ let finished n d =
     | Some () ->
         nodes := List.filter (fun x -> complete x || not (List.mem x.name labels)) !nodes;
         links := List.filter (fun l -> not (List.memq n l.above)) !links;
-        Some (D.axiom n.seq (K.lemma_ax n.seq n.name ~st:[] ~lv:[]))
+        Some (D.lemma n.seq n.name ~st:[] ~lv:[])
 
 (** The substitutions under which the node n is contained in s: one variable
     after the other, as long as the formulas with these variables are in s.
@@ -368,7 +368,7 @@ let instances (s : Seq.t) m n =
 
 let link (s : Seq.t) (n, e) =
   tr "  link to %s" n.name;
-  if complete n then Some (D.axiom s (K.lemma_ax s n.name ~st:e ~lv:[]))
+  if complete n then Some (D.lemma s n.name ~st:e ~lv:[])
   else
     weaken s (Seq.subst ~st:e n.seq) @@ fun s ->
     if e = [] then Some (D.bud s n.name) else rule s (K.subst s n.seq ~st:e ~lv:[]) (fun _ p -> Some (D.bud p n.name))

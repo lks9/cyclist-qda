@@ -118,7 +118,7 @@ type member_match =
   | MEps  (** in-eps *)
   | MLet of member_match
   | MAny of letter * member_match
-  | MO of member_match  (** in-#-R, in-$-R: the frame's procedure is known *)
+  | MO of member_match  (** in-$-R: the frame's procedure is known *)
   | MSeq of st * member_match * member_match
   | MAlt of bool * member_match
   | MStar0
@@ -142,8 +142,8 @@ let n_at_memo (s : Seq.t) =
         Hashtbl.add h t n;
         n
 
-(** tau.v in tau.alpha for v in L(alpha); [n_at] as [n_at_of] (for #, $
-    and inner). *)
+(** tau.v in tau.alpha for v in L(alpha); [n_at] as [n_at_of] (for $ and
+    inner). *)
 let rec match_word n_at t v r =
   let match_word = match_word n_at in
   let in_l t v r = in_rel ~n_at:(fun w -> Option.join (n_at { t with path = t.path @ w })) [] v r in
@@ -152,11 +152,11 @@ let rec match_word n_at t v r =
   | RLet a -> if v = [ a ] then Some (MLet MEps) else None
   | RAny -> ( match v with [ a ] -> Some (MAny (a, MLet MEps)) | _ -> None)
   | RInner -> ( match (v, n_at t) with [ L i ], Some (Some n) when i < n - 1 -> Some (MAny (L i, MLet MEps)) | _ -> None)
-  | RHash | RDollar -> (
+  | RDollar -> (
       match n_at t with
-      (* the abbreviation tau.o of tau.n_o, or tau.n_o *)
-      | Some _ when v = [ (if r = RHash then Hash else Dollar) ] -> Some (MO MEps)
-      | Some (Some n) when v = [ L (if r = RHash then n else n - 1) ] -> Some (MO MEps)
+      (* the abbreviation tau.$ of tau.(n_F - 1), or tau.(n_F - 1) *)
+      | Some _ when v = [ Dollar ] -> Some (MO MEps)
+      | Some (Some n) when v = [ L (n - 1) ] -> Some (MO MEps)
       | _ -> None)
   | RSeq (a, b) ->
       List.find_map
@@ -205,7 +205,7 @@ let match_member ?(n_at = fun _ -> None) atoms t' t r =
     edge i (`Pass (r, o));
     (match (r, sub) with
     | REps, _ -> edge i (`Eps o)
-    | (RLet _ | RAny | RInner | RHash | RDollar), _ -> edge i (`Letter (r, o))
+    | (RLet _ | RAny | RInner | RDollar), _ -> edge i (`Letter (r, o))
     | RSeq _, [ a; b ] -> edge i (`Eps a.i); edge a.o (`Eps b.i); edge b.o (`Eps o)
     | RAlt _, [ a; b ] -> edge i (`Eps a.i); edge i (`Eps b.i); edge a.o (`Eps o); edge b.o (`Eps o)
     | RStar _, [ a ] -> edge i (`Eps o); edge i (`Eps a.i); edge a.o (`Eps i)
@@ -247,7 +247,7 @@ let match_member ?(n_at = fun _ -> None) atoms t' t r =
       | _ -> (
           match (a.rel, a.sub) with
           | REps, _ -> ignore (next ()); MEps
-          | (RLet _ | RAny | RInner | RHash | RDollar), _ -> (
+          | (RLet _ | RAny | RInner | RDollar), _ -> (
               match next () with
               | Read l, _ ->
                   let m = match_word n_at !x [ l ] a.rel in
@@ -291,13 +291,13 @@ let rec build_member u t' t r m : tac =
   | MLet p, RLet a -> by1 (mem_r s g) (build_member u t' (t +/ a) REps p)
   | MAny (a, p), RAny -> by1 (mem_r ~letter:a s g) (build_member u t' t (RLet a) p)
   | MAny ((L i as a), p), RInner -> by1 (mem_inner_r s g i) (build_member u t' t (RLet a) p)
-  | MO p, (RHash | RDollar) -> (
+  | MO p, RDollar -> (
       match prems_of (mem_o_r s g) with
       | [ q ] -> (
           match FS.elements (FS.diff q.succ s.succ) with
           | [ Mem (_, t1, REps) ] -> by1 (mem_o_r s g) (build_member u t' t1 REps p)
-          | _ -> fail "member match: in-o-R")
-      | _ -> fail "member match: in-o-R")
+          | _ -> fail "member match: in-$-R")
+      | _ -> fail "member match: in-$-R")
   | MSeq (mu, p1, p2), RSeq (a, b) -> by2 (mem_r ~mu s g) (build_member u mu t a p1) (build_member u t' mu b p2)
   | MAlt (left, p), RAlt (a, b) ->
       let r' = if left then a else b in
@@ -317,10 +317,10 @@ let abstract_bases (fs : sf list) =
   let abs_sf f = subst_sf ~st:(List.map (fun (v, a) -> (v, sv a)) ren) ~lv:[] f in
   (abs_sf, List.map (fun (v, a) -> (a, sv v)) ren)
 
-(** The facts @t tar = F that a match uses (for in-#-R, in-$-R). *)
+(** The facts @t tar = F that a match uses (for in-$-R and in-inner-R). *)
 let rec match_tars (s : Seq.t) t' t r p =
   match (p, r) with
-  | MO _, (RHash | RDollar) -> ( match tar_of s t with Some n -> [ tar_eq t n ] | None -> [])
+  | MO _, RDollar -> ( match tar_of s t with Some n -> [ tar_eq t n ] | None -> [])
   | MLet p, RLet a -> match_tars s t' (t +/ a) REps p
   | MAny (a, p), RAny -> match_tars s t' t (RLet a) p
   | MAny (a, p), RInner -> (match tar_of s t with Some n -> [ tar_eq t n ] | None -> []) @ match_tars s t' t (RLet a) p
@@ -358,7 +358,7 @@ let mem_ax (s : Seq.t) =
           (fun () ->
             match (g', derivable_member conc) with
             | Mem (t', t, r), Some (Mem (t1, t2, r2), m, _) when t1 = t' && t2 = t && r2 = r ->
-                ("in-eps, in-a-R, in-.-R, in-u-R, in-*-R, in-any-R, in-o-R, in-inner-R", conc, [], build_member used' t' t r m)
+                ("in-eps, in-a-R, in-.-R, in-u-R, in-*-R, in-any-R, in-$-R, in-inner-R", conc, [], build_member used' t' t r m)
             | _ -> fail "membership schema")
       in
       apply sc (inst_st back) s []
@@ -760,7 +760,7 @@ let prefix (s : Seq.t) t' t =
    the letter l (the partial derivatives of alpha); <alpha>P the dual
    disjunction. As [a*]P: P and [a][a*]P. *)
 
-let is_letter = function RLet _ | RAny | RInner | RHash | RDollar -> true | _ -> false
+let is_letter = function RLet _ | RAny | RInner | RDollar -> true | _ -> false
 let modality dual r g = if dual then Dia (r, g) else Box (r, g)
 
 (* the modalities in a schema, from primitive rules: [opened] goes to a new
@@ -932,32 +932,37 @@ let dual_r (s : Seq.t) f =
 (* Lemmas                                                                    *)
 (* ------------------------------------------------------------------------- *)
 
-(* Gamma => Delta from the n premises Gamma, Di => Delta and the leaf
-   Gamma => D1, ..., Dn, Delta (closed by the lemma): n cuts *)
+(* Gamma => Delta from the n premises Gamma, Di => Delta and the last
+   premise Gamma => D1, ..., Dn, Delta (an instance of the lemma): n cuts *)
 let lemma_schema n =
   schema
     ("lemma " ^ string_of_int n)
     (fun () ->
       let d i = meta_sf ("?D" ^ string_of_int i) in
-      let prems = List.init n (fun i -> mk [ d i ] []) in
-      let rec go i : tac = if i = n then leaf (mk [] (List.init n d)) else cut_ (d i) (go (i + 1)) (prem i (List.nth prems i)) in
+      let prems = List.init n (fun i -> mk [ d i ] []) @ [ mk [] (List.init n d) ] in
+      let rec go i : tac = if i = n then prem n (List.nth prems n) else cut_ (d i) (go (i + 1)) (prem i (List.nth prems i)) in
       ("lemma", mk [] [], prems, go 0))
 
 (** A cut with a proved sequent G => D1, ..., Dn under a substitution: if
     G is contained in the antecedent, the premises are Gamma, Di => Delta
-    for the Di not in Delta (n cuts, the last premise closed by the lemma,
-    subst and wk). *)
-let lemma (s : Seq.t) name ~st ~lv =
-  match find_lemma name with
-  | None -> fail "lemma %s is not proved" name
-  | Some l ->
-      let inst = Seq.subst ~st ~lv l.lseq in
-      if not (FS.subset inst.ante s.ante) then fail "lemma %s: antecedent not present" name;
-      let ds = List.filter (fun d -> not (FS.mem d s.succ)) (FS.elements inst.succ) in
-      let sc = lemma_schema (List.length ds) in
-      let e = { no_inst with i_sf = List.mapi (fun i d -> ("?D" ^ string_of_int i, d)) ds } in
-      let _, leaves = instance sc e s in
-      apply ~name:("lemma " ^ name) sc e s (List.map (fun l -> lemma_ax l name ~st ~lv) leaves)
+    for the Di not in Delta (n cuts; the last premise is closed by the
+    lemma, subst and wk, Deriv.lemma). The result: those premises, and the
+    derivation of the conclusion from derivations of them. *)
+let lemma (s : Seq.t) name ~st ~lv : Seq.t list * (Deriv.t list -> Deriv.t) =
+  let inst = Seq.subst ~st ~lv (lemma_seq name) in
+  if not (FS.subset inst.ante s.ante) then fail "lemma %s: antecedent not present" name;
+  let ds = List.filter (fun d -> not (FS.mem d s.succ)) (FS.elements inst.succ) in
+  if ds = [] then
+    let d = Deriv.lemma s name ~st ~lv in
+    ([], fun _ -> d)
+  else
+    let sc = lemma_schema (List.length ds) in
+    let e = { no_inst with i_sf = List.mapi (fun i d -> ("?D" ^ string_of_int i, d)) ds } in
+    let a = apply ~name:("lemma " ^ name) sc e s [] in
+    let ps = List.map (fun (p, _, _) -> p) a.prems in
+    let n = List.length ds in
+    let d_inst = Deriv.lemma (List.nth ps n) name ~st ~lv in
+    (List.filteri (fun i _ -> i < n) ps, fun ds -> Deriv.rule s a (ds @ [ d_inst ]))
 
 (* ------------------------------------------------------------------------- *)
 (* All schemas of fixed shape                                                *)

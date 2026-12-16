@@ -12,11 +12,11 @@
 (* Dynamic indices, state terms and relations                                *)
 (* ------------------------------------------------------------------------- *)
 
-(** The letters of dynamic indices: Sigma = N (Def. 2.3 of Graetz 2027). In
-    state terms, # and $ abbreviate n_F and n_F - 1 for the procedure F of the
-    frame they follow (tau.# = tau.n_F is the return state of tau, tau.$ =
-    tau.(n_F - 1) its last line; doc/qda/calculus.md): they are not letters of
-    Sigma, but the calculus keeps them until F is known. *)
+(** The letters of dynamic indices: Sigma = N u {#} (Def. 2.2 of Graetz
+    2027); tau.# is the return state of the frame tau. In state terms, $
+    abbreviates n_F - 1 for the procedure F of the frame it follows (tau.$ is
+    the last line of tau; doc/qda/calculus.md): it is not a letter of Sigma,
+    but the calculus keeps it until F is known. *)
 type letter = L of int | Dollar | Hash
 
 (** State terms tau ::= sigma | eps | tau.a (Def. 6.3 of Graetz 2027). A state
@@ -31,7 +31,6 @@ type rel =
   | RLet of letter
   | RAny
   | RInner  (** inner : the lines 0, ..., n_F - 2 of the frame u: any but the last line ($) and the return (#) (the circle in the paper) *)
-  | RHash  (** # : the return state u.n_F of the frame u (Def. 3.2 of Graetz 2027) *)
   | RDollar  (** $ : the last line u.(n_F - 1) of the frame u *)
   | REmpty
   | REps
@@ -215,7 +214,6 @@ let rec string_of_rel r =
     | RLet a -> string_of_letter a
     | RAny -> u "any" "\xe2\x80\xa2"
     | RInner -> u "inner" "\xe2\x88\x98"
-    | RHash -> "#"
     | RDollar -> "$"
     | REmpty -> u "empty" "\xe2\x88\x85"
     | REps -> u "eps" "\xce\xb5"
@@ -748,7 +746,7 @@ let rec split_conj sf =
 (* ------------------------------------------------------------------------- *)
 
 (** Does the word [w] lie in [u].alpha (Def. 3.2 of Graetz 2027), for words
-    [u] and [w]? [n_at v] is n_F for the frame v (tar(v) = F), if known; #, $
+    [u] and [w]? [n_at v] is n_F for the frame v (tar(v) = F), if known; $
     and inner are not decided without it. *)
 let in_rel ?(n_at = fun (_ : letter list) -> (None : int option)) (u : letter list) (w : letter list) r =
   let lu = List.length u in
@@ -768,13 +766,10 @@ let in_rel ?(n_at = fun (_ : letter list) -> (None : int option)) (u : letter li
           match (n_at (pre k), if k < n then Some wa.(k) else None) with
           | Some m, Some (L c) when c < m - 1 -> [ k + 1 ]
           | _ -> [])
-      | RHash when k < n && wa.(k) = Hash -> [ k + 1 ]
       | RDollar when k < n && wa.(k) = Dollar -> [ k + 1 ]
-      | RHash | RDollar -> (
+      | RDollar -> (
           match n_at (pre k) with
-          | Some m ->
-              let c = if r = RHash then m else m - 1 in
-              if c >= 0 && k < n && wa.(k) = L c then [ k + 1 ] else []
+          | Some m -> if m >= 1 && k < n && wa.(k) = L (m - 1) then [ k + 1 ] else []
           | None -> [])
       | RSeq (a, b) -> List.sort_uniq compare (List.concat_map (reach b) (reach a k))
       | RAlt (a, b) -> List.sort_uniq compare (reach a k @ reach b k)
