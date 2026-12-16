@@ -636,8 +636,9 @@ failing. So a false basic dependent assertion fails after one pass through the
 execution.
 
 **Limits:** If the branches do not decide the number of iterations, the
-unrolling does not end. After `--unroll-warn` (10) frames of a procedure
-entered again, a warning is printed. With `--unroll N`, execution enters at
+unrolling does not end. Without `--unroll`, a warning is printed after
+`--unroll-warn` (10) frames of a procedure entered again. With `--unroll N`,
+execution enters at
 most `N` frames of a procedure again (next iterations and recursive calls,
 counted per procedure; so a recursion with several calls does not branch beyond
 it either). Solver queries are limited by `--rlimit`.

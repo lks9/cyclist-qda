@@ -48,7 +48,7 @@ let n_of p = Array.length p.body
 (** F[i] for i < n_F; [None] (end) otherwise. *)
 let stmt_at p i = if 0 <= i && i < n_of p then Some p.body.(i) else None
 
-(** A procedure declared by extern F(p1..pm) is unknown code (App. K of
+(** A procedure declared by extern F(p1..pm) is unknown code (App. I of
     Graetz 2027: a procedure without description of its body): its parameters
     are known, so the rewrite rules for parameters and arguments apply at its
     calls, but no program rule applies in its frames; the call need not

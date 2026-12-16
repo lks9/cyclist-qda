@@ -175,7 +175,7 @@ let note_entered (s : Seq.t) (x : st) it =
         let loop = match K.split_last x with Some (y, L c) -> ( match K.cur_proc s y with Some q -> q.id = g && c = n_of q - 1 && Plan.loops q | None -> false) | _ -> false in
         Hashtbl.replace entered g (it, loop);
         if !warn_iterations > 0 && before < !warn_iterations && it >= !warn_iterations then
-          Printf.eprintf "%s: %s %s entered again %d times: is %s missing?\n%!" !assertion
+          Warn.report "%s: %s %s entered again %d times: is %s missing?" !assertion
             (if loop then "loop" else "recursion")
             (find_proc !K.prog g).name it
             (if loop then "an invariant" else "a contract"))

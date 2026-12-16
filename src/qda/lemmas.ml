@@ -26,7 +26,7 @@ let register ?(hyps = []) name seq origin =
       D.register_lemma name d
   | Assumed -> K.assume_lemma name seq);
   (match origin with
-  | Cyclic d when D.uses_program d -> prerr_endline ("warning: " ^ name ^ ": a program rule in a cyclic proof")
+  | Cyclic d when D.uses_program d -> Warn.report "%s: a program rule in a cyclic proof" name
   | _ -> ());
   Hashtbl.replace proved name { name; seq; origin; hyps }
 

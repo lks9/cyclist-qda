@@ -4,7 +4,9 @@
 # (tests.txt: "file: name name ..."; an empty list means none is proved;
 # limits that a file needs are set in the file, by options). A file that reads
 # others by use_proved runs after them; if one of them is not proved, the test
-# fails.
+# fails. A test also fails at a warning (each run has --fatal-warnings: the
+# first warning stops it), without a verdict, at an assertion stopped by
+# --timeout, or if the run is stopped by TIMEOUT.
 #
 # Usage: run.sh [OUTDIR]
 #   The full output of every file is kept in OUTDIR (default: results), with
@@ -57,24 +59,26 @@ one() {
   log=$(logname "$file")
   TIMEFORMAT='%R	%U	%S'
   # shellcheck disable=SC2086
-  { time ( cd "$root/examples/qda" && timeout "$TIMEOUT" "$CYCLIST" qda prove ${PROVE_OPTS:-} "$file" > "$log" 2>&1 ) ; } 2> "$log.time"
+  { time ( cd "$root/examples/qda" && timeout "$TIMEOUT" "$CYCLIST" qda prove --fatal-warnings ${PROVE_OPTS:-} "$file" > "$log" 2>&1 ) ; } 2> "$log.time"
   status=$?
   # an error, also where nothing is expected to be proved: a run without a
-  # verdict (e.g. an error of the parser), or that reads a file which is not
-  # proved. A run stopped by the timeout is only marked: the search was cut
-  # off (the exit status of a parser error is 124, too).
-  note=""; error=$(sed -n 's/^FAILURE (.*| \(.* \(missing proof\|outdated proof\)\))$/\1/p' "$log")
-  if ! grep -qE '^(VERIFIED|FAILURE)' "$log"; then
+  # verdict (e.g. an error of the parser, or stopped by TIMEOUT), that reads a
+  # file which is not proved, stopped by a warning (exit status 3), or with an
+  # assertion stopped by --timeout
+  error=$(sed -n 's/^FAILURE (.*| \(.* \(missing proof\|outdated proof\)\))$/\1/p' "$log")
+  if [ "$status" = 3 ]; then error=$(grep -m 1 '^warning: ' "$log"); error=${error:-exit status 3}
+  elif ! grep -qE '^(VERIFIED|FAILURE)' "$log"; then
     error=$(grep -m 1 '^cyclist: ' "$log")
-    if [ -z "$error" ] && [ "$status" = 124 ] && [ "$TIMEOUT" != 0 ]; then note=" (timeout)"
+    if [ -z "$error" ] && [ "$status" = 124 ] && [ "${TIMEOUT:-0}" != 0 ]; then error="stopped by TIMEOUT"
     else error=${error:-no verdict, exit status $status}; fi
   fi
+  [ -z "$error" ] && error=$(grep -m 1 '^[A-Za-z_0-9]*: TIMEOUT' "$log")
   got=$(sed -n 's/^\([A-Za-z_0-9]*\): PROVED\( (.*)\)\{0,1\}$/\1/p' "$log" | sort | tr '\n' ' ' | sed 's/ $//')
   exp=$(echo "$expected" | tr ' ' '\n' | sed '/^$/d' | sort | tr '\n' ' ' | sed 's/ $//')
   res="$log.result"
   if [ -n "$error" ]; then printf 'FAIL  %s (error)\n      %s\n' "$file" "$error" > "$res"
-  elif [ "$got" = "$exp" ]; then echo "ok    $file$note" > "$res"
-  else printf 'FAIL  %s%s\n      expected: %s\n      proved:   %s\n' "$file" "$note" "$exp" "$got" > "$res"; fi
+  elif [ "$got" = "$exp" ]; then echo "ok    $file" > "$res"
+  else printf 'FAIL  %s\n      expected: %s\n      proved:   %s\n' "$file" "$exp" "$got" > "$res"; fi
   cat "$res"
 }
 export -f one logname

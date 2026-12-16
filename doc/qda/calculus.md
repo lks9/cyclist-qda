@@ -61,8 +61,9 @@ the two proving layers:
 * The **cyclic prover** uses no `program` rule.
 * The **symbolic execution prover** (`Symex_prover`) uses no `lemma`
   application and no back-link.
-* Both `Deriv` and the provers check these invariants on every accepted
-  derivation.
+* A program rule in a cyclic proof would not affect soundness, as the
+  program rules are sound. `Lemmas.register` prints a warning for it, and the
+  test suite fails on it.
 
 ---
 
@@ -91,7 +92,7 @@ forall k. A  :=  !exists k. !A
 * **Lemma application (`lemma_ax`):** A proved sequent `G => D` closes
   `Gamma => Delta` if `G eta` is contained in `Gamma` and `D eta` is
   contained in `Delta` (`subst` and `wk`). Proved sequents are registered
-  exclusively through `Deriv.register_lemma`, which checks their proofs.
+  only through `Kernel.Derivation.register_lemma`, which checks their proofs.
 * **Rules with `Q` conditions (Fig. 3):**
   * `subst` (Fig. 2) and `lemma_ax` require `Q(eta(sigma))` in the
     antecedent of the conclusion for every state variable `sigma` of the
@@ -203,7 +204,7 @@ When an input file reads another file via `use_proved`:
 The program enters the calculus through `&tar` and the side conditions
 `F[i] = ...` and `param G_k = x` of Fig. 4, read from the
 program for the procedure `F` with `@tau &tar == F` in the antecedent
-(deviation (1) of App. K: no procedure descriptions, so the
+(deviation (1) of App. I: no procedure descriptions, so the
 description rules of Fig. 5 are not needed).
 
 * `&tar` appears in formulas only in `&tar == F` or `&tar != F` for a
@@ -222,7 +223,7 @@ abbreviations: `tau.#` stands for `tau.n_F` and `tau.$` for `tau.(n_F - 1)`
 where `F = tar(tau)` (Def. 6.2 defines the relations `#` and `$`
 the same way; `tau.o` is the one state of `tau.o`). Keeping `#` and `$` as
 letters while `F` is unknown avoids introducing fresh state variables for
-returns (App. K):
+returns (App. I):
 
 * **Return states:** `tau#` of Fig. 4 is represented directly as
   `tau.#`. Rules that introduce it (`pred-call`, `if`) add `Q(tau.#)`; rules
@@ -298,7 +299,7 @@ returns (App. K):
 #### Implementation Notes on Program Rules
 
 * **`if c return`:** Takes a quantifier-free condition `c` (deviation (2) of
-  App. K) with `C := @tau.i c`. Its premises are
+  App. I) with `C := @tau.i c`. Its premises are
   `Gamma, Lambda, C, Q(tau.#) => Q(tau.(i+1)), Delta` and
   `Gamma, Lambda, !C, Q(tau.(i+1)) => Delta`. `pred-line` yields `Q(tau.i)`
   alone; the negated condition follows via `if` (whose first premise closes
@@ -314,7 +315,7 @@ returns (App. K):
   resp. `rho = tau.i` with a line that is not a call for `no-call`; also with
   `rho.inner`, a subset of `rho.any`), they accept the syntactic forms
   `Q(rho.a)` and `Q(tau.i.a)`, since `rho.a in rho.any` follows by `in-any-R`,
-  `in-a-R`, and `tau in tau` (deviation (4) of App. K).
+  `in-a-R`, and `tau in tau` (deviation (4) of App. I).
   `no-line` closes `Theta_F(tau.i), Q(tau.(i+1))` when `i >= n_F` (there is no
   line after `end`).
 * **Rewrite rules:** Do not refer to the condition `c`. `re-ret` replaces
@@ -383,7 +384,7 @@ apply with this reading:
   line of a procedure (tail recursion).
 * **Semantics:** `Exec` follows Table 1 with this reading.
 * **`extern` procedures:** For `extern G(p1, ..., pm)` (unknown code), the
-  descriptions `param G_k = p_k` are known but none of its body (App. K: a
+  descriptions `param G_k = p_k` are known but none of its body (App. I: a
   procedure without description). So `re-param`, `re-arg`, and `re-return`
   apply at calls to `G` as at the calls of any procedure, while
   no program rule that reads a line applies in its frames. No `End_G(n)` is
@@ -530,18 +531,22 @@ also relies on the following equivalences, which hold in every structure:
 
 Soundness rests on:
 
-* `Kernel`: the primitive rules, the two rules proved by hand, and schema
-  checking and instantiation (`make_schema`, `apply`). A rule application
-  (`Kernel.app`) is a private type: it can only be made by a rule of
-  `Kernel`, which checks the side conditions; it records its conclusion, and
-  `Deriv` only puts it at a node with that sequent.
+* `Kernel`: the primitive rules, the two rules proved by hand, schema
+  checking and instantiation (`make_schema`, `apply`), and derivations
+  (`Kernel.Derivation`). A rule application (`Kernel.app`) is a private type:
+  it can only be made by a rule of `Kernel`, which checks the side
+  conditions. A derivation is a private type, too: a node is only made by
+  `rule`, which checks that the application is made for the node's sequent
+  and that its premises are the sequents of the children. `check` converts a
+  derivation to a Cyclist proof, and a lemma is registered only with a
+  derivation that passes it.
 * `Ast.norm_sf` (formula normal form) and substitution.
-* `Deriv` (derivations, their conversion to Cyclist proofs, and lemma
-  registration).
-* `Smt` (the Z3 arithmetic oracle) and Cyclist's soundness checker.
+* `Smt` (the translation to Z3, with the instances of the axioms of `Perm`),
+  Z3, and Cyclist's soundness checker.
 
-`Derived` and the provers (`Symex_prover` and the cyclic prover) are not
-trusted: they can construct derivations only through `Kernel`.
+`Derived`, `Deriv` (helpers for derivations) and the provers
+(`Symex_prover` and the cyclic prover) are not trusted: they can construct
+derivations only through `Kernel`.
 
 Beyond the implementation, the input may add trusted premises, and a result
 is relative to them:

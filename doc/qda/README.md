@@ -105,9 +105,9 @@ valid.
 | `Exec` | Concrete operational semantics for `Repeat_arr` (Table 1 of Grätz 2027). |
 | `Smt` | Arithmetic oracle interface (Z3), including the theory of `Perm`. |
 | `Seq` | Sequent representation; thread values (Def. 6.8 of Grätz 2027) map to Cyclist tags. |
-| `Kernel` | Primitive calculus rules (Figs. 2–4 of Grätz 2027), premise computation, side-condition checking, and schema validation/instantiation. |
+| `Kernel` | Primitive calculus rules (Figs. 2–4 of Grätz 2027), premise computation, side-condition checking, schema validation/instantiation, and derivations (`Kernel.Derivation`: checked nodes, translation to Cyclist proofs, registration of lemmas). |
 | `Derived` | Derived rule schemas bundled with primitive derivations (checked by `Kernel`, not trusted); re-exports `Kernel` to provers. |
-| `Deriv` | Proof derivation trees and translation to Cyclist proofs. |
+| `Deriv` | Helpers for derivations (not trusted): applying rules, traversals, printing. |
 | `Symex_prover` | Symbolic execution prover for basic dependent assertions. |
 | `Plan` | Reads off the program its calls and exit conditions, and off the assertions their variants and body specifications. |
 | `Proof_helpers` | Small steps of derivations in the cyclic prover. |
@@ -122,13 +122,14 @@ valid.
 
 ### Trusted Kernel & Soundness
 
-Soundness rests on `Kernel` (where rule applications are a private type),
-`Deriv`, formula normalization, `Smt`, and Cyclist's global soundness check:
+Soundness rests on `Kernel` (where rule applications and derivations are
+private types), formula normalization, `Smt`, and Cyclist's global soundness
+check:
 
 * **Strict Layer Separation:** Every rule application is tagged as *logical*,
   *program*, or *lemma* (a proved sequent under substitution and weakening).
-  The cyclic prover warns about derivations containing program rules;
-  `Symex_prover` makes no back-links and applies no lemmas.
+  The cyclic prover uses no program rule, and warns about a cyclic proof that
+  contains one; `Symex_prover` makes no back-links and applies no lemmas.
 * **Acyclic Lemma Dependencies:** A lemma is registered only after its own
   derivation has been completely checked, preventing circular dependencies.
 * **Machine-Checked Derived Rules:** Rules beyond Grätz 2027 are encoded as
@@ -172,7 +173,9 @@ Soundness rests on `Kernel` (where rule applications are a private type),
   ```
   Runs all examples in `examples/qda` (including negative tests with wrong
   assertions or buggy programs) and compares results against
-  `benchmarks/qda/tests.txt`.
+  `benchmarks/qda/tests.txt`. A test also fails at a warning (each run has
+  `--fatal-warnings`, so the first warning stops it), without a verdict, or
+  at a timeout.
 
 * **Archiving Results:**
   ```bash

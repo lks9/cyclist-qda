@@ -13,7 +13,13 @@ module FS = Seq.FS
 let trace = ref false
 let trace_as who fmt = Printf.ksprintf (fun s -> if !trace then prerr_endline ("[" ^ who ^ "] " ^ s)) fmt
 
-let try_ f = try Some (f ()) with K.Inapplicable _ | Kernel.Inapplicable _ | D.Mismatch _ -> None
+let try_ f =
+  try Some (f ()) with
+  | K.Inapplicable _ | Kernel.Inapplicable _ -> None
+  | D.Mismatch m ->
+      (* a derivation that does not fit its rules: a bug of a prover *)
+      Warn.report "a derivation does not fit: %s" m;
+      None
 let ( |? ) a b = match a with Some _ -> a | None -> b ()
 let fresh = Symex_prover.fresh
 let lab = K.lab

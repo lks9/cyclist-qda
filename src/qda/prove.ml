@@ -52,31 +52,32 @@ let print_stats () =
     Printf.printf "largest values: %s\n%!"
       (String.concat ", " (List.map (fun (k, v) -> Printf.sprintf "%s %d" k v) (List.sort compare (List.of_seq (Hashtbl.to_seq Smt.maxima))))))
 
-let run file recursive trace print print_stats_opt smt_dump steps timeout solver_rlimit unroll unroll_warn =
+let run file recursive trace print print_stats_opt smt_dump steps timeout solver_rlimit unroll unroll_warn fatal_warnings =
   Symex_prover.max_iterations := Option.value ~default:max_int unroll;
-  Symex_prover.warn_iterations := unroll_warn;
+  (* with a bound, the unrolling is intended: no warning unless asked *)
+  Symex_prover.warn_iterations := (match (unroll_warn, unroll) with Some n, _ -> n | None, Some _ -> 0 | None, None -> Symex_prover.warn_default);
   stats := print_stats_opt;
-  (* stopped from outside (Ctrl-C, kill, the timeout of a test suite): where
-     the proof was *)
+  (* stopped from outside (Ctrl-C, kill, the timeout of a test suite) or by a
+     warning (--fatal-warnings): where the proof was *)
   let started = ref false in
   (* the assertions without a result, the one being proved first *)
   let untried = ref (fun () -> []) in
-  let stopped code =
-    Sys.Signal_handle
-      (fun _ ->
-        Option.iter (fun f -> try Sys.remove f with Sys_error _ -> ()) !Smt.query_file;
-        if !started then (
-          Printf.printf "%s: ABORTED\n" !Symex_prover.assertion;
-          print_progress (Assertion_prover.progress ());
-          (match !untried () with
-          | [] | [ _ ] -> ()
-          | _ :: rest ->
-              Printf.printf "not tried: %s\n(--steps N or --timeout SECONDS ends an assertion and goes on with the next)\n" (String.concat ", " rest));
-          print_stats ());
-        exit code)
+  let stop code =
+    Option.iter (fun f -> try Sys.remove f with Sys_error _ -> ()) !Smt.query_file;
+    if !started then (
+      Printf.printf "%s: ABORTED\n" !Symex_prover.assertion;
+      print_progress (Assertion_prover.progress ());
+      (match !untried () with
+      | [] | [ _ ] -> ()
+      | _ :: rest ->
+          Printf.printf "not tried: %s\n(--steps N or --timeout SECONDS ends an assertion and goes on with the next)\n" (String.concat ", " rest));
+      print_stats ());
+    exit code
   in
-  Sys.set_signal Sys.sigint (stopped 130);
-  Sys.set_signal Sys.sigterm (stopped 143);
+  Sys.set_signal Sys.sigint (Sys.Signal_handle (fun _ -> stop 130));
+  Sys.set_signal Sys.sigterm (Sys.Signal_handle (fun _ -> stop 143));
+  Warn.fatal := fatal_warnings;
+  Warn.abort := (fun () -> stop 3);
   Symex_prover.trace := trace;
   Smt.trace_fail := trace;
   Smt.dump_dir := smt_dump;
@@ -189,7 +190,7 @@ let run file recursive trace print print_stats_opt smt_dump steps timeout solver
      try
        let oc = open_out (Parse.verified_file file) in
        Fun.protect ~finally:(fun () -> close_out oc) (fun () -> output_string oc (Parse.file_sum file ^ "\n"))
-     with Sys_error msg -> Printf.eprintf "cyclist: %s\n%!" msg)
+     with Sys_error msg -> Warn.report "the proof is not recorded: %s" msg)
    else verdict "FAILURE" []);
   print_stats ()
 
@@ -214,6 +215,13 @@ let cmd =
           ~doc:
             "Print the steps and solver units of each assertion, and statistics after the results: basic dependent \
              assertions, solver calls, the limits hit and the largest values reached.")
+  in
+  let fatal_warnings =
+    Arg.(
+      value & flag
+      & info [ "fatal-warnings" ] ~docs:output
+          ~doc:
+            "Stop at the first warning. The test suite uses it.")
   in
   let smt_dump =
     Arg.(value & opt (some string) None & info [ "smt-dump" ] ~docv:"DIR" ~docs:debug ~doc:"Write every query of the arithmetic oracle to the directory $(docv).")
@@ -266,11 +274,13 @@ let cmd =
   let unroll_warn =
     Arg.(
       value
-      & opt int Symex_prover.warn_default
+      & opt (some int) None
       & info [ "unroll-warn" ] ~docv:"N" ~docs:limits
           ~doc:
-            "Print a warning on stderr when symbolic execution enters a procedure again for the $(docv)th time, once \
-             per assertion and procedure (0: never). It does not limit the search.")
+            (Printf.sprintf
+               "Print a warning on stderr when symbolic execution enters a procedure again for the $(docv)th time, \
+                once per assertion and procedure (0: never; default: %d, and 0 with $(b,--unroll)). It does not limit \
+                the search." Symex_prover.warn_default))
   in
   let man =
     [
@@ -301,7 +311,7 @@ let cmd =
           ]
          @ man))
     Term.(
-      const run $ file $ recursive $ trace $ print $ print_stats_opt $ smt_dump $ steps $ timeout $ solver_rlimit $ unroll $ unroll_warn)
+      const run $ file $ recursive $ trace $ print $ print_stats_opt $ smt_dump $ steps $ timeout $ solver_rlimit $ unroll $ unroll_warn $ fatal_warnings)
 
 let rules () =
   List.iter (fun sc -> print_endline (Kernel.string_of_schema sc)) (Derived.check_fixed ())

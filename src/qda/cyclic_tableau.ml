@@ -337,7 +337,7 @@ let finished n d =
   if D.fold (fun b (x : D.t) -> b || match x.step with D.Bud l -> not (List.mem l labels) | _ -> false) false d then Some d
   else
     match try_ (fun () -> Lemmas.register n.name d.D.seq (Cyclic d)) with
-    | None -> prerr_endline "modal tableau: a cycle without progress"; None
+    | None -> Warn.report "modal tableau: a cycle without progress"; None
     | Some () ->
         nodes := List.filter (fun x -> complete x || not (List.mem x.name labels)) !nodes;
         links := List.filter (fun l -> not (List.memq n l.above)) !links;

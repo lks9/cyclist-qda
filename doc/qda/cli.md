@@ -109,7 +109,7 @@ have been too small, or the prover may need a helper assertion. In order:
    was proving and how far it was, for example
 
    ```text
-   p: loop L entered again 10 times: is an invariant missing?
+   warning: p: loop L entered again 10 times: is an invariant missing?
    p: ABORTED
      proving: p
      loop L: entered again 32 times
@@ -171,6 +171,7 @@ importance.)* Those under *Limits* may also be given in the input file
 | :--- | :--- |
 | `--proofs` | Print the derivation of each proved assertion and every lemma it depends on. |
 | `--stats` | Print steps and solver units per assertion, plus summary statistics after the results (basic dependent assertions, solver calls, limits hit and their counts, and the largest numbers of nodes and unrolled iterations reached). |
+| `--fatal-warnings` | Stop at the first warning. The test suite uses it. |
 
 ### Debugging
 
@@ -190,7 +191,7 @@ finds a proof, has tried everything, or is stopped. All limits but
 | Option | Default | Meaning |
 | :--- | :--- | :--- |
 | `--unroll N` | *none* | Max frames that symbolic execution enters again (loop iterations and recursive calls), per procedure. An assertion that needs more is `FAILED`. |
-| `--unroll-warn N` | `10` | Print a warning on `stderr` when a procedure is entered again for the `N`th time (once per assertion and procedure; `0`: never). It does not limit the search. |
+| `--unroll-warn N` | `10`; `0` with `--unroll` | Print a warning on `stderr` when a procedure is entered again for the `N`th time (once per assertion and procedure; `0`: never). It does not limit the search. With `--unroll`, the unrolling is intended, so there is no warning unless asked. |
 | `--steps N` | *none* | Max steps per assertion (search steps, rule applications, symbolic execution steps, member matching, and solver queries). An assertion that needs more is `TIMEOUT`. |
 | `--timeout S` | *none* | Max seconds per assertion. |
 | `--rlimit N` | `1000000` | Z3 resource limit (`rlimit`) per solver query. Z3 may not end on a query without it; a query that reaches it counts as not proved. |

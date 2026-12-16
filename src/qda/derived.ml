@@ -74,7 +74,7 @@ let schema key (build : unit -> string * Seq.t * Seq.t list * tac) =
           make_schema name ~conc ~prems (t conc)
         with Inapplicable msg ->
           (* a derivation of a schema failed: a bug of this module *)
-          Printf.eprintf "derived rule %s: no schema: %s\n%!" key msg;
+          Warn.report "derived rule %s: no schema: %s" key msg;
           raise (Inapplicable msg)
       in
       Hashtbl.replace schemas key sc;

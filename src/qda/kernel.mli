@@ -33,10 +33,6 @@ val prog : Program.program ref
 
 type lemma = private { lname : string; lseq : Seq.t }
 
-(** Register a proved sequent for [lemma_ax]. Only [Deriv.register_lemma]
-    calls this, after checking the proof. *)
-val register_lemma : string -> Seq.t -> unit
-
 (** Register an assumption of the input (assume name: phi) as a lemma
     without proof: trusted, like the program and the axioms. Results are
     relative to the assumptions; [assumptions] lists them. *)
@@ -254,3 +250,40 @@ val instance : schema -> inst -> Seq.t -> Seq.t list * Seq.t list
 val apply : ?name:string -> schema -> inst -> Seq.t -> app list -> app
 
 val string_of_schema : schema -> string
+
+(** Derivations: trees of rule applications, with buds (leaves with a
+    back-link to a companion) and open leaves. The type is private: a node
+    is only made by [rule], which checks that the application is made for
+    its sequent and that its premises are the sequents of the children. *)
+module Derivation : sig
+  exception Mismatch of string
+
+  type t = private { seq : Seq.t; label : string option; step : step }
+
+  and step = private
+    | Open
+    | Bud of string  (** back-link to the node with this label; equal sequents *)
+    | Rule of app * t list
+
+  val open_ : Seq.t -> t
+
+  (** A node from a kernel application and the derivations of its premises. *)
+  val rule : Seq.t -> app -> t list -> t
+
+  val axiom : Seq.t -> app -> t
+  val with_label : string -> t -> t
+  val bud : Seq.t -> string -> t
+  val backlinks : t -> int
+
+  (** Replace every open leaf by [f seq] (which may be open again). *)
+  val map_open : (Seq.t -> t) -> t -> t
+
+  (** A derivation is a proof if it is closed and satisfies the global thread
+      condition (checked by Cyclist). *)
+  val check : t -> bool
+
+  (** Register the sequent of a proof as a lemma for [lemma]; raises
+      [Mismatch] if [check] fails. The only way to register a proved
+      lemma. *)
+  val register_lemma : string -> t -> unit
+end

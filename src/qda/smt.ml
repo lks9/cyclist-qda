@@ -126,6 +126,12 @@ let lv_sym k = "|" ^ k ^ "|"
 
 exception Untranslatable of string
 
+(* a formula that is not rigid or not distributed reached the oracle: a bug
+   of a prover; the query is not valid *)
+let untranslatable m =
+  Warn.report "z3: not translatable: %s" m;
+  false
+
 type decls = {
   mutable arrays : string list;
   mutable ints : string list;
@@ -463,6 +469,9 @@ let run_z3 text =
        try Scanf.sscanf l " :rlimit-count %d" (fun n -> used := n; rlimit_used := !rlimit_used + n) with _ -> ()
      done
    with End_of_file -> ());
+  (match String.trim line with
+  | "sat" | "unsat" | "unknown" -> ()
+  | answer -> Warn.report "z3: %s" (if answer = "" then "no answer" else answer));
   (* the query gave up at the limit *)
   if String.trim line = "unknown" && !used >= !rlimit * 9 / 10 then hit "--rlimit";
   note_max "rlimit of a query" !used;
@@ -535,7 +544,7 @@ and valid_ (hyps : form list) (goals : form list) : bool =
         check_text (query_text hyps goals)
         || List.exists (fun g -> mixed_split [ g ] <> None && valid_ hyps [ g ]) goals
     | None -> check_text (query_text hyps goals)
-  with Untranslatable m -> if !trace_fail then prerr_endline ("[smt untranslatable] " ^ m); false
+  with Untranslatable m -> untranslatable m
 
 and mixed_split goals =
   match goals with
@@ -555,4 +564,4 @@ and mixed_split goals =
     "not proved" is always a safe answer. *)
 let valid_quick (hyps : form list) (goals : form list) : bool =
   let hyps, goals = canonical hyps goals in
-  try check_text (query_text ~theory:false hyps goals) with Untranslatable _ -> false
+  try check_text (query_text ~theory:false hyps goals) with Untranslatable m -> untranslatable m

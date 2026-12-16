@@ -34,7 +34,7 @@ let () =
   (* the lemma rule: a conclusion of the lemma that is in Gamma but not in
      Delta still gives a premise (the conclusion itself); before, this
      premise was dropped and the sequent closed *)
-  K.register_lemma "L" (Seq.mk [] [ a ]);
+  K.assume_lemma "L" (Seq.mk [] [ a ]);
   let s = Seq.mk [ a ] [ b ] in
   accepts "lemma rule with its conclusion in Gamma" (fun () ->
       let app = D.lemma s "L" ~st:[] ~lv:[] in
