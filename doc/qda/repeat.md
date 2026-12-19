@@ -21,12 +21,12 @@ References refer to [README.md](README.md#references).
 
 A `.repeat` file is composed of top-level declarations (`fn`, `extern`, and `include`) in any order, with optional `//` line comments and `/* ... */` block comments. Every procedure (`fn`) defines a name, a comma-separated parameter list, and a body of statements numbered `0` through `n - 1`.
 
-* **The last line (`$`):** The last line is a `repeat` or the end, an implicit line of its own after the last statement (also after a call, and in an empty body).
+* **The last line:** The last line is a `repeat` or the end, an implicit line of its own after the last statement (also after a call, and in an empty body).
 * **Labels:** A line may have a label: its number, counted from `0`, or `$` for a `repeat`. Labels only help the reader, but a wrong one is an error.
 
-* **Normal return:** A procedure finishes and returns control to its caller at the end, the implicit last line `$` after its last statement; the return state is written `#` (both shown by `cyclist qda run --trace`).
-* **Conditionals (`if ... return`):** The only branching statement is `if c return`. When `c` evaluates to true (non-zero), the procedure exits immediately and returns control to its caller; otherwise, execution continues to line `i + 1`. So a frame that returns early does not reach its last line `$`.
-* **Structured `repeat` loops:** The last line of a procedure may be `repeat` (see [calculus.md](calculus.md#the-repeat-statement-extension)). It jumps back to line `0` of the same procedure with all current variable values preserved, and returns those updated values when a subsequent iteration exits via `return`.
+* **Normal return:** A procedure finishes and returns control to its caller at the end, the implicit last line after its last statement; the return state is written `#` (both shown by `cyclist qda run --trace`).
+* **Conditionals (`if ... return`):** The only branching statement is `if c return`. When `c` evaluates to true (non-zero), the procedure exits immediately and returns control to its caller; otherwise, execution continues to line `i + 1`. So a frame that returns early does not reach its last line.
+* **Structured `repeat` loops:** The last line of a procedure may be `repeat` (see [calculus.md](calculus.md#the-repeat-statement)). It runs in the state `$` (not in a state of its line number) and jumps back to line `0` of the same procedure with all current variable values preserved, and returns those updated values when a subsequent iteration exits via `return`.
 
 The following complete program ([wallet.repeat](../../examples/qda/tutorial/wallet.repeat)) illustrates a `repeat` loop (`PAY_BILLS`), a conditional helper (`CHECK_AND_PAY`), and an external procedure (`PAY`):
 

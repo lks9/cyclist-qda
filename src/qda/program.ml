@@ -27,8 +27,8 @@ type proc = {
   id : int;
   params : string list;
   body : stmt array;
-      (** F[0..n-1]; the last line ($) is a repeat or the end, which
-          Parse adds after the last statement (Def. 2.2 of Graetz 2027). *)
+      (** F[0..n-1]; the last line is a repeat or the end, which Parse
+          adds after the last statement (Def. 2.2 of Graetz 2027). *)
 }
 
 type program = {
@@ -122,5 +122,5 @@ let string_of_stmt ?(names = []) = function
   | Repeat -> "repeat"
   | End -> "end"
 
-(** The label of line i: $ for the last line. *)
-let label p i = if i = n_of p - 1 then "$" else string_of_int i
+(** The label of line i: $ for a repeat. *)
+let label p i = if stmt_at p i = Some Repeat then "$" else string_of_int i

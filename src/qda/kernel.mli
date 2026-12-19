@@ -140,12 +140,12 @@ val return_of : Seq.t -> Ast.st -> Ast.st option
 (** The frame tau of a return state tau.#. *)
 val frame_of_return : Ast.st -> Ast.st option
 
-(** The line of a letter after the frame tau ($ is n_F - 1, if the
-    procedure of tau is known; # is no line). *)
-val line_of : Seq.t -> Ast.st -> Ast.letter -> int option
+(** The next state tau.b+ after the line b (a number or $) of a frame tau
+    of F (Def. 2.3 of Graetz 2027). *)
+val next_of : Program.proc -> Ast.st -> Ast.letter -> Ast.st
 
-(** The state after line i of the frame tau: tau.# after a repeat or the end,
-    tau.(i+1) otherwise (tau.(i+1) if the procedure of tau is unknown). *)
+(** The state after line i of the frame tau: tau.i+ if the procedure of tau
+    is known, tau.(i+1) otherwise. *)
 val next_st : Seq.t -> Ast.st -> int -> Ast.st
 
 (** The procedure called (or repeated) at line i. *)
@@ -157,34 +157,21 @@ val return_ : Seq.t -> Ast.st -> app
 
 val root : Seq.t -> app
 
-val mem_o_l : Seq.t -> FS.elt -> app
-
-val mem_o_tar : Seq.t -> FS.elt -> app
-
-val mem_o_r : Seq.t -> FS.elt -> app
-
-(** The normal form of the state terms by the procedures known (tau.$ as
-    tau.(n_F - 1)), and the map of state terms. *)
-val norm_letters : Seq.t -> Seq.t * (Ast.st -> Ast.st)
-
-(** tar-norm: the premise is the conclusion in that normal form. *)
-val tar_norm : Seq.t -> app
-
 val mem_any_l : Seq.t -> FS.elt -> app
 
-(** in-inner-L (doc/qda/calculus.md): t' in t.inner splits into t' in t.i
-    for the lines i < n_F - 1 of tar(t) = F. *)
+(** in-inner-L (Fig. 2 of Graetz 2027): t' in t.inner splits into t' in t.i
+    for the lines i < n_F of tar(t) = F. *)
 val mem_inner_l : Seq.t -> FS.elt -> app
 
-(** in-inner-R (doc/qda/calculus.md): t' in t.inner from t' in t.i,
-    i < n_F - 1. *)
+(** in-inner-R (Fig. 1 of Graetz 2027): t' in t.inner from t' in t.i for a
+    number i. *)
 val mem_inner_r : Seq.t -> FS.elt -> int -> app
 
 val if_ : Seq.t -> Ast.st -> app
 
 val pred_line : Seq.t -> Ast.st -> app
 
-val pred_call : Seq.t -> Ast.st -> int -> app
+val pred_call : Seq.t -> Ast.st -> Ast.letter -> app
 
 val tar_q : Seq.t -> Ast.st -> app
 

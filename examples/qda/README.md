@@ -5,8 +5,8 @@ negative tests in `negative/`, and the examples of Grätz, Hähnle and Bubel
 2022 (references as in `doc/qda/README.md`; for the use of generative AI, see
 `doc/qda/AI-DECLARATION.md`). The contracts of loops and helper procedures are
 `assert_helper`: they are proved, but a file that reads the example by
-`use_proved` gets only its other assertions. The last line of a procedure is
-named by `$` or by its number, in the program as in the assertions.
+`use_proved` gets only its other assertions. A `repeat` runs in the state
+`$` of its frame.
 
 ## Tutorial: start here (`tutorial/`)
 

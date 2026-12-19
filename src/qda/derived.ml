@@ -118,7 +118,6 @@ type member_match =
   | MEps  (** in-eps *)
   | MLet of member_match
   | MAny of letter * member_match
-  | MO of member_match  (** in-$-R: the frame's procedure is known *)
   | MSeq of st * member_match * member_match
   | MAlt of bool * member_match
   | MStar0
@@ -126,38 +125,14 @@ type member_match =
 
 let splits v = List.init (List.length v + 1) (fun k -> (List.filteri (fun i _ -> i < k) v, List.filteri (fun i _ -> i >= k) v))
 
-(** For a frame t with @t tar = F in [s]: Some (Some n_F), or Some None if F
-    is extern. *)
-let n_at_of (s : Seq.t) (t : st) = Option.map (fun _ -> Option.map n_of (cur_proc s t)) (tar_of s t)
-
-(** [n_at_of s], remembered for the states asked (a match asks for the
-    same frames many times). *)
-let n_at_memo (s : Seq.t) =
-  let h = Hashtbl.create 16 in
-  fun t ->
-    match Hashtbl.find_opt h t with
-    | Some n -> n
-    | None ->
-        let n = n_at_of s t in
-        Hashtbl.add h t n;
-        n
-
-(** tau.v in tau.alpha for v in L(alpha); [n_at] as [n_at_of] (for $ and
-    inner). *)
-let rec match_word n_at t v r =
-  let match_word = match_word n_at in
-  let in_l t v r = in_rel ~n_at:(fun w -> Option.join (n_at { t with path = t.path @ w })) [] v r in
+(** tau.v in tau.alpha for v in L(alpha). *)
+let rec match_word t v r =
+  let in_l _ v r = in_rel [] v r in
   match r with
   | REps -> if v = [] then Some MEps else None
   | RLet a -> if v = [ a ] then Some (MLet MEps) else None
   | RAny -> ( match v with [ a ] -> Some (MAny (a, MLet MEps)) | _ -> None)
-  | RInner -> ( match (v, n_at t) with [ L i ], Some (Some n) when i < n - 1 -> Some (MAny (L i, MLet MEps)) | _ -> None)
-  | RDollar -> (
-      match n_at t with
-      (* the abbreviation tau.$ of tau.(n_F - 1), or tau.(n_F - 1) *)
-      | Some _ when v = [ Dollar ] -> Some (MO MEps)
-      | Some (Some n) when v = [ L (n - 1) ] -> Some (MO MEps)
-      | _ -> None)
+  | RInner -> ( match v with [ L i ] -> Some (MAny (L i, MLet MEps)) | _ -> None)
   | RSeq (a, b) ->
       List.find_map
         (fun (v1, v2) ->
@@ -193,7 +168,7 @@ type auto = { rel : rel; i : int; o : int; sub : auto list }
 
 type step = Eps | Read of letter | Atom of sf
 
-let match_member ?(n_at = fun _ -> None) atoms t' t r =
+let match_member atoms t' t r =
   (* the automaton: an edge from an entry or exit (Eps), a letter
      (Read), or by an atom (Atom: the subexpression it passes) *)
   let edges = Hashtbl.create 32 and n = ref 0 in
@@ -205,7 +180,7 @@ let match_member ?(n_at = fun _ -> None) atoms t' t r =
     edge i (`Pass (r, o));
     (match (r, sub) with
     | REps, _ -> edge i (`Eps o)
-    | (RLet _ | RAny | RInner | RDollar), _ -> edge i (`Letter (r, o))
+    | (RLet _ | RAny | RInner), _ -> edge i (`Letter (r, o))
     | RSeq _, [ a; b ] -> edge i (`Eps a.i); edge a.o (`Eps b.i); edge b.o (`Eps o)
     | RAlt _, [ a; b ] -> edge i (`Eps a.i); edge i (`Eps b.i); edge a.o (`Eps o); edge b.o (`Eps o)
     | RStar _, [ a ] -> edge i (`Eps o); edge i (`Eps a.i); edge a.o (`Eps i)
@@ -227,7 +202,7 @@ let match_member ?(n_at = fun _ -> None) atoms t' t r =
     List.iter
       (function
         | `Eps q' -> visit (x, q') (Some (node, Eps))
-        | `Letter (rl, q') -> List.iter (fun l -> if match_word n_at x [ l ] rl <> None then visit (x +/ l, q') (Some (node, Read l))) (letters x)
+        | `Letter (rl, q') -> List.iter (fun l -> if match_word x [ l ] rl <> None then visit (x +/ l, q') (Some (node, Read l))) (letters x)
         | `Pass (rl, q') -> List.iter (function Mem (mu, x0, b) as f when x0 = x && b = rl -> visit (mu, q') (Some (node, Atom f)) | _ -> ()) atoms)
       (Hashtbl.find_all edges q)
   done;
@@ -247,10 +222,10 @@ let match_member ?(n_at = fun _ -> None) atoms t' t r =
       | _ -> (
           match (a.rel, a.sub) with
           | REps, _ -> ignore (next ()); MEps
-          | (RLet _ | RAny | RInner | RDollar), _ -> (
+          | (RLet _ | RAny | RInner), _ -> (
               match next () with
               | Read l, _ ->
-                  let m = match_word n_at !x [ l ] a.rel in
+                  let m = match_word !x [ l ] a.rel in
                   x := !x +/ l;
                   Option.get m
               | _ -> fail "member match: letter")
@@ -291,13 +266,6 @@ let rec build_member u t' t r m : tac =
   | MLet p, RLet a -> by1 (mem_r s g) (build_member u t' (t +/ a) REps p)
   | MAny (a, p), RAny -> by1 (mem_r ~letter:a s g) (build_member u t' t (RLet a) p)
   | MAny ((L i as a), p), RInner -> by1 (mem_inner_r s g i) (build_member u t' t (RLet a) p)
-  | MO p, RDollar -> (
-      match prems_of (mem_o_r s g) with
-      | [ q ] -> (
-          match FS.elements (FS.diff q.succ s.succ) with
-          | [ Mem (_, t1, REps) ] -> by1 (mem_o_r s g) (build_member u t' t1 REps p)
-          | _ -> fail "member match: in-$-R")
-      | _ -> fail "member match: in-$-R")
   | MSeq (mu, p1, p2), RSeq (a, b) -> by2 (mem_r ~mu s g) (build_member u mu t a p1) (build_member u t' mu b p2)
   | MAlt (left, p), RAlt (a, b) ->
       let r' = if left then a else b in
@@ -317,18 +285,6 @@ let abstract_bases (fs : sf list) =
   let abs_sf f = subst_sf ~st:(List.map (fun (v, a) -> (v, sv a)) ren) ~lv:[] f in
   (abs_sf, List.map (fun (v, a) -> (a, sv v)) ren)
 
-(** The facts @t tar = F that a match uses (for in-$-R and in-inner-R). *)
-let rec match_tars (s : Seq.t) t' t r p =
-  match (p, r) with
-  | MO _, RDollar -> ( match tar_of s t with Some n -> [ tar_eq t n ] | None -> [])
-  | MLet p, RLet a -> match_tars s t' (t +/ a) REps p
-  | MAny (a, p), RAny -> match_tars s t' t (RLet a) p
-  | MAny (a, p), RInner -> (match tar_of s t with Some n -> [ tar_eq t n ] | None -> []) @ match_tars s t' t (RLet a) p
-  | MSeq (mu, p1, p2), RSeq (a, b) -> match_tars s mu t a p1 @ match_tars s t' mu b p2
-  | MAlt (left, p), RAlt (a, b) -> match_tars s t' t (if left then a else b) p
-  | MStar1 (mu, p1, p2), RStar a -> match_tars s mu t a p1 @ match_tars s t' mu r p2
-  | _ -> []
-
 (** A membership atom of the succedent derivable from atoms of the
     antecedent: the match, the atom and the atoms used. *)
 let derivable_member (s : Seq.t) =
@@ -338,7 +294,7 @@ let derivable_member (s : Seq.t) =
       match (acc, f) with
       | Some _, _ -> acc
       | None, Mem (t', t, r) ->
-          Option.map (fun (p, u) -> (f, p, List.sort_uniq compare (u @ match_tars s t' t r p))) (match_member ~n_at:(n_at_memo s) atoms t' t r)
+          Option.map (fun (p, u) -> (f, p, List.sort_uniq compare u)) (match_member atoms t' t r)
       | None, _ -> None)
     s.succ None
 
@@ -358,7 +314,7 @@ let mem_ax (s : Seq.t) =
           (fun () ->
             match (g', derivable_member conc) with
             | Mem (t', t, r), Some (Mem (t1, t2, r2), m, _) when t1 = t' && t2 = t && r2 = r ->
-                ("in-eps, in-a-R, in-.-R, in-u-R, in-*-R, in-any-R, in-$-R, in-inner-R", conc, [], build_member used' t' t r m)
+                ("in-eps, in-a-R, in-.-R, in-u-R, in-*-R, in-any-R, in-inner-R", conc, [], build_member used' t' t r m)
             | _ -> fail "membership schema")
       in
       apply sc (inst_st back) s []
@@ -622,7 +578,7 @@ let binder_r ?fresh (s : Seq.t) f =
 let witness_ok (s : Seq.t) t' tau r what =
   if not (Seq.hasQ s t') then fail "%s: Q(%s) not in the antecedent" what (string_of_st t');
   let atoms = FS.elements (FS.filter (function Mem _ -> true | _ -> false) s.ante) in
-  if match_member ~n_at:(n_at_memo s) atoms t' tau r = None then
+  if match_member atoms t' tau r = None then
     fail "%s: %s in %s.(%s) not derivable" what (string_of_st t') (string_of_st tau) (string_of_rel r)
 
 (* the schemas with a witness ?x: [present] says that the membership
@@ -760,7 +716,7 @@ let prefix (s : Seq.t) t' t =
    the letter l (the partial derivatives of alpha); <alpha>P the dual
    disjunction. As [a*]P: P and [a][a*]P. *)
 
-let is_letter = function RLet _ | RAny | RInner | RDollar -> true | _ -> false
+let is_letter = function RLet _ | RAny | RInner -> true | _ -> false
 let modality dual r g = if dual then Dia (r, g) else Box (r, g)
 
 (* the modalities in a schema, from primitive rules: [opened] goes to a new

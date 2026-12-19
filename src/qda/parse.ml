@@ -165,7 +165,7 @@ and p_star p =
 and p_ratom p =
   match peek p with
   | INT n -> advance p; RLet (L n)
-  | SYM "$" -> advance p; RDollar
+  | SYM "$" -> advance p; RLet Dollar
   | SYM "#" -> advance p; RLet Hash
   | ID "any" -> advance p; RAny
   | ID "inner" -> advance p; RInner

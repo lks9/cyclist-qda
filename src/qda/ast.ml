@@ -12,11 +12,9 @@
 (* Dynamic indices, state terms and relations                                *)
 (* ------------------------------------------------------------------------- *)
 
-(** The letters of dynamic indices: Sigma = N u {#} (Def. 2.2 of Graetz
-    2027); tau.# is the return state of the frame tau. In state terms, $
-    abbreviates n_F - 1 for the procedure F of the frame it follows (tau.$ is
-    the last line of tau; doc/qda/calculus.md): it is not a letter of Sigma,
-    but the calculus keeps it until F is known. *)
+(** The letters of dynamic indices: Sigma = N u {$, #} (Def. 2.3 of Graetz
+    2027); tau.$ is the state of the repeat of the frame tau, tau.# its
+    return state. *)
 type letter = L of int | Dollar | Hash
 
 (** State terms tau ::= sigma | eps | tau.a (Def. 4.3 of Graetz 2027). A state
@@ -30,8 +28,7 @@ type st = { base : sbase; path : letter list }
 type rel =
   | RLet of letter
   | RAny
-  | RInner  (** inner : the lines 0, ..., n_F - 2 of the frame u: any but the last line ($) and the return (#) (the circle in the paper) *)
-  | RDollar  (** $ : the last line u.(n_F - 1) of the frame u *)
+  | RInner  (** inner : any number, the numbered lines of one iteration (the circle in the paper) *)
   | REmpty
   | REps
   | RSeq of rel * rel
@@ -214,7 +211,6 @@ let rec string_of_rel r =
     | RLet a -> string_of_letter a
     | RAny -> u "any" "\xe2\x80\xa2"
     | RInner -> u "inner" "\xe2\x88\x98"
-    | RDollar -> "$"
     | REmpty -> u "empty" "\xe2\x88\x85"
     | REps -> u "eps" "\xce\xb5"
     | RStar r -> p 3 r ^ "*"
@@ -534,9 +530,11 @@ and dist_f tau = function
 (** A distributed formula is rigid: it contains no Var/Tar/AtT/At/DCur and no
     binders. *)
 
-(** Euclidean division and remainder (SMT-LIB div, mod), for b <> 0. *)
-let emod a b = ((a mod b) + abs b) mod abs b
-let ediv a b = (a - emod a b) / b
+(** Euclidean division and remainder (SMT-LIB div, mod), for b <> 0 and a,
+    b <> min_int: a = b * ediv a b + emod a b with 0 <= emod a b < |b|,
+    without an intermediate result out of range. *)
+let emod a b = let r = a mod b in if r < 0 then r + abs b else r
+let ediv a b = let q = a / b in if a mod b < 0 then (if b > 0 then q - 1 else q + 1) else q
 
 let rec is_dist_rigid_f = function
   | Cmp (_, a, b) -> rt a && rt b
@@ -563,6 +561,14 @@ and rt = function
 (* Simplification and canonical forms                                        *)
 (* ------------------------------------------------------------------------- *)
 
+(* exact operations on the integers of OCaml: None if the result is not
+   representable (the term is then left to the solver, which computes with
+   unbounded integers) *)
+let add_ok x y = let r = x + y in if (x >= 0) = (y >= 0) && (r >= 0) <> (x >= 0) then None else Some r
+let neg_ok x = if x = min_int then None else Some (-x)
+let mul_ok x y = if x = 0 || y = 0 then Some 0 else let r = x * y in if r / y = x && r / x = y && not (x = -1 && y = min_int) && not (y = -1 && x = min_int) then Some r else None
+let small x = x <> min_int
+
 let rec simp_t t =
   match t with
   | Num _ | LV _ | Tar | LocTar _ -> t
@@ -571,23 +577,23 @@ let rec simp_t t =
   | Loc (s, x, i) -> Loc (s, x, simp_t i)
   | Add (a, b) -> (
       match (simp_t a, simp_t b) with
-      | Num x, Num y -> Num (x + y)
+      | Num x, Num y when add_ok x y <> None -> Num (Option.get (add_ok x y))
       | a, Num 0 -> a
       | Num 0, b -> b
       | a, b -> Add (a, b))
   | Sub (a, b) -> (
       match (simp_t a, simp_t b) with
-      | Num x, Num y -> Num (x - y)
+      | Num x, Num y when Option.bind (neg_ok y) (add_ok x) <> None -> Num (Option.get (Option.bind (neg_ok y) (add_ok x)))
       | a, Num 0 -> a
       | a, b -> Sub (a, b))
   | Mul (a, b) -> (
       match (simp_t a, simp_t b) with
-      | Num x, Num y -> Num (x * y)
+      | Num x, Num y when mul_ok x y <> None -> Num (Option.get (mul_ok x y))
       | a, b -> Mul (a, b))
-  | Div (a, b) -> ( match (simp_t a, simp_t b) with Num x, Num y when y <> 0 -> Num (ediv x y) | a, b -> Div (a, b))
-  | Mod (a, b) -> ( match (simp_t a, simp_t b) with Num x, Num y when y <> 0 -> Num (emod x y) | a, b -> Mod (a, b))
-  | Abs a -> ( match simp_t a with Num x -> Num (abs x) | a -> Abs a)
-  | Neg a -> ( match simp_t a with Num x -> Num (-x) | a -> Neg a)
+  | Div (a, b) -> ( match (simp_t a, simp_t b) with Num x, Num y when y <> 0 && small x && small y -> Num (ediv x y) | a, b -> Div (a, b))
+  | Mod (a, b) -> ( match (simp_t a, simp_t b) with Num x, Num y when y <> 0 && small x && small y -> Num (emod x y) | a, b -> Mod (a, b))
+  | Abs a -> ( match simp_t a with Num x when small x -> Num (abs x) | a -> Abs a)
+  | Neg a -> ( match simp_t a with Num x when small x -> Num (-x) | a -> Neg a)
   | Cond f -> ( match simp_f f with Tru -> Num 1 | Fls -> Num 0 | f -> Cond f)
   | Ite (f, a, b) -> ( match simp_f f with Tru -> simp_t a | Fls -> simp_t b | f -> Ite (f, simp_t a, simp_t b))
   | Sel (d, i) -> mk_sel (simp_d d) (simp_t i)
@@ -746,15 +752,13 @@ let rec split_conj sf =
 (* ------------------------------------------------------------------------- *)
 
 (** Does the word [w] lie in [u].alpha (Def. 3.2 of Graetz 2027), for words
-    [u] and [w]? [n_at v] is n_F for the frame v (tar(v) = F), if known; $
-    and inner are not decided without it. *)
-let in_rel ?(n_at = fun (_ : letter list) -> (None : int option)) (u : letter list) (w : letter list) r =
+    [u] and [w]? *)
+let in_rel (u : letter list) (w : letter list) r =
   let lu = List.length u in
   if List.length w < lu || List.filteri (fun i _ -> i < lu) w <> u then false
   else
     let wa = Array.of_list w in
     let n = Array.length wa in
-    let pre k = Array.to_list (Array.sub wa 0 k) in
     (* the positions k' reached from k by r (prefixes of w) *)
     let rec reach r k : int list =
       match r with
@@ -762,15 +766,7 @@ let in_rel ?(n_at = fun (_ : letter list) -> (None : int option)) (u : letter li
       | REmpty | RMeta _ -> []
       | RLet a -> if k < n && wa.(k) = a then [ k + 1 ] else []
       | RAny -> if k < n then [ k + 1 ] else []
-      | RInner -> (
-          match (n_at (pre k), if k < n then Some wa.(k) else None) with
-          | Some m, Some (L c) when c < m - 1 -> [ k + 1 ]
-          | _ -> [])
-      | RDollar when k < n && wa.(k) = Dollar -> [ k + 1 ]
-      | RDollar -> (
-          match n_at (pre k) with
-          | Some m -> if m >= 1 && k < n && wa.(k) = L (m - 1) then [ k + 1 ] else []
-          | None -> [])
+      | RInner -> ( match if k < n then Some wa.(k) else None with Some (L _) -> [ k + 1 ] | _ -> [])
       | RSeq (a, b) -> List.sort_uniq compare (List.concat_map (reach b) (reach a k))
       | RAlt (a, b) -> List.sort_uniq compare (reach a k @ reach b k)
       | RStar a ->

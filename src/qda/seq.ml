@@ -85,9 +85,9 @@ let tag_of tv =
 let tags s = Tags.of_list (List.map tag_of (thread_values s))
 
 (** A thread value after a substitution, in normal form. *)
-let subst_tv ~st = function
+let subst_tv ?(lv = []) ~st = function
   | TTerm t -> (
-      match norm_sf (Lab (eps, Cmp (Le, Num 0, subst_term ~st t))) with
+      match norm_sf (Lab (eps, Cmp (Le, Num 0, subst_term ~st ~lv t))) with
       | Lab (_, Cmp (Le, Num 0, t')) -> Some (TTerm t')
       | _ -> None)
   | TMem (a, b, r) -> Some (TMem (subst_st_st st [] a, subst_st_st st [] b, r))

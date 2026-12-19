@@ -35,8 +35,8 @@ let rule (s : Seq.t) (a : K.app) k =
 
 let weaken (s : Seq.t) (p : Seq.t) k = if Seq.equal s p then k s else rule s (K.wk s p) (fun _ -> k)
 
-(** By an axiom of logic. One that needs the program (x.1 in x.$, if 1 is the
-    last line) is a question to [Symex_prover]. *)
+(** By an axiom of logic. One that needs the program is a question to
+    [Symex_prover]. *)
 let by_axiom (s : Seq.t) = match Symex_prover.by_axiom s with Some d when not (D.uses_program d) -> Some d | _ -> None
 
 (** The rule [a], all its premises proved by [k]. *)

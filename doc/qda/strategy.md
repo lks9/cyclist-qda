@@ -266,7 +266,7 @@ So that equal sequents are equal as text:
 
 * Fresh variables receive the smallest unused numeric index.
 * Next-iteration states (`y in s.$`) and return states (`k in rho.#`) are
-  canonicalized to the state terms `s.$` and `rho.#` (`in-$-L`, `in-a-L`,
+  canonicalized to the state terms `s.$` and `rho.#` (`in-a-L`,
   `in-eps-L`),
   and the resulting equality from `in-eps-L` is weakened away.
 
@@ -279,8 +279,8 @@ plan only makes a proof fail.
 
 * **The program:** the calls of a procedure, in the order of its lines, and the
   call graph. A `repeat` is a call of the procedure itself. The iterations of a
-  frame `s` are the frames `s.$*`, where `s.$` is the frame at the last line,
-  if this is a `repeat` ([calculus.md](calculus.md#the-repeat-statement-extension))
+  frame `s` are the frames `s.$*`, where `s.$` is the frame of the `repeat`,
+  if the last line is one ([calculus.md](calculus.md#the-repeat-statement))
   or a call of the procedure itself. For unknown code, the edges of the call
   graph come from the body specifications.
 * **The assertions:** the procedure `F` of an antecedent (`&tar == F`), the
@@ -611,9 +611,8 @@ finite derivation using a single-pass, non-backtracking search:
    unrolled: its next iteration or recursive call is entered (with
    `--unroll N`, at most `N` frames of a procedure entered again; none in a
    base case).
-7. **State normalization:** Normalizes `tau.$` to `tau.(n_F - 1)` once
-   `tar(tau)` is known (`tar-norm`), and makes return/last-line states
-   explicit (`in-a-L`, `in-$-L`, `in-eps-L`). A
+7. **State normalization:** Makes the states of letters explicit
+   (`in-a-L`, `in-eps-L`). A
    return state `tau.#` is a state term, not a fresh variable, so different
    branches produce identical sequents for caching.
 8. **Backward state explanation & prefixes:** Explains assumed states via

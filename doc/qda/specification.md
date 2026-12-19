@@ -45,59 +45,57 @@ assert sortPost: sortPre -> exists<0> old.
 ## States & Paths
 
 A QDA formula talks about the **states** of one execution. Each state is a
-word of letters (numbers), which says where the state is in the call tree.
+word of letters (numbers, `$` and `#`), which says where the state is in the
+call tree.
 This is the trace of `cyclist qda run examples/qda/arith/isqrt.repeat ISQRT
 n=5 --trace` (program in [strategy.md](strategy.md#a-worked-example-isqrtqda)),
-shortened. The letters `$` and `#` stand for the numbers of the last line and
-of the end of a frame: `$` is `4` and `#` is `5` in `BISECT`, `$` is `2` and
-`#` is `3` in `ISQRT`.
+shortened. `$` is the state of a `repeat`, `#` the return state of a frame.
 
 ```text
 eps
 0                        ISQRT[0]  lo = 0
 1                        ISQRT[1]  hi = n + 1
-$                        ISQRT[$]  call BISECT(n, ref lo, ref hi)
-$.0                      BISECT[0]  if hi <= lo + 1 return
-$.1                      BISECT[1]  mid = (lo + hi) / 2
+2                        ISQRT[2]  call BISECT(n, ref lo, ref hi)
+2.0                      BISECT[0]  if hi <= lo + 1 return
+2.1                      BISECT[1]  mid = (lo + hi) / 2
 ...
-$.$                      BISECT[$]  repeat
-$.$.0                    BISECT[0]  if hi <= lo + 1 return
+2.$                      BISECT[$]  repeat
+2.$.0                    BISECT[0]  if hi <= lo + 1 return
 ...
-$.$.$.$.0                BISECT[0]  if hi <= lo + 1 return
-$.$.$.$.#                BISECT[#]  end
-$.$.$.#                  BISECT[#]  end
-$.$.#                    BISECT[#]  end
-$.#                      BISECT[#]  end
-#                        ISQRT[#]  end
+2.$.$.$.0                BISECT[0]  if hi <= lo + 1 return
+2.$.$.$.#
+2.$.$.#
+2.$.#
+2.#
+3                        ISQRT[3]  end
+#
 ```
 
 * **Frames:** The root `eps` is the frame of the procedure the execution
   starts with (here `ISQRT`). A call at line `i` of a frame `u` makes
-  `u.i` the frame of the callee: `$` (`2`) is the frame of `BISECT`. `&tar == F`
+  `u.i` the frame of the callee: `2` is the frame of `BISECT`. `&tar == F`
   holds at the frames of `F`.
 * **Lines:** For a frame `u`, the state `u.i` is reached when line `i` is
   about to run; `u.0` is the **entry** of `u`. The values at `u.i` are those
   before line `i` runs. At the entry of a callee, its parameters have the
   values of the arguments; its other variables have arbitrary values.
 * **Return (`#`):** `u.#` is the return state of the frame `u`, a letter of
-  its own, not a line: `#` for `ISQRT`, `$.#` for `BISECT`. The end and an
-  `if … return` go there (`$.$.$.$.#`). After a call at line
+  its own, not a line: `#` for `ISQRT`, `2.#` for `BISECT`. The end and an
+  `if … return` go there (`2.$.$.$.#`). After a call at line
   `i`, the caller continues at `u.(i+1)` with the values that the callee
   returned for its `ref` arguments.
-* **Last line (`$`):** `u.$` is the last line, `u.(n_F - 1)`. It is a
-  `repeat` or the end, an implicit line of its own after the last statement:
-  `fn SUB(x, y)` with the only line `0 x = x - y` has the end as line `1`, so
-  `n_F` is `2`. The last line may be named by `$` or by its number, in a path
-  as in the program. The states `u.$` (before the last line) and `u.#` (after
-  it) are different; at the end, every variable has the same value in both. A
-  frame that returns at an `if` does not reach `u.$`: `<#>TRUE` does not imply
-  `<$>TRUE`.
-* **Iterations (`$*`):** A `repeat` acts like a call of `F` itself: for the
-  frame `u` of `BISECT` (`2` above), `u.$` is the second iteration of the loop,
+* **The end:** The last line is a `repeat` or the end, an implicit line of
+  its own after the last statement: `fn SUB(x, y)` with the only line
+  `0 x = x - y` has the end as line `1`. The states `u.1` (before the end)
+  and `u.#` (after it) are different; every variable has the same value in
+  both. A frame that returns at an `if` does not reach its end.
+* **Iterations (`$*`):** A `repeat` runs in the state `u.$`, not in a state
+  of its line number, and acts like a call of `F` itself: for the frame `u`
+  of `BISECT` (`2` above), `u.$` is the second iteration of the loop,
   and the iterations are `u.$*` (`2`, `2.$`, `2.$.$`, …). A frame returns with
   the values of the return of its last iteration.
 * **Only reached states exist:** A state that the execution does not reach
-  (e.g., `$.$.$.$.1`) is not a state of this execution.
+  (e.g., `2.$.$.$.1`) is not a state of this execution.
 
 In this run, `<2.0>(lo == 0 && hi == 6)` holds at the root (`BISECT` is
 entered with these values) and so does `<2.#>(lo == 2 && hi == 3)` (it
@@ -167,10 +165,10 @@ Listed from **strongest** to **weakest** precedence of the operators:
 | QDA Notation (Grätz 2027) | ASCII Syntax | Meaning |
 | :--- | :--- | :--- |
 | `0`, `1`, ... | `0`, `1`, ... | Program line numbers |
-| `$` | `$` | The last line in a procedure (`repeat` or the end) |
-| `#` | `#` | Return state (last line plus one) |
-| `•` | `any` | Any line or return state, including `$` and `#` |
-| `∘` | `inner` | Any line before the last, neither `$` nor `#` |
+| `$` | `$` | The state of the `repeat`: the next iteration |
+| `#` | `#` | Return state |
+| `•` | `any` | Any letter: a line, `$` or `#` |
+| `∘` | `inner` | Any line: a number, neither `$` nor `#` |
 | `ε` | `eps` | Empty word, identity relation; as a state, the root |
 | `∅` | `empty` | Empty relation |
 | `α*` | `alpha*` | Kleene star (all iterations/recursions) |

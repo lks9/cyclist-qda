@@ -9,9 +9,9 @@ define canPayFirst := &tar == PAY_BILLS && <0>(0 <= i && i < n && bills[i] <= ba
 assume payContract: &tar == PAY -> exists<0> e. <#>(bal == @e bal - @e amt);
 
 // PAY is called in every iteration whose bill is covered. Each iteration is
-// a frame of PAY_BILLS, so this holds for all of them. inner is a line
-// before the last one, the repeat: the call is in this iteration, not in a
-// later one; any* goes on into CHECK_AND_PAY.
+// a frame of PAY_BILLS, so this holds for all of them. inner is a numbered
+// line, not the repeat at $: the call is in this iteration, not in a later
+// one; any* goes on into CHECK_AND_PAY.
 assert payWhenCovered: &tar == PAY_BILLS && <0>(i < n && bills[i] <= bal)
   -> <inner.any*>(&tar == PAY);
 

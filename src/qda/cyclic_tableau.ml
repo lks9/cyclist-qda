@@ -237,10 +237,6 @@ let position ~branch m (s : Seq.t) =
     | _, _, (RSeq _ | RLet _) -> a (K.mem_l ~fresh:(fresh "y") s f)
     | _, _, RAlt _ when t = m && branch -> a (K.mem_l s f)
     | _, _, RStar _ when t = m && branch && iterates ~owns r -> a (K.star_l ~fresh:(fresh "y") s f)
-    | { base = SV _; path = [] }, _, RDollar when t = m ->
-        (* x is m.$; the position stays, as the number of $ is not known *)
-        let g = Mem (x, t +/ Dollar, REps) in
-        if FS.mem g s.ante then None else a (if FS.mem g s.succ then K.mem_o_l s f else K.cut s g)
     | _ -> None
   in
   let next (t : st) =
@@ -496,8 +492,7 @@ and state stack m z used goals (s : Seq.t) : D.t option =
     rule s a (fun _ p -> weaken p (List.fold_right Seq.rem_ante replaced p) (state stack m z used goals))
   in
   (* [a]p, forall[r] z on the left, at a state known; [last] if r is not a word.
-     Not if only the program says that the state fits (m.1 for [$]p, if 1 is the
-     last line) *)
+     Not if only the program says that the state fits (a program rule) *)
   let use ~last () =
     let at f t =
       if List.mem (f, t) used || not (under s m t) then None

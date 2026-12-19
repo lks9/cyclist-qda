@@ -78,36 +78,11 @@ let try_ f = try Some (f ()) with K.Inapplicable _ -> None
 let qs (s : Seq.t) = FS.fold (fun f acc -> match destQ f with Some t -> t :: acc | None -> acc) s.ante []
 
 (** The word w with tau.w the only state of tau.alpha, for a relation
-    without choice and star; # and $ by the procedure of the frame. *)
-let proc_of (s : Seq.t) (t : st) =
-  match K.cur_proc s t with
-  | Some p -> Some p
-  | None ->
-      (* also from a conjunct of a rigid fact *)
-      FS.fold
-        (fun f acc ->
-          match acc with
-          | Some _ -> acc
-          | None ->
-              if is_rigid_sf f then
-                List.find_map
-                  (function
-                    | Lab (_, (Cmp (Eq, Num n, LocTar x) | Cmp (Eq, LocTar x, Num n))) when x = t && declared !K.prog n ->
-                        Some (find_proc !K.prog n)
-                    | _ -> None)
-                  (split_conj f)
-              else None)
-        s.ante None
-
+    without choice and star. *)
 let rec cword (s : Seq.t) (t : st) r =
   match r with
   | REps -> Some []
   | RLet a -> Some [ a ]
-  (* tau.$ is tau.(n_F - 1) *)
-  | RDollar -> (
-      match proc_of s t with
-      | Some p -> Some [ L (n_of p - 1) ]
-      | None -> Some [ Dollar ])
   | RSeq (a, b) -> (
       match cword s t a with Some w1 -> Option.map (fun w2 -> w1 @ w2) (cword s (st_append t w1) b) | None -> None)
   | _ -> None
@@ -118,15 +93,15 @@ let rec cword (s : Seq.t) (t : st) r =
     unrolled. An argument of [prove]. *)
 let no_reentry : int list ref = ref []
 
-(** The procedure of a frame t = y.c entered again: c is the repeat line
-    of the procedure F of y (the next iteration, of F), or a call of a
+(** The procedure of a frame t = y.c entered again: c is $, the repeat of
+    the procedure F of y (the next iteration, of F), or a call of a
     procedure G that runs in y or in a frame around it (a recursive call,
     of G). *)
 let reentry_of (s : Seq.t) (t : st) =
   match K.split_last t with
+  | Some (y, Dollar) -> Option.map (fun (p : proc) -> p.id) (K.cur_proc s y)
   | Some (y, L c) -> (
       match K.cur_proc s y with
-      | Some p when c = n_of p - 1 && Plan.loops p -> Some p.id
       | Some p -> (
           match stmt_at p c with
           | Some (Call (h, _)) ->
@@ -171,7 +146,7 @@ let note_entered (s : Seq.t) (x : st) it =
   | Some g ->
       let before = match Hashtbl.find_opt entered g with Some (n, _) -> n | None -> 0 in
       if it > before then (
-        let loop = match K.split_last x with Some (y, L c) -> ( match K.cur_proc s y with Some q -> q.id = g && c = n_of q - 1 && Plan.loops q | None -> false) | _ -> false in
+        let loop = match K.split_last x with Some (y, Dollar) -> ( match K.cur_proc s y with Some q -> q.id = g | None -> false) | _ -> false in
         Hashtbl.replace entered g (it, loop);
         if !warn_iterations > 0 && before < !warn_iterations && it >= !warn_iterations then
           Warn.report "%s: %s %s entered again %d times: is %s missing?" !assertion
@@ -192,7 +167,7 @@ let reentered (s : Seq.t) (x : st) =
         let stack = match p with Some p -> p.id :: stack | None -> stack in
         let again =
           match (p, a) with
-          | Some p, L c when c = n_of p - 1 && Plan.loops p -> List.mem p.id !no_reentry
+          | Some p, Dollar -> List.mem p.id !no_reentry
           | Some p, L c -> ( match stmt_at p c with Some (Call (h, _)) -> List.mem h stack && List.mem h !no_reentry | _ -> false)
           | _ -> false
         in
@@ -482,8 +457,6 @@ let invertible (s : Seq.t) : K.app option =
               x in t.a.eps (in-a-L), then x replaced by t.a (in-eps-L) *)
            | Mem (_, _, RAny) -> try_ (fun () -> K.mem_any_l s f)
            | Mem (_, _, RInner) -> try_ (fun () -> K.mem_inner_l s f)
-           (* a last line: in-$-L, then in-eps-L *)
-           | Mem ({ base = SV _; path = [] }, _, RDollar) -> try_ (fun () -> K.mem_o_l s f)
            | Mem ({ base = SV _; path = [] }, _, RLet _) -> try_ (fun () -> K.mem_l s f)
            | Mem ({ base = SV _; path = [] }, _, RSeq _) when Seq.hasQ s (List.hd (st_occ_sf f)) ->
                try_ (fun () -> K.mem_l ~fresh:(fresh s "m") s f)
@@ -564,16 +537,8 @@ let hyp_goals (s : Seq.t) =
             s.ante [])
         goals
     in
-    (* a goal in a next iteration m.$ (the iteration of an invariant), with
-       $ as n_F - 1 if the procedure of m is known *)
-    let next_iter (g : st) =
-      if not (List.mem Dollar g.path) then None
-      else
-        Some
-          (List.fold_left
-             (fun (t : st) a -> match a with Dollar -> (match cword s t RDollar with Some w -> st_append t w | None -> t +/ a) | _ -> t +/ a)
-             { g with path = [] } g.path)
-    in
+    (* a goal in a next iteration m.$ (the iteration of an invariant) *)
+    let next_iter (g : st) = if List.mem Dollar g.path then Some g else None in
     (* the goals at a state named by a membership or in a next iteration: a
        contract at the frame whose entry is such a goal is not offered
        (below) *)
@@ -705,8 +670,7 @@ let box_instances (s : Seq.t) =
                  let entry_ok =
                    match ante with
                    | Some a when about_entry a ->
-                       (* also at a frame entered again (a next iteration,
-                          as $ before tar_norm wrote it as the repeat line) *)
+                       (* also at a frame entered again (a next iteration) *)
                        let eg, goals = Lazy.force hgoals in
                        fun t' -> not (List.mem (t' +/ L 0) eg || (reentry s t' && List.mem (t' +/ L 0) goals))
                    | _ -> fun _ -> true
@@ -902,15 +866,14 @@ let next_step (s : Seq.t) (unroll : st list) : K.app option =
         match try_ (fun () -> K.pred_line s x) with
         | Some a -> Some a
         | None -> (
-            (* pred-call for x = tau.i+ after a call or repeat in tau.i:
-               tau.(i+1), or tau.# after a repeat in the last line *)
+            (* pred-call for x = tau.b+ after a call or repeat in tau.b *)
             match K.split_last x with
-            | Some (tau, Hash) -> (
-                match K.cur_proc s tau with Some p -> try_ (fun () -> K.pred_call s tau (Program.n_of p - 1)) | None -> None)
             | Some (tau, a) -> (
-                match K.line_of s tau a with
-                | Some i1 when i1 >= 1 -> try_ (fun () -> K.pred_call s tau (i1 - 1))
-                | _ -> None)
+                match K.cur_proc s tau with
+                | Some p -> (
+                    let b = match a with Hash -> Dollar | Dollar -> L (n_of p - 2) | L i1 -> L (i1 - 1) in
+                    match b with L i when i < 0 -> None | _ -> try_ (fun () -> K.pred_call s tau b))
+                | None -> None)
             | None -> None)
       in
       (* pred-return with one premise: the frame tau returned and line i
@@ -995,8 +958,6 @@ let rec se (unroll : st list) (s : Seq.t) : D.t option =
       (* a goal [beta] phi from the same box at a frame above (before
          [alpha]R decomposes it) *)
       (fun () -> soft (FS.elements s.succ |> List.find_map (function Lab (_, Box _) as f -> inherit_box s f close_trivial | _ -> None)));
-      (* the state terms in normal form (tau.#, tau.(n_F - 1)) *)
-      (fun () -> Option.map continue1 (try_ (fun () -> K.tar_norm s)));
       (fun () -> Option.map continue1 (invertible s));
       (fun () ->
         Option.map
@@ -1139,6 +1100,9 @@ let prove ?no_reentry:(ids = []) (s : Seq.t) : D.t option =
   used := [];
   nodes := 0;
   let r = match at_known_states s with Some d -> Some d | None -> se [] s in
+  (* the layers: no lemma in symbolic execution (the cyclic layer checks
+     the program rules, Lemmas.register) *)
+  (match r with Some d when D.lemmas_used d <> [] -> Warn.report "%s: a lemma in symbolic execution" !assertion | _ -> ());
   Smt.note_max "symex nodes of a basic dependent assertion" !nodes;
   current := None;
   r

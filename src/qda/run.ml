@@ -70,7 +70,7 @@ let run args max_steps trace seed_opt =
               Printf.printf "seed %d\n" salt;
               let ex = Exec.run ~max_steps prog ~tar0:p.id ~nu_eps ~seed in
               let steps = List.length ex.states - 1 in
-              let show w = Exec.string_of_word (Exec.show prog ex.tar w) in
+              let show w = Exec.string_of_word w in
               if trace then
                 List.iter
                   (fun w ->
@@ -82,6 +82,7 @@ let run args max_steps trace seed_opt =
                           | Some st -> Printf.sprintf "%s[%s]  %s" f.name (Program.label f i) (Program.string_of_stmt ~names:prog.names st)
                           | None when i > 0 -> Printf.sprintf "%s[#]  end" f.name
                           | None -> Printf.sprintf "%s[0]  extern" f.name)
+                      | Some (s, Dollar) -> Printf.sprintf "%s[$]  repeat" (Program.find_proc prog (Exec.tar_of ex s)).name
                       | _ -> ""
                     in
                     Printf.printf "%-24s %s\n" (show w) what)

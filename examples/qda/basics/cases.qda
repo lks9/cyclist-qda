@@ -9,8 +9,8 @@ assume positive: &tar == SERVER && <0>(0 < x) -> <#>(y == 3);
 // this one is not needed
 assume large: &tar == SERVER && <0>(9 < x) -> <#>(x == 9);
 
-assert range: &tar == MAIN -> <$>(1 <= y && y <= 3);
-assert notPositive: &tar == MAIN && <0.0>(x <= 0) -> <$>(y <= 2);
+assert range: &tar == MAIN -> <1>(1 <= y && y <= 3);
+assert notPositive: &tar == MAIN && <0.0>(x <= 0) -> <1>(y <= 2);
 
 // --- many cases, but not more than one of each matters ----------------------
 // One part of each || is known, ...

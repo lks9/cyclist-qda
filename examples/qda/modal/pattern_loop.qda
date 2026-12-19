@@ -1,5 +1,5 @@
-// loop_pattern.qda at a loop of a program. That line 1 is the last line of LOOP
-// is not needed: the formula is valid without a program, too.
+// loop_pattern.qda at a loop of a program. The formula is valid without a
+// program, too.
 //
 // References are those of doc/qda/README.md.
 
@@ -14,5 +14,5 @@ define Keep := [any*](<0>inv -> <#>inv || <$.0>inv);
 // (7): there is a last iteration
 define Last := [any*](<0>inv -> <$*>!(<$>TRUE));
 
-assert pattern: &tar == LOOP -> ((<0>pre -> <1.0>inv) && Keep && (<0>pre && <1.#>inv -> <#>post)
+assert pattern: &tar == LOOP -> ((<0>pre -> <$.0>inv) && Keep && (<0>pre && <$.#>inv -> <#>post)
   && Last && Cor3 -> <0>pre -> <#>post);

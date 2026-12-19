@@ -411,7 +411,7 @@ let rec ways (p : Program.proc) target avail : rel list =
   let seq a b = if b = REps then a else RSeq (a, b) in
   List.concat_map
     (fun (i, h) ->
-      let l = match call_letter p i with L i -> RLet (L i) | _ -> RDollar in
+      let l = RLet (call_letter p i) in
       if h = target then [ l ]
       else if List.mem h avail then
         let q = Program.find_proc !K.prog h and avail = List.filter (( <> ) h) avail in
@@ -475,7 +475,7 @@ let member ~fixed ~group (n, a, psi) =
 let with_ways name members m =
   let n = m.p.id in
   let inside = List.filter (fun h -> h <> n && List.mem n (reach h)) (reach n) in
-  let rel path = List.fold_right (fun l r -> let l = match l with Dollar -> RDollar | l -> RLet l in if r = REps then l else RSeq (l, r)) path REps in
+  let rel path = List.fold_right (fun l r -> let l = RLet l in if r = REps then l else RSeq (l, r)) path REps in
   let direct = List.filter_map (fun (path, m') -> if m'.p.id = n then Some (rel path) else None) (calls members m.p) in
   let on_way r (t, _) =
     let prove c =

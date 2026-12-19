@@ -159,7 +159,8 @@ let theory ~hyps (s : Seq.t) : CT.theory =
   in
   let rec ask_all fs s k = match fs with [] -> k s | f :: fs -> ask f s (fun s -> ask_all fs s k) in
   let callee (s : Seq.t) u =
-    Option.bind (K.split_last u) (fun (m, a) -> Option.bind (K.cur_proc s m) (fun p -> Option.bind (K.line_of s m a) (K.callee_at p)))
+    Option.bind (K.split_last u) (fun (m, a) ->
+        Option.bind (K.cur_proc s m) (fun p -> match a with L i -> K.callee_at p i | Dollar -> Some p.id | Hash -> None))
   in
   let add moment (s : Seq.t) k =
     match (moment : CT.moment) with

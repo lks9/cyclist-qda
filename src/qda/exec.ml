@@ -80,20 +80,19 @@ let rec split_last = function
   | [ x ] -> Some ([], x)
   | x :: r -> ( match split_last r with Some (p, l) -> Some (x :: p, l) | None -> None)
 
-(** The state [w] with the letter $ for the last line of a frame. *)
-let show prog tar w =
-  let letter pre = function
-    | L i when (match Hashtbl.find_opt tar pre with Some g -> declared prog g && i = n_of (find_proc prog g) - 1 | None -> false) -> Dollar
-    | a -> a
-  in
-  let rec go pre = function [] -> [] | a :: r -> letter pre a :: go (pre @ [ a ]) r in
-  go [] w
+(** The next state s.i+ after line i of a frame s of f (Def. 2.3 of Graetz
+    2027). *)
+let next_idx f s i =
+  match (stmt_at f i, stmt_at f (i + 1)) with
+  | Some End, _ -> s @ [ Hash ]
+  | _, Some Repeat -> s @ [ Dollar ]
+  | _ -> s @ [ L (i + 1) ]
 
 (** Run the program from the input (the procedure tar0 of the frame eps,
     nu_eps, seeds) for at most [max_steps] steps (Table 1 of Graetz 2027, with
     the main statement call tar0(), whose frame eps has the memory nu_eps).
-    The state 0 starts with its seed, not with the memory of eps. A repeat in
-    s.i enters s.i.0 with the same values, and s.i.# gives s.#. *)
+    The state 0 starts with its seed, not with the memory of eps. The
+    repeat in s.$ enters s.$.0 with the same values, and s.$.# gives s.#. *)
 let run ?(max_steps = 100000) (prog : program) ~(tar0 : int) ~(nu_eps : mem) ~(seed : word -> string -> int -> int) =
   let tar = Hashtbl.create 64 and vals = Hashtbl.create 1024 in
   let fresh w = { arrays = SM.empty; default = seed w } in
@@ -111,6 +110,7 @@ let run ?(max_steps = 100000) (prog : program) ~(tar0 : int) ~(nu_eps : mem) ~(s
       | Some (s, Hash) -> (
           (* the return state of the frame s = s'.j: return to s'.j+ (Table 1) *)
           match split_last s with
+          | Some (s', Dollar) -> next (s' @ [ Hash ]) v
           | Some (s', L j) -> (
               let caller = Hashtbl.find vals s in
               let f = find_proc prog (Hashtbl.find tar s') in
@@ -125,10 +125,9 @@ let run ?(max_steps = 100000) (prog : program) ~(tar0 : int) ~(nu_eps : mem) ~(s
                     | _ -> ()
                   in
                   back hp.params args;
-                  next (s' @ [ L (j + 1) ]) !m
-              | Some Repeat -> next (s' @ [ Hash ]) v
+                  next (next_idx f s' j) !m
               | _ -> failwith "return from a non-call")
-          | Some (_, (Hash | Dollar)) | None -> failwith "ill-formed state")
+          | Some (_, Hash) | None -> failwith "ill-formed state")
       | Some (s, L _) when not (declared prog (Hashtbl.find tar s)) ->
           (* an extern procedure runs one step here, which gives its
              parameters arbitrary values (the seeds of its return state) *)
@@ -146,13 +145,14 @@ let run ?(max_steps = 100000) (prog : program) ~(tar0 : int) ~(nu_eps : mem) ~(s
               let m = ref (fresh (w @ [ L 0 ])) in
               List.iter2 (fun p a -> m := copy_array ~dst:!m p ~src:v (arg_var a)) hp.params args;
               next (w @ [ L 0 ]) !m
-          | Some Repeat ->
-              Hashtbl.replace tar w f.id;
-              next (w @ [ L 0 ]) v
-          | Some (Assign (x, e1, e2)) -> next (s @ [ L (i + 1) ]) (set v x (eval_e v e1) (eval_e v e2))
+          | Some Repeat -> failwith "ill-formed state"
+          | Some (Assign (x, e1, e2)) -> next (next_idx f s i) (set v x (eval_e v e1) (eval_e v e2))
           | Some End -> next (s @ [ Hash ]) v
-          | Some (IfRet c) -> if eval_c v c then next (s @ [ Hash ]) v else next (s @ [ L (i + 1) ]) v)
-      | Some (_, Dollar) -> failwith "ill-formed state"
+          | Some (IfRet c) -> if eval_c v c then next (s @ [ Hash ]) v else next (next_idx f s i) v)
+      | Some (s, Dollar) ->
+          (* the repeat: the next iteration, with the same values *)
+          Hashtbl.replace tar w (Hashtbl.find tar s);
+          next (w @ [ L 0 ]) v
   in
   let terminated = loop [] 0 in
   { states = List.rev !trace; tar; vals; terminated; prog }

@@ -35,9 +35,9 @@ assert boxOnce: &tar == MAIN && [0]<1>(x <= 5) -> <0.1>(x <= 6);
 
 // two contracts in one assertion; USE needs that of EVEN
 assert evenOdd: (&tar == EVEN || &tar == ODD) && <0>(0 <= n) -> exists<0> e. <#>(r == @e r);
-assert useEven: &tar == USE && <0>(0 <= n) -> exists<0> e. <$>(r == @e r);
+assert useEven: &tar == USE && <0>(0 <= n) -> exists<0> e. <1>(r == @e r);
 
 // no procedure is named: at every frame
 assume small: [any*](&tar == SERVER -> <#>(x < 10));
-assert callServer: &tar == MAIN -> <$>(x < 10);
+assert callServer: &tar == MAIN -> <1>(x < 10);
 assert ownFrame: &tar == SERVER -> <#>(x <= 10);
