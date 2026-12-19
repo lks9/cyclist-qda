@@ -1,4 +1,4 @@
-(** The rules of the calculus: the primitive rules (Figs. 2-4 of Graetz 2027),
+(** The rules of the calculus: the primitive rules (Figs. 1-2 of Graetz 2027),
     two derived rules with a proof by hand (in-eps-L on every occurrence;
     re*, arith), and the schemas of the other derived rules
     with their instances (see kernel.ml and doc/qda/calculus.md).

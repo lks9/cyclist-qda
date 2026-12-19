@@ -3,7 +3,7 @@
 // preconditions aLb and aGb are abbreviations (not verified), aRes and bRes
 // are verified, and the implicit assertion at the termination point follows.
 // anyStep and anyWrong are about every state after the entry, whatever its
-// letter (the branching rule in-any-L, Fig. 4 of Graetz 2027).
+// letter (the branching rule in-any-L, Fig. 2 of Graetz 2027).
 //
 // References are those of doc/qda/README.md.
 

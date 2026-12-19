@@ -201,7 +201,7 @@ let () =
       lprog ();
       let f = Mem (x, h, RInner) in
       K.mem_inner_r (Seq.mk [ K.tar_eq h 2 ] [ f ]) f 2);
-  (* nom (Fig. 3 of Graetz 2027): @h x is x in h.eps *)
+  (* nom (Fig. 1 of Graetz 2027): @h x is x in h.eps *)
   accepts "nom: @h x in the succedent is x in h.eps" (fun () ->
       let f = Lab (h, Nom x) in
       let a = K.nom (Seq.mk [] [ f ]) f in
@@ -214,7 +214,7 @@ let () =
   accepts "cut: @x.# i <= 0" (fun () -> K.cut (Seq.mk [] [ a ]) pxr);
   (* the end: an implicit line of its own after the last statement, unless
      the body ends with repeat (Def. 2.2); it returns with the same values
-     (assign, re-end); a label is the number of the line, or $ for a repeat *)
+     (step, re-end); a label is the number of the line, or $ for a repeat *)
   accepts "end: h.# after h.1, with the same values" (fun () ->
       K.prog := Parse.parse_program_string "fn F(i)\n  0 i = 1\n";
       let s = Seq.mk [ K.tar_eq h 1; mkQ (h +/ L 1) ] [] in
@@ -222,24 +222,33 @@ let () =
       | [ (p, _, _) ] when FS.mem (mkQ (h +/ Hash)) p.ante -> ()
       | _ -> K.fail "not the return state");
       if K.keep_repl s (h +/ Hash) "i" <> Some (DAt (h +/ L 1, "i")) then K.fail "other values");
-  (* the rules of Fig. 4 at F: 0 if, 1 call, 2 the end *)
+  (* the rules of Fig. 2 at F: 0 if, 1 call, 2 the end *)
   let fig4 () = K.prog := Parse.parse_program_string "fn F(i)\n  0 if i <= 0 return\n  1 call F(i)\n" in
   let tf = K.tar_eq h 1 in
-  accepts "pred-line without tar(h)" (fun () -> fig4 (); ignore (K.pred_line (Seq.mk [ mkQ (h +/ L 2) ] []) (h +/ L 2)));
-  accepts "no-line: h.3 after the end" (fun () -> fig4 (); K.closing (Seq.mk [ tf; mkQ (h +/ L 2); mkQ (h +/ L 3) ] []));
+  rejects "pred-line: not without tar(h)" (fun () -> fig4 (); K.pred_line (Seq.mk [ mkQ (h +/ L 2) ] []) (h +/ L 2));
+  accepts "pred-line: h.1 before the end" (fun () -> fig4 (); K.pred_line (Seq.mk [ tf; mkQ (h +/ L 2) ] []) (h +/ L 2));
+  accepts "no-line: h.3 after the end" (fun () -> fig4 (); K.closing (Seq.mk [ tf; mkQ (h +/ L 3) ] []));
+  rejects "no-line: not h.2, the end" (fun () -> fig4 (); K.closing (Seq.mk [ tf; mkQ (h +/ L 2) ] []));
+  accepts "pred-call: Q(h.1.0) and Q(h.2) give Q(h.1.#)" (fun () ->
+      fig4 (); K.pred_call (Seq.mk [ tf; mkQ (h +/ L 1); mkQ (h +/ L 1 +/ L 0); mkQ (h +/ L 2) ] []) h 1);
+  rejects "pred-call: not without Q(h.1.0)" (fun () -> fig4 (); K.pred_call (Seq.mk [ tf; mkQ (h +/ L 1); mkQ (h +/ L 2) ] []) h 1);
   accepts "no-child: x in h.#.any" (fun () -> fig4 (); K.closing (Seq.mk [ mkQ x; Mem (x, h +/ Hash, RAny) ] []));
   rejects "no-child: not Q(h.#.0) alone" (fun () -> fig4 (); K.closing (Seq.mk [ mkQ (h +/ Hash +/ L 0) ] []));
   accepts "no-call: x in h.0.any at an if" (fun () -> fig4 (); K.closing (Seq.mk [ tf; mkQ (h +/ L 0); mkQ x; Mem (x, h +/ L 0, RAny) ] []));
   rejects "no-call: not at a call" (fun () -> fig4 (); K.closing (Seq.mk [ tf; mkQ (h +/ L 1); mkQ x; Mem (x, h +/ L 1, RAny) ] []));
-  accepts "pred-return at the end: two premises" (fun () ->
+  accepts "pred-return at the end: one premise" (fun () ->
       fig4 ();
-      if List.length (K.pred_return (Seq.mk [ tf; mkQ (h +/ L 2); mkQ (h +/ Hash) ] []) h 2).prems <> 2 then K.fail "one premise");
+      if List.length (K.pred_return (Seq.mk [ tf; mkQ (h +/ L 2); mkQ (h +/ Hash) ] []) h 2).prems <> 1 then K.fail "two premises");
+  accepts "pred-return at the if: two premises" (fun () ->
+      fig4 ();
+      if List.length (K.pred_return (Seq.mk [ tf; mkQ (h +/ L 0); mkQ (h +/ Hash) ] []) h 0).prems <> 2 then K.fail "one premise");
   accepts "return after the call in line 1: Q(h.2)" (fun () ->
       fig4 ();
       match (K.return_ (Seq.mk [ tf; mkQ (h +/ L 1); mkQ (h +/ L 1 +/ Hash) ] []) (h +/ L 1 +/ Hash)).prems with
       | [ (p, _, _) ] when FS.mem (mkQ (h +/ L 2)) p.ante -> ()
       | _ -> K.fail "not h.2");
-  rejects "return: not at an if" (fun () -> fig4 (); K.return_ (Seq.mk [ tf; mkQ (h +/ L 0); mkQ (h +/ L 0 +/ Hash) ] []) (h +/ L 0 +/ Hash));
+  accepts "return: also at an if (no state h.0.# exists)" (fun () ->
+      fig4 (); K.return_ (Seq.mk [ tf; mkQ (h +/ L 0); mkQ (h +/ L 0 +/ Hash) ] []) (h +/ L 0 +/ Hash));
   accepts "re-ret at the if in line 0" (fun () ->
       fig4 ();
       if K.keep_repl (Seq.mk [ tf; mkQ (h +/ L 0); mkQ (h +/ Hash) ] [ mkQ (h +/ L 1) ]) (h +/ Hash) "i" <> Some (DAt (h +/ L 0, "i")) then K.fail "no re-ret");

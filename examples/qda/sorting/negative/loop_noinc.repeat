@@ -1,4 +1,4 @@
-// NEGATIVE TEST: SORT_LOOP line 3 is pos = pos + 0: does not terminate.
+// NEGATIVE TEST: LOOP line 3 is pos = pos + 0: does not terminate.
 // Insertion sort of Graetz 2026; the loops end with repeat.
 //
 // Line labels are optional; when present they must match the line index.
@@ -10,9 +10,9 @@ include "../insertion_sort.repeat";
 fn SORT_BUG(a, len)
   0 pos = 0
   1 pos = pos + 1
-  2 call SORT_LOOP_BUG(ref a, len, pos)
+  2 call LOOP_BUG(ref a, len, pos)
 
-fn SORT_LOOP_BUG(a, len, pos)
+fn LOOP_BUG(a, len, pos)
   0 d = len - pos
   1 if d <= 0 return
   2 call INSERT(ref a, pos)

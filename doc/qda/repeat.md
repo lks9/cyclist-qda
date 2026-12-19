@@ -110,7 +110,7 @@ Procedures whose implementation is unknown, external, or supplied by a caller ar
 extern PAY(amt, bal)
 ```
 
-* **Semantics:** The parameter list is known, but the body is not (App. I of Grätz 2027: a procedure without description).
+* **Semantics:** The parameter list is known, but the body is not (App. F of Grätz 2027: a procedure without description).
 * **Call behavior:** A call to an `extern` procedure is not guaranteed to return. If it does return, its parameters hold arbitrary integer values, so any argument passed as `ref x` receives arbitrary values at every index.
 
 ---

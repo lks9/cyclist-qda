@@ -1,5 +1,5 @@
 (* The rule arith: arithmetical validity of a sequent of rigid formulas
-   (Def. 6.4 of Graetz 2027), decided by an SMT solver (Z3).
+   (Def. 4.4 of Graetz 2027), decided by an SMT solver (Z3).
 
    A rigid sequent is arithmetically valid if it is true for all integer
    values of its free logic variables and of its basic terms @tau x[.]
@@ -23,9 +23,9 @@
    that Perm(A, B, l, m) and A[k] = B[k] for all k in [m, h) give
    Perm(A, B, l, h), and its mirror image; both follow from (Eq) and (Cat).
 
-   Update terms f[t := t'] (Sect. 6.1 of Graetz 2027) are (store f t t') in
+   Update terms f[t := t'] (Sect. 4.1 of Graetz 2027) are (store f t t') in
    McCarthy's theory of arrays, which Z3 decides natively; with the rewrite
-   rules (Fig. 4), no program rule adds an equation between
+   rules (Fig. 2), no program rule adds an equation between
    values in different states, so the queries contain no quantified copy
    formulas.
 
@@ -183,7 +183,7 @@ let rec tr_t d bound t =
   | Var _ | Tar | AtT _ -> raise (Untranslatable (string_of_term t))
 
 (* An array designator: a basic array @tau x is a constant, an update term
-   f[t := t'] is (store f t t') (McCarthy's theory of arrays, Sect. 6.1 of
+   f[t := t'] is (store f t t') (McCarthy's theory of arrays, Sect. 4.1 of
    Graetz 2027). *)
 and tr_d d bound = function
   | DAt (tau, x) ->

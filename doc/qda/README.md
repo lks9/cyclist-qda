@@ -104,8 +104,8 @@ valid.
 | `Ast`, `Program`, `Parse` | Abstract syntax trees for formulas and programs, plus parsers. |
 | `Exec` | Concrete operational semantics for `Repeat_arr` (Table 1 of Grätz 2027). |
 | `Smt` | Arithmetic oracle interface (Z3), including the theory of `Perm`. |
-| `Seq` | Sequent representation; thread values (Def. 6.8 of Grätz 2027) map to Cyclist tags. |
-| `Kernel` | Primitive calculus rules (Figs. 2–4 of Grätz 2027), premise computation, side-condition checking, schema validation/instantiation, and derivations (`Kernel.Derivation`: checked nodes, translation to Cyclist proofs, registration of lemmas). |
+| `Seq` | Sequent representation; thread values (Def. 4.8 of Grätz 2027) map to Cyclist tags. |
+| `Kernel` | Primitive calculus rules (Figs. 1–2 of Grätz 2027), premise computation, side-condition checking, schema validation/instantiation, and derivations (`Kernel.Derivation`: checked nodes, translation to Cyclist proofs, registration of lemmas). |
 | `Derived` | Derived rule schemas bundled with primitive derivations (checked by `Kernel`, not trusted); re-exports `Kernel` to provers. |
 | `Deriv` | Helpers for derivations (not trusted): applying rules, traversals, printing. |
 | `Symex_prover` | Symbolic execution prover for basic dependent assertions. |

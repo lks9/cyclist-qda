@@ -1,7 +1,7 @@
 (* Abstract syntax of Quantified Dependent Assertion logic (QDA) and of the
    labeled sequents of the QDA calculus.
 
-   Reference: Sect. 2, 3 and 6 of Graetz 2027.
+   Reference: Sect. 2, 3 and 4 of Graetz 2027.
 
    Everything is printed in ASCII; the printer produces input that the parser
    (Parse) reads back.
@@ -19,7 +19,7 @@
     but the calculus keeps it until F is known. *)
 type letter = L of int | Dollar | Hash
 
-(** State terms tau ::= sigma | eps | tau.a (Def. 6.3 of Graetz 2027). A state
+(** State terms tau ::= sigma | eps | tau.a (Def. 4.3 of Graetz 2027). A state
     term is a base (a state variable or eps) followed by a word. *)
 type sbase = SV of string | Eps
 
@@ -46,7 +46,7 @@ type rel =
 type cmp = Le | Lt | Eq
 
 (** Terms (Def. 3.1 of Graetz 2027), extended by the distributed basic terms
-    of Def. 6.4: [Loc (tau, x, t)] is @tau x[t] with a rigid index t and
+    of Def. 4.4: [Loc (tau, x, t)] is @tau x[t] with a rigid index t and
     [LocTar tau] is @tau &tar. The description tar = F is written &tar == F;
     &tar occurs only there (an integer constant for the SMT solver, with a
     junk value outside frames, so tar = F is false there). *)
@@ -68,13 +68,13 @@ type term =
   | Cond of form  (** a condition used as a term: 1 if it holds, else 0 *)
   | Ite of form * term * term  (** c ? t : t' (ite of SMT-LIB) *)
   | Sel of des * term
-      (** f[t] for an update term f (Sect. 6.1 of Graetz 2027);
+      (** f[t] for an update term f (Sect. 4.1 of Graetz 2027);
           [Sel (DAt (tau, x), t)] is not used, that is [Loc (tau, x, t)] *)
 
 (** Formulas (Def. 3.1 of Graetz 2027). [Tru], [Fls], [Not], [And], [Or],
     [Iff], [AllI], [AllB], [Dia], [Box] are the abbreviations of Sect. 3;
-    they are kept as constructors and handled by the derived rules (App. H,
-    Fig. 7). [Perm] is the binder-free permutation formula of Def. C.1. *)
+    they are kept as constructors and handled by the derived rules (App. E,
+    Fig. 6). [Perm] is the binder-free permutation formula of Def. D.1. *)
 and form =
   | Cmp of cmp * term * term
   | Tru
@@ -100,16 +100,16 @@ and form =
       (** a formula metavariable applied to state terms and terms; only in
           the schemas of derived rules ([Kernel]) *)
 
-(** Array designators A in {x, @sigma x} (Sect. 4 of Graetz 2027). *)
+(** Array designators A in {x, @sigma x} (Sect. 5.1 of Graetz 2027). *)
 and des =
   | DCur of string
   | DAt of st * string
   | DUpd of des * term * term
-      (** update term f[t := t'] (Sect. 6.1 of Graetz 2027): the array f
+      (** update term f[t := t'] (Sect. 4.1 of Graetz 2027): the array f
           changed at t to t' (store); f is @tau x or an update term, t and t'
           are rigid *)
 
-(** Formulas of sequents (Def. 6.3 of Graetz 2027): labeled formulas @tau phi
+(** Formulas of sequents (Def. 4.3 of Graetz 2027): labeled formulas @tau phi
     and membership atoms tau' in tau.alpha. A rigid formula phi is stored as
     [Lab (eps, phi)] in distributed normal form (see [norm_sf]). *)
 type sf = Lab of st * form | Mem of st * st * rel
@@ -131,7 +131,7 @@ let rec conj = function
   | [ f ] -> f
   | f :: fs -> And (f, conj fs)
 
-(** Q(tau) := @tau down_sigma T = @tau exists_eps sigma. T (Sect. 6.1 of
+(** Q(tau) := @tau down_sigma T = @tau exists_eps sigma. T (Sect. 4.1 of
     Graetz 2027). The bound name is the canonical one produced by [canon]. *)
 let q_body = ExB (REps, "_b0", Tru)
 
@@ -490,7 +490,7 @@ and bf_d = function DCur _ | DAt _ -> true | DUpd (d, i, v) -> bf_d d && bf_t i 
 
 exception Not_rigid
 
-(** Distribute @tau over a binder-free formula (Def. 6.4 of Graetz 2027): the
+(** Distribute @tau over a binder-free formula (Def. 4.4 of Graetz 2027): the
     result contains no Var, Tar, AtT, At or DCur. *)
 let rec dist_t tau = function
   | Num n -> Num n
@@ -715,7 +715,7 @@ let canon_f ?(prefix = "_b") f =
 
 (** Normal form of sequent formulas. Rigid labeled formulas @tau phi (phi
     binder-free) are identified with their distributed form, written without
-    a label (Def. 6.4 of Graetz 2027 and the label rules @L/@R, which are
+    a label (Def. 4.4 of Graetz 2027 and the label rules @L/@R, which are
     invertible); the label of @tau @tau' phi is tau' (label rule). Bound
     variables get canonical names, and constants are folded. *)
 let rec norm_sf = function

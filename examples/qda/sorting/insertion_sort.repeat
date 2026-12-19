@@ -7,9 +7,9 @@
 fn SORT(a, len)
   0 pos = 0
   1 pos = pos + 1
-  2 call SORT_LOOP(ref a, len, pos)
+  2 call LOOP(ref a, len, pos)
 
-fn SORT_LOOP(a, len, pos)
+fn LOOP(a, len, pos)
   0 d = len - pos
   1 if d <= 0 return
   2 call INSERT(ref a, pos)

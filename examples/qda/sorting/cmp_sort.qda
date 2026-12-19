@@ -15,19 +15,19 @@ assert_helper cmpSpec: (&tar == CMP && <0>(1 <= i)) -> exists<0> old.
 define InsertPre(p) := 1 <= pos && pos <= @p pos && Sorted(a, 0, pos) && Sorted(a, pos, @p pos + 1)
                        && (pos < @p pos -> a[pos-1] <= a[pos+1]);
 
-// CINSERT, called in line 1 of CSORT_LOOP at p, sorts a[0..p.pos]
-assert_helper insertSort: &tar == CSORT_LOOP -> exists<0> p.
+// CINSERT, called in line 1 of CLOOP at p, sorts a[0..p.pos]
+assert_helper insertSort: &tar == CLOOP -> exists<0> p.
   [1](&tar == CINSERT && <0>InsertPre(p) -> <#>Sorted(a, 0, @p pos + 1));
 
 // CINSERT permutes a[0..pos] and keeps the rest
 assert_helper insertKeep: &tar == CINSERT && <0>(1 <= pos)
   -> exists<0> e. <#>(Perm(a, @e a, 0, @e pos + 1) && forall k. (@e pos < k -> a[k] == @e (a[k])));
 
-// CSORT_LOOP sorts the array if a[0..pos) is sorted, and permutes it
-assert_helper loopSort: &tar == CSORT_LOOP && <0>(1 <= pos && Sorted(a, 0, pos))
+// CLOOP sorts the array if a[0..pos) is sorted, and permutes it
+assert_helper loopSort: &tar == CLOOP && <0>(1 <= pos && Sorted(a, 0, pos))
   -> exists<0> e. <#>Sorted(a, 0, @e len);
 
-assert_helper loopPerm: &tar == CSORT_LOOP && <0>(1 <= pos) -> exists<0> e. <#>Perm(a, @e a, 0, @e len);
+assert_helper loopPerm: &tar == CLOOP && <0>(1 <= pos) -> exists<0> e. <#>Perm(a, @e a, 0, @e len);
 
 assert cSortPost: &tar == CSORT -> exists<0> old.
   <#>(Sorted(a, 0, @old len) && Perm(a, @old a, 0, @old len));

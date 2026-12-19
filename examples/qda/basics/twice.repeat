@@ -11,9 +11,9 @@ fn TWICE(a, len)
 
 fn SORT(a, len)
   0 pos = 1
-  1 call SORT_LOOP(ref a, len, pos)
+  1 call LOOP(ref a, len, pos)
 
-fn SORT_LOOP(a, len, pos)
+fn LOOP(a, len, pos)
   0 if len <= pos return
   1 call INSERT(ref a, pos)
   2 pos = pos + 1

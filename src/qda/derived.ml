@@ -1,5 +1,5 @@
 (* The derived rules of the calculus: the rules for /\, \/, ! and <->
-   (Sect. 3 of Graetz 2027), the modal and binder rules of Fig. 7 and their
+   (Sect. 3 of Graetz 2027), the modal and binder rules of Fig. 6 and their
    specializations to words, exists-alpha-R and prefix with a derivable
    membership, the membership axioms and the lemma rule (see
    doc/qda/calculus.md).
@@ -472,7 +472,7 @@ let known (s : Seq.t) side f =
   | _ -> None
 
 (* ------------------------------------------------------------------------- *)
-(* Modal and binder rules (Fig. 7 of Graetz 2027), specialized to words     *)
+(* Modal and binder rules (Fig. 6 of Graetz 2027), specialized to words     *)
 (* ------------------------------------------------------------------------- *)
 
 (* Q(x), x in t.r in the antecedent for a word r: replace x by t.w (in-.-L,
@@ -678,7 +678,7 @@ let apply_witness kind (s : Seq.t) t' tau r e =
 
 (** Right rules with a witness state: <alpha>R, and exists-alpha-R where
     the membership is not in the antecedent but derivable (a cut with it,
-    closed by the membership axioms; Fig. 4 of Graetz 2027). *)
+    closed by the membership axioms; Fig. 2 of Graetz 2027). *)
 let witness_r (s : Seq.t) f t' =
   require_succ s f "witness R";
   match f with

@@ -1,12 +1,12 @@
-(* Sequents Gamma => Delta of the calculus (Def. 6.3 of Graetz 2027), as a
+(* Sequents Gamma => Delta of the calculus (Def. 4.3 of Graetz 2027), as a
    Cyclist sequent.
 
    Formulas are kept in the normal form of [Ast.norm_sf]: rigid formulas are
-   distributed (Def. 6.4 of Graetz 2027) and written without a label, bound
+   distributed (Def. 4.4 of Graetz 2027) and written without a label, bound
    variables have canonical names. Gamma and Delta are sets, so exchange and
    contraction are implicit, as in the calculus.
 
-   Thread values (Def. 6.8 of Graetz 2027) are the Cyclist tags of a sequent:
+   Thread values (Def. 4.8 of Graetz 2027) are the Cyclist tags of a sequent:
    a rigid term t with (0 <= t) in Gamma, or a membership atom (tau' in
    tau.alpha* ) in Gamma. Every thread value is interned once, so the same
    value has the same tag in every sequent.

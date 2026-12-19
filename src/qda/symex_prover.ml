@@ -56,7 +56,7 @@ let fresh (s : Seq.t) base =
   in
   go 1
 
-(** Order of the trace (Def. 6.1 of Graetz 2027): letters 0 < 1 < ... < $ < #,
+(** Order of the trace (Def. 4.1 of Graetz 2027): letters 0 < 1 < ... < $ < #,
     prefixes first. States with different bases are ordered by the base. *)
 let rank = function L i -> i | Dollar -> max_int - 1 | Hash -> max_int
 

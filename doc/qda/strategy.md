@@ -523,7 +523,7 @@ same box, `@y [beta] phi` follows from `@w [alpha] phi` if `y` is a word below
 In the cyclic prover, such a goal stays whole for `Symex_prover`.
 
 A contract of a loop that needs such a hypothesis states it itself, with the path
-from its own frame: `[1.$*.1.$*.1]` at `SORT` is `[$*.1.$*.1]` at `SORT_LOOP` and
+from its own frame: `[1.$*.1.$*.1]` at `SORT` is `[$*.1.$*.1]` at `LOOP` and
 `[$*.1]` at `INSERT` (`examples/qda/libraries/adt_sort.qda`).
 
 ### Frames Below a Frame (`[any*]`)
@@ -605,7 +605,7 @@ finite derivation using a single-pass, non-backtracking search:
    gives the corresponding membership rules (`in-.-R`, `in-*-R`, etc.); the
    search ends, as the states and positions are finite.
 6. **Forward execution:** Steps through program lines one row of Table 1 of
-   Grätz 2027 at a time (`frame`, `tar`, `return`, `assign`, also at the end;
+   Grätz 2027 at a time (`frame`, `tar`, `return`, `step`, also at the end;
    `repeat` as a call) up to the succedent's target
    states. A loop or recursion whose frame no hypothesis summarizes is
    unrolled: its next iteration or recursive call is entered (with
