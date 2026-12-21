@@ -117,8 +117,23 @@ let fail p msg =
 let expect p sym =
   if peek p = SYM sym then advance p else fail p (Printf.sprintf "expected '%s'" sym)
 
+(* the words that mean something in a formula or a program: no names, neither
+   of variables, procedures, states and numbers nor of abbreviations,
+   relations and assertions *)
+let keywords =
+  [ "here"; "exists"; "forall"; "TRUE"; "FALSE"; "abs"; "Perm"; "any"; "inner"; "eps"; "empty";
+    "fn"; "extern"; "include"; "if"; "call"; "return"; "repeat"; "ref" ]
+
+let fail_keyword p x =
+  let t = p.toks.(p.pos) in
+  raise (Parse_error (Printf.sprintf "%s:%d:%d: %s is a keyword, not a name" p.file t.line t.col x))
+
+(* a name *)
 let expect_id p =
-  match peek p with ID s -> advance p; s | _ -> fail p "expected an identifier"
+  match peek p with
+  | ID x when List.mem x keywords -> fail_keyword p x
+  | ID x -> advance p; x
+  | _ -> fail p "expected a name"
 
 let expect_kw p kw =
   if peek p = ID kw then advance p else fail p (Printf.sprintf "expected '%s'" kw)
@@ -194,7 +209,6 @@ and p_ratom p =
    base eps or a path occur only in sequents *)
 let p_stx p =
   let b = expect_id p in
-  if b = "eps" then fail p "expected a state variable after @";
   if peek p = SYM "." && (match peek2 p with INT _ | SYM "$" | SYM "#" -> true | _ -> false) then
     fail p "expected a state variable after @";
   b
@@ -315,6 +329,7 @@ and p_atom p =
       e
   | ID "TRUE" -> advance p; ETrue
   | ID "FALSE" -> advance p; EFalse
+  | ID x when List.mem x keywords && not (List.mem x [ "abs"; "Perm" ] && peek2 p = SYM "(") -> fail_keyword p x
   | ID x -> (
       advance p;
       match peek p with
@@ -382,10 +397,6 @@ let fresh_ctr = ref 0
 let rx_of_ex x = function
   | ERel r -> r
   | EInt n when n >= 0 -> XRel (RLet (L n))
-  | EId "any" -> XRel RAny
-  | EId "inner" -> XRel RInner
-  | EId "eps" -> XRel REps
-  | EId "empty" -> XRel REmpty
   | EId y -> XParam y  (* a parameter of the abbreviation around it, or an error in to_rel *)
   | _ -> raise (Parse_error ("the argument for the parameter " ^ x ^ " must be a relation"))
 
@@ -630,6 +641,7 @@ let p_proc p =
     | SYM "$" -> advance p
     | _ -> ());
     (match peek p with
+    | ID x when List.mem x keywords && (peek2 p = SYM "=" || peek2 p = SYM "[") -> fail_keyword p x
     | ID "repeat" ->
         advance p;
         body := PRepeat :: !body;
@@ -637,7 +649,7 @@ let p_proc p =
         if not (at_end ()) then fail p ("repeat must be the last line of " ^ name)
     | ID "call" ->
         advance p;
-        let target = match peek p with ID x -> advance p; x | _ -> fail p "expected a procedure name as call target" in
+        let target = match peek p with ID _ -> expect_id p | _ -> fail p "expected a procedure name as call target" in
         expect p "(";
         let args = ref [] in
         let p_arg () =
@@ -1095,8 +1107,6 @@ let parse_input_file ?program (f : string) : input =
       match it with
       | IProgram _ -> ()
       | IDefine (n, ps, body) ->
-          if n = "Perm" then cerr e "Perm is built in";
-          if n = "abs" then cerr e "abs is built in (SMT-LIB)";
           if List.mem_assoc n e.rels then cerr e (n ^ " is a relation");
           if List.mem n !early then early := List.filter (( <> ) n) !early
           else if Hashtbl.mem e.macros n then cerr e (n ^ " is defined twice");
@@ -1196,7 +1206,7 @@ let parse_input_file ?program (f : string) : input =
               goals := { gname = n; gform = a; gline = line; gassume = true; gfile = Some g0 } :: !goals)
             (List.rev !deferred)
       | IRelation (n, k) ->
-          if n = "Perm" || Hashtbl.mem e.macros n || List.mem_assoc n e.rels then cerr e (n ^ " is declared twice");
+          if Hashtbl.mem e.macros n || List.mem_assoc n e.rels then cerr e (n ^ " is declared twice");
           env := { e with rels = e.rels @ [ (n, k) ] }
       | IAxiom (n, ex) ->
           if List.exists (fun g -> g.gname = n) !goals || List.mem_assoc n !axioms then cerr e (n ^ " is declared twice");

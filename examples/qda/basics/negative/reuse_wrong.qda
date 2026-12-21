@@ -17,7 +17,7 @@ assert stronger: &tar == SERVER -> <#>(0 < y);
 assert weakerEntry: &tar == SERVER && <0>(x <= y) -> <#>(0 < x);
 
 // y == 0 is possible
-assert call: &tar == SERVER && <#>(y <= 0) -> <1>(0 == 0);
+assert notPositive: &tar == SERVER && <#>(y <= 0) -> <1>(0 == 0);
 
 // x == 5 is possible
 assert boxOnce: &tar == MAIN && [0]<1>(x <= 5) -> <0.1>(x <= 4);

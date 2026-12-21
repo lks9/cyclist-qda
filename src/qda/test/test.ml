@@ -388,6 +388,29 @@ let () =
       ("a state as a formula after @", "assert a: here s. here t. @s t;\n");
       ("a state as a value", "assert a: here s. s == x;\n");
       ("a state as an array", "assert a: here s. s[0] == x;\n") ];
+  (* a keyword is no name *)
+  let keyword what parse =
+    match parse () with
+    | _ -> report false what "accepted"
+    | exception Parse.Parse_error m ->
+        report (Str.string_match (Str.regexp ".*is a keyword, not a name$") m 0) what ("rejected (" ^ m ^ ")")
+  in
+  let qda item () = write "s.qda" ("program \"q.repeat\";\n" ^ item); ignore (forms "s.qda") in
+  let program s () = ignore (Parse.parse_program_string s) in
+  List.iter
+    (fun k ->
+      keyword (k ^ " as a variable") (program ("fn F(x)\n  0 " ^ k ^ " = 5\n"));
+      keyword (k ^ " as a parameter") (program ("fn F(" ^ k ^ ")\n"));
+      keyword (k ^ " as a procedure") (program ("fn " ^ k ^ "()\n"));
+      keyword (k ^ " as a state") (qda ("assert a: forall[any*] " ^ k ^ ". x == 1;\n"));
+      keyword (k ^ " as a number") (qda ("assert a: forall " ^ k ^ ". x == 1;\n"));
+      keyword (k ^ " as an abbreviation") (qda ("define " ^ k ^ " := x == 1;\n")))
+    Parse.keywords;
+  List.iter
+    (fun k -> if k <> "TRUE" && k <> "FALSE" then keyword (k ^ " as a value") (qda ("assert a: x == " ^ k ^ ";\n")))
+    Parse.keywords;
+  qda "define D(alpha, phi) := <alpha>phi;\nassert a: D(any, x == 1) && D(inner, x == abs(y)) && D((eps), x == 1) && D(empty, TRUE);\n" ();
+  report true "keywords in their own meaning" "";
   List.iter (fun n -> Sys.remove (Filename.concat dir n)) [ "s.qda"; "p.repeat"; "a.qda"; "b.qda"; "c.qda"; "d.qda"; "e.qda"; "q.repeat"; "q.qda"; "r.qda" ];
   Unix.rmdir dir;
 

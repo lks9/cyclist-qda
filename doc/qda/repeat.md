@@ -23,6 +23,7 @@ A `.repeat` file is composed of top-level declarations (`fn`, `extern`, and `inc
 
 * **The last line:** The last line is a `repeat` or the end, an implicit line of its own after the last statement (also after a call, and in an empty body).
 * **Labels:** A line may have a label: its number, counted from `0`, or `$` for a `repeat`. Labels only help the reader, but a wrong one is an error.
+* **Names:** The keywords of programs and formulas are not names (see [specification.md](specification.md#ascii-formula-syntax)).
 
 * **Normal return:** A procedure finishes and returns control to its caller at the end, the implicit last line after its last statement; the return state is written `#` (both shown by `cyclist qda run --trace`).
 * **Conditionals (`if ... return`):** The only branching statement is `if c return`. When `c` evaluates to true (non-zero), the procedure exits immediately and returns control to its caller; otherwise, execution continues to line `i + 1`. So a frame that returns early does not reach its last line.

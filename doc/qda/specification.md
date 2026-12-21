@@ -164,6 +164,11 @@ Listed from **weakest** to **strongest** precedence:
   `&state !=`, and a binder (`exists<alpha> s.`, `forall[alpha] s.`,
   `here s.`) must introduce it. Inside the binder, it hides a program
   variable of the same name.
+* **Keywords** are not names, neither of variables, procedures, states and
+  numbers nor of abbreviations, relations and assertions: `here`, `exists`,
+  `forall`, `TRUE`, `FALSE`, `abs`, `Perm`, `any`, `inner`, `eps`, `empty`,
+  and those of programs: `fn`, `extern`, `include`, `if`, `call`, `return`,
+  `repeat`, `ref`.
 
 ### Path Relations
 
