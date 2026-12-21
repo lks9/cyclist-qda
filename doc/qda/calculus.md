@@ -102,8 +102,8 @@ forall k. A  :=  !exists k. !A
   * `exists-alpha-L` introduces `tau' in tau.alpha` and `@tau' phi` for a
     fresh `tau'`, while `Q-var` introduces `Q(sigma)` for a state variable
     `sigma` (the derived binder rules apply it after `exists-alpha-L`).
-* **Nominals (`Kernel.nom`):** The nominal `sigma` (a state variable used as a
-  formula) is `Nom` in `Ast`; the rewrite `@tau tau' ~> tau' in tau.eps`
+* **Nominals (`Kernel.nom`):** The nominal `sigma` (written `&state == sigma`)
+  is `Nom` in `Ast`; the rewrite `@tau tau' ~> tau' in tau.eps`
   (`nom`, Fig. 1) is implemented by `Kernel.nom` on either side
   of a sequent.
 * **Word structure rules:** `parent`, `free`, `free-eps`, and `cancel` of

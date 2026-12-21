@@ -353,6 +353,41 @@ let () =
       ("a variable for a relation", "assert a: Dia(x, y == 1);\n");
       ("a relation that is not a parameter", "define D(phi) := <alpha>phi;\n");
       ("a parameter outside its abbreviation", "assert a: <alpha>(x == 1);\n") ];
+  (* &state == s, the nominal; a state is no value *)
+  write "s.qda"
+    ("program \"q.repeat\";\n"
+    ^ "assert a: forall[any*] s. [any*](&state == s);\nassert b: forall[any*] s. [any*](&state != s);\n"
+    ^ "assert c: forall[any*] s. here t. @s &state == t || !@s &state != t;\n"
+    ^ "define Here(s) := &state == s;\nassert d: forall[any*] x. <0>Here(x);\n");
+  let fs = forms "s.qda" in
+  let nom s = Ast.Nom (Ast.sv s) in
+  report (List.assoc "a" fs = AllB (RStar RAny, "s", Box (RStar RAny, nom "s"))) "&state == s is the nominal" (Ast.string_of_form (List.assoc "a" fs));
+  report (List.assoc "b" fs = AllB (RStar RAny, "s", Box (RStar RAny, Not (nom "s")))) "&state != s is its negation" (Ast.string_of_form (List.assoc "b" fs));
+  report (List.assoc "d" fs = AllB (RStar RAny, "x", Dia (RLet (L 0), nom "x"))) "a state as an argument" (Ast.string_of_form (List.assoc "d" fs));
+  write "r.qda"
+    ("program \"q.repeat\";\n"
+    ^ String.concat "" (List.map (fun (n, g) -> "assert " ^ n ^ ": " ^ Ast.string_of_form g ^ ";\n") fs));
+  report (forms "r.qda" = fs) "&state: printed and parsed again" "";
+  List.iter
+    (fun (what, item) ->
+      write "s.qda" ("program \"q.repeat\";\n" ^ item);
+      parse_fails what "s.qda")
+    [ ("@s, s not bound", "assert a: @s (x == 1);\n");
+      ("@s, s a program variable", "assert a: @x (y == 1);\n");
+      ("@s outside its binder", "assert a: (here s. x == 1) && @s (x == 1);\n");
+      ("@s in an abbreviation, s not bound at its use", "define D := @s (x == 1);\nassert a: D;\n");
+      ("@s, s a number", "assert a: here s. forall s. @s (x == 1);\n");
+      ("&state == s, s not bound", "assert a: &state == s;\n");
+      ("&state == 3", "assert a: &state == 3;\n");
+      ("&state == s + 1", "assert a: here s. &state == s + 1;\n");
+      ("&state + 1", "assert a: here s. &state + 1 == s;\n");
+      ("&state <= s", "assert a: here s. &state <= s;\n");
+      ("&state == @s &state", "assert a: here s. &state == @s &state;\n");
+      ("x == &state", "assert a: here s. x == &state;\n");
+      ("a state as a formula", "assert a: here s. <0>s;\n");
+      ("a state as a formula after @", "assert a: here s. here t. @s t;\n");
+      ("a state as a value", "assert a: here s. s == x;\n");
+      ("a state as an array", "assert a: here s. s[0] == x;\n") ];
   List.iter (fun n -> Sys.remove (Filename.concat dir n)) [ "s.qda"; "p.repeat"; "a.qda"; "b.qda"; "c.qda"; "d.qda"; "e.qda"; "q.repeat"; "q.qda"; "r.qda" ];
   Unix.rmdir dir;
 

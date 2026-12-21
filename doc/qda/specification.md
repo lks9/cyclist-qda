@@ -39,8 +39,8 @@ assert sortPost: sortPre -> exists<0> old.
 * **`define`:** Introduces abbreviations for formulas or terms, expanded with
   fresh bound names wherever used. A parameter may also stand for a path
   relation: with `define AtMostOnce(alpha, phi) := forall[alpha] s. (@s phi
-  -> [alpha](phi -> s));`, `AtMostOnce(any*, &tar == PAY)` says that `PAY` is
-  called at most once.
+  -> [alpha](phi -> &state == s));`, `AtMostOnce(any*, &tar == PAY)` says that
+  `PAY` is called at most once.
 * **`assert`:** States a QDA formula to verify.
 
 ---
@@ -147,7 +147,7 @@ Listed from **weakest** to **strongest** precedence:
 | | `t / t'`, `t % t'`, `abs(t)` | SMT-LIB integer ops ([calculus.md](calculus.md#integer-operations-extension)) |
 | `x[t]`, `x` | `x[t]`, `x` (`= x[0]`) | Array element access |
 | `@σ φ`, `@σ t` | `@s phi`, `@s t` | Evaluate formula or term at state `s` |
-| `σ` (nominal) | `s` | Bound state variable used as a formula |
+| `σ` (nominal) | `&state == s`, `&state != s` | The current state is (not) `s` (`s` a bound state) |
 | `Perm(A, B, l, h)` | `Perm(a, @s a, l, h)` | Array permutation over `[l, h)` |
 | `TRUE`, `FALSE` | `TRUE`, `FALSE` | Boolean constants |
 | | `t` (as formula), `phi` (as term) | Implicit C-style bool/int coercion |
@@ -160,6 +160,10 @@ Listed from **weakest** to **strongest** precedence:
 * **`@s`** applies to an atom: `@s x + 1` is `(@s x) + 1`, and
   `@s &tar == F` is `(@s &tar) == F`. A compound formula or term needs
   parentheses: `@s (x < y)`, `@s (x + 1)` (`@s a[i]` is `@s (a[i])`).
+* **States:** The name of a state stands only after `@`, `&state ==` and
+  `&state !=`, and a binder (`exists<alpha> s.`, `forall[alpha] s.`,
+  `here s.`) must introduce it. Inside the binder, it hides a program
+  variable of the same name.
 
 ### Path Relations
 

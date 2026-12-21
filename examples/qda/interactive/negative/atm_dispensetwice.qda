@@ -11,4 +11,4 @@ assert booked: &tar == ATM_BUG -> forall[0.#] inserted. forall[4.4.1.0] dispense
 // DISPENSE is the line s (the nominal; inner: a line of the frame, not #
 // nor $)
 assert_helper oneDispense: &tar == PAY_CHECKED_BUG
-  -> forall[inner] s. (@s &tar == DISPENSE -> [inner](&tar == DISPENSE -> s));
+  -> forall[inner] s. (@s &tar == DISPENSE -> [inner](&tar == DISPENSE -> &state == s));

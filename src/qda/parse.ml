@@ -28,7 +28,7 @@ let string_of_tok = function
 
 let symbols =
   (* longest first *)
-  [ "<->"; "&tar"; "->"; "<="; ">="; "=="; "!="; "&&"; "||"; ":=";
+  [ "<->"; "&tar"; "&state"; "->"; "<="; ">="; "=="; "!="; "&&"; "||"; ":=";
     "("; ")"; "["; "]"; "{"; "}"; ","; ";"; ":"; "."; "@"; "="; "<"; ">";
     "+"; "-"; "*"; "/"; "%"; "!"; "$"; "#"; "|"; "?" ]
 
@@ -145,6 +145,7 @@ type ex =
   | EId of string
   | EIdx of string * ex
   | ETar
+  | EState
   | ETrue
   | EFalse
   | EApp of string * ex list
@@ -302,6 +303,7 @@ and p_atom p =
   match peek p with
   | INT n -> advance p; EInt n
   | SYM "&tar" -> advance p; ETar
+  | SYM "&state" -> advance p; EState
   | SYM "@" ->
       advance p;
       let s = p_stx p in
@@ -362,11 +364,18 @@ type env = {
   in_program : bool;
   file : string;
   rels : (string * int) list;  (** relation symbols and their arities *)
-  svars : string list;  (** the bound state variables: as a formula, a nominal *)
+  svars : string list;  (** the bound state variables *)
 }
 
+(* a name as in the file, without the number that subst_ex adds *)
+let user_name x = match Str.search_forward (Str.regexp "__[0-9]+$") x 0 with i -> String.sub x 0 i | exception Not_found -> x
 let cerr env msg = raise (Parse_error (env.file ^ ": " ^ msg))
-let st_of_stx b = sv b
+(* the state s of @s and &state == s: a bound state variable *)
+let st_of_stx env s = if List.mem s env.svars then sv s else cerr env (user_name s ^ " is not a state here (no binder names a state so)")
+(* a state variable is no value (a binder hides a variable of the same name) *)
+let no_state env x =
+  if List.mem x env.svars then
+    cerr env (user_name x ^ " is a state here: write @" ^ user_name x ^ " x for a value there, &state == " ^ user_name x ^ " for the current state")
 let fresh_ctr = ref 0
 
 (* the argument for a parameter that stands for a relation *)
@@ -399,7 +408,7 @@ let rec to_rel env = function
 let rec subst_ex (m : (string * ex) list) e =
   let s = subst_ex m in
   match e with
-  | EInt _ | ETar | ETrue | EFalse -> e
+  | EInt _ | ETar | EState | ETrue | EFalse -> e
   | EId x -> ( match List.assoc_opt x m with Some a -> a | None -> e)
   | EIdx (x, i) -> (
       match List.assoc_opt x m with
@@ -452,6 +461,7 @@ let rec to_term env e : term =
   match e with
   | EInt n -> Num n
   | EId x -> (
+      no_state env x;
       if List.mem x env.lvars then LV x
       else
         if List.mem_assoc x env.procs then cerr env ("the procedure " ^ x ^ " occurs only in &tar == " ^ x ^ " and as a call target")
@@ -459,12 +469,13 @@ let rec to_term env e : term =
           match expand env x [] with
           | Some e' -> to_term env e'
           | None -> Var (x, Num 0))
-  | EIdx (x, i) -> Var (x, to_term env i)
+  | EIdx (x, i) -> no_state env x; Var (x, to_term env i)
   | ETar ->
       cerr env "&tar occurs only in &tar == F, F a procedure"
+  | EState -> cerr env "&state occurs only in &state == s, s a state"
   | EAt (s, e) ->
       if env.in_program then cerr env "@ may not occur in programs";
-      AtT (st_of_stx s, to_term env e)
+      AtT (st_of_stx env s, to_term env e)
   | EBin ("+", a, b) -> Add (to_term env a, to_term env b)
   | EBin ("-", a, b) -> Sub (to_term env a, to_term env b)
   | EBin ("*", a, b) -> Mul (to_term env a, to_term env b)
@@ -493,6 +504,12 @@ and tar_eq env c =
   | EId f -> cerr env ("&tar == " ^ f ^ ": " ^ f ^ " is not a procedure of the program")
   | _ -> cerr env "&tar occurs only in &tar == F, F a procedure"
 
+(* the nominal s: &state == s with s a bound state (no comparison of values) *)
+and state_eq env c =
+  match c with
+  | EId s -> Nom (st_of_stx env s)
+  | _ -> cerr env "&state occurs only in &state == s, s a state"
+
 and to_form env e : form =
   let tt = to_term env and tf = to_form env in
   match e with
@@ -502,9 +519,13 @@ and to_form env e : form =
   | EBin (">", a, b) -> Cmp (Lt, tt b, tt a)
   | EBin ("==", ETar, c) | EBin ("==", c, ETar) -> tar_eq env c
   (* @s &tar == F, the description @s (tar = F) *)
-  | EBin ("==", EAt (s, ETar), c) | EBin ("==", c, EAt (s, ETar)) -> At (st_of_stx s, tar_eq env c)
-  | EBin ("!=", EAt (s, ETar), c) | EBin ("!=", c, EAt (s, ETar)) -> At (st_of_stx s, Not (tar_eq env c))
+  | EBin ("==", EAt (s, ETar), c) | EBin ("==", c, EAt (s, ETar)) -> At (st_of_stx env s, tar_eq env c)
+  | EBin ("!=", EAt (s, ETar), c) | EBin ("!=", c, EAt (s, ETar)) -> At (st_of_stx env s, Not (tar_eq env c))
   | EBin ("!=", ETar, c) | EBin ("!=", c, ETar) -> Not (tar_eq env c)
+  | EBin ("==", EState, c) -> state_eq env c
+  | EBin ("!=", EState, c) -> Not (state_eq env c)
+  | EBin ("==", EAt (s, EState), c) -> At (st_of_stx env s, state_eq env c)
+  | EBin ("!=", EAt (s, EState), c) -> At (st_of_stx env s, Not (state_eq env c))
   | EBin ("==", a, b) -> Cmp (Eq, tt a, tt b)
   | EBin ("!=", a, b) -> Not (Cmp (Eq, tt a, tt b))
   | EBin ("&&", a, b) -> And (tf a, tf b)
@@ -516,31 +537,31 @@ and to_form env e : form =
   | EFalse -> if env.in_program then Cmp (Le, Num 1, Num 0) else Fls
   | EQuant (q, k, b) ->
       if env.in_program then cerr env "quantifiers may not occur in programs";
-      let b' = to_form { env with lvars = k :: env.lvars } b in
+      let b' = to_form { env with lvars = k :: env.lvars; svars = List.filter (( <> ) k) env.svars } b in
       if q = "exists" then ExI (k, b') else AllI (k, b')
   | EBind (q, r, s, b) ->
       if env.in_program then cerr env "binders may not occur in programs";
-      let b' = to_form { env with svars = s :: env.svars } b in
+      let b' = to_form { env with svars = s :: env.svars; lvars = List.filter (( <> ) s) env.lvars } b in
       if q = "exists" then ExB (to_rel env r, s, b') else AllB (to_rel env r, s, b')
   | EDia (r, b) -> Dia (to_rel env r, tf b)
   | EBox (r, b) -> Box (to_rel env r, tf b)
   | EAt (s, b) when is_formula_ex b || (match b with EApp _ | EId _ -> true | _ -> false) -> (
       match b with
-      | EApp (f, _) when List.mem_assoc f env.rels -> At (st_of_stx s, tf b)
+      | EApp (f, _) when List.mem_assoc f env.rels -> At (st_of_stx env s, tf b)
       | EApp (f, args) when f <> "Perm" -> (
           match expand env f args with
           | Some b' -> tf (EAt (s, b'))
           | None -> cerr env ("unknown macro " ^ f))
-      | EId x when List.mem x env.svars -> At (st_of_stx s, Nom (sv x))
+      | EId x when List.mem x env.svars -> tf b (* an error *)
       | EId x when Hashtbl.mem env.macros x -> (
           match expand env x [] with Some b' -> tf (EAt (s, b')) | None -> assert false)
       | EId _ -> cerr env "a term is used where a formula is expected"
-      | _ -> At (st_of_stx s, tf b))
+      | _ -> At (st_of_stx env s, tf b))
   | EApp ("Perm", [ a; b; l; h ]) ->
       if env.in_program then cerr env "Perm may not occur in programs";
       let des = function
-        | EId x -> DCur x
-        | EAt (s, EId x) -> DAt (st_of_stx s, x)
+        | EId x -> no_state env x; DCur x
+        | EAt (s, EId x) -> no_state env x; DAt (st_of_stx env s, x)
         | _ -> cerr env "arguments 1 and 2 of Perm must be designators x or @s x"
       in
       Perm (des a, des b, tt l, tt h)
@@ -554,9 +575,7 @@ and to_form env e : form =
       match expand env f args with
       | Some e' -> tf e'
       | None -> cerr env ("unknown macro " ^ f))
-  (* a bound state variable as a formula: the nominal *)
-  | EId x when List.mem x env.svars -> Nom (sv x)
-  | EId x when Hashtbl.mem env.macros x -> (
+  | EId x when Hashtbl.mem env.macros x && not (List.mem x env.svars) -> (
       match expand env x [] with Some e' -> tf e' | None -> assert false)
   (* a term as a formula: t != 0, as in C (a formula as a term is Cond,
      1 or 0) *)
@@ -979,7 +998,7 @@ let rec mentions env names seen e =
   | EIdx (_, a) | EAt (_, a) | ENeg a | ENot a | EQuant (_, _, a) | EBind (_, _, _, a) | EDia (_, a) | EBox (_, a) -> m a
   | EBin (_, a, b) -> m a || m b
   | ETern (c, a, b) -> m c || m a || m b
-  | EInt _ | ETar | ETrue | EFalse | ERel _ -> false
+  | EInt _ | ETar | EState | ETrue | EFalse | ERel _ -> false
 
 (* The items of the file gf as a file that reads it by use_proved sees
    them, each with the file it comes from: its assertions as assumptions

@@ -89,7 +89,7 @@ and form =
   | Dia of rel * form
   | Box of rel * form
   | Perm of des * des * term * term
-  | Nom of st  (** the nominal sigma: it holds exactly at the state sigma *)
+  | Nom of st  (** the nominal sigma, written &state == sigma: it holds exactly at the state sigma *)
   | Pred of string * term list
       (** R(t1, ..., tn) for a relation symbol R declared in the input
           (relation R/n): uninterpreted, constrained only by the axioms *)
@@ -262,6 +262,7 @@ and pf prec f =
   | Tru -> u "TRUE" "\xe2\x8a\xa4"
   | Fls -> u "FALSE" "\xe2\x8a\xa5"
   | Not (Cmp (Eq, a, b)) -> paren 6 (pt 7 a ^ u " != " " \xe2\x89\xa0 " ^ pt 7 b)
+  | Not (Nom s) when not !unicode -> paren 6 ("&state != " ^ string_of_st s)
   | Not g -> paren 5 (u "!" "\xc2\xac" ^ pf 5 g)
   | And (a, b) -> paren 4 (pf 5 a ^ u " && " " \xe2\x88\xa7 " ^ pf 4 b)
   | Or (a, b) -> paren 3 (pf 4 a ^ u " || " " \xe2\x88\xa8 " ^ pf 3 b)
@@ -309,7 +310,7 @@ and pf prec f =
       "Perm(" ^ string_of_des a ^ ", " ^ string_of_des b ^ ", " ^ pt 0 l ^ ", "
       ^ pt 0 h ^ ")"
   | Pred (r, ts) -> r ^ "(" ^ String.concat ", " (List.map (pt 0) ts) ^ ")"
-  | Nom s -> string_of_st s
+  | Nom s -> if !unicode then string_of_st s else paren 6 ("&state == " ^ string_of_st s)
   | Meta (n, [], []) -> n
   | Meta (n, ss, ts) -> n ^ "(" ^ String.concat ", " (List.map string_of_st ss @ List.map (pt 0) ts) ^ ")"
 
