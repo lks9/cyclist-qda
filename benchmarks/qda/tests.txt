@@ -7,8 +7,6 @@ basics/min.qda.md: aRes bRes implicit anyStep minPost
 basics/max_fixed.qda.md: max3res max0res implicit
 interactive/cinema.qda.md: dscdReg dscdJun dscdSen ppRegularNext ppJuniorNext implicit
 interactive/phone.qda.md: ifFound ifConnect loopConnect dialConnect
-interactive/atm.qda.md: authRet authOk authCard oneDispense payCash payDown withdrawCash withdrawDown sameCard noPinNoMoney threeTries retainWithoutPin covered cardFirst booked noCashNoDebit authNoPay retainNoPay payOnce withdrawOnce onceEach cashStock sessionDown sessionPay nextCustomer cashBound fillLimit
-interactive/atm_live.qda.md: authEnds alive
 interactive/dice.qda.md: onceRange oneRoll loopInv loopEnd loopWin loopOnly gameWin
 basics/foo.qda.md: fooPost fooFromPrint
 sorting/insertion_sort.qda.md: insertSort insertKeep loopSort loopPerm sortPost
@@ -90,15 +88,6 @@ libraries/negative/fold_nodec.qda.md:
 libraries/negative/count_compositions_noprogress.qda.md:
 interactive/negative/phone_skip.qda.md:
 interactive/negative/phone_wrongnum.qda.md:
-interactive/negative/atm_fourtries.qda.md:
-interactive/negative/atm_overdraft.qda.md:
-interactive/negative/atm_nocash.qda.md:
-interactive/negative/atm_nopin.qda.md:
-interactive/negative/atm_wrongdebit.qda.md:
-interactive/negative/atm_cashfirst.qda.md:
-interactive/negative/atm_debitalways.qda.md:
-interactive/negative/atm_dispensetwice.qda.md:
-interactive/negative/atm_once_twice.qda.md:
 interactive/negative/dice_wrongidx.qda.md:
 interactive/negative/dice_offbyone.qda.md:
 basics/negative/foo_noprint.qda.md:

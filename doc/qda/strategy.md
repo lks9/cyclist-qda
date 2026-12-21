@@ -334,7 +334,7 @@ For an invariant `... -> [$*.0] I`, the cycle is that of the induction axiom
 of PDL, `p && [r*](p -> [r]p) -> [r*]p` (Segerberg 1977): the link goes from
 the next iteration `m.$` to `m`, the thread is the membership `x in m.$*`, and
 the theory adds `I` at `m.$`. No variant is needed, also not for a loop that
-never ends (`cashBound` in `examples/qda/interactive/atm.qda.md`).
+never ends (`cashNotNegative` in `examples/qda/interactive/atm.qda.md`).
 
 `[$*] psi` says something about the frames of the iterations instead of their
 entries, such as a bound by the cash at the start (`fillLimit` in
@@ -531,8 +531,8 @@ from its own frame: `[1.$*.1.$*.1]` at `SORT` is `[$*.1.$*.1]` at `LOOP` and
 
 Contracts quantifying over all frames below their frame (`&tar == G ->
 [any*] psi`, or with a binder `forall[any*] s.`, as in
-`examples/qda/interactive/atm.qda.md`, (8b): no frame below calls `DISPENSE`,
-or every one that does is `s`) are proved like any other contract (a loop:
+`examples/qda/interactive/atm.qda.md`, (3g): every frame below that calls
+`DISPENSE` is `s`) are proved like any other contract (a loop:
 with the hypothesis at the call `u.$`). Two one-level-deep mechanisms make
 this work:
 

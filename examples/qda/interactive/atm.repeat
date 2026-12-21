@@ -1,60 +1,59 @@
-// A cash machine: for each customer, the card is read, and the bank
-// (unknown code) checks it with the PIN at most three times; after three
-// failures the card is retained; after a valid PIN an amount is read, the
-// card is ejected, and the amount is paid out if the balance and the cash
-// in the machine cover it, and debited if paid out; then the next customer
-// comes (repeat, without end), with the cash that is left. Input, the bank
-// and the hardware are extern procedures (unknown code).
+// A cash machine: for each customer, a credit card is read, and the bank
+// (extern library code; unknown here) checks the PIN at most three times.
+// After a valid PIN, the customer enters the amount. The bank debits it
+// from the card, or refuses if the balance does not cover it. Then the
+// card is ejected, and the amount is paid out if it was debited and the
+// card was taken; if the card was not taken or the payout fails (as when
+// the cash in the machine does not cover it), the booking of the debit is
+// cancelled. Then the next customer comes (ATM is an endless loop). A card
+// that is not given back (after a wrong PIN) or not taken in time stays in
+// the machine. If the customer, the bank or the hardware does not react in
+// time, this is an error. Customer input, the bank backend and the
+// hardware are extern procedures (unknown code).
 
-extern READ_CARD(card)
-extern READ_PIN(pin)
-extern CHECK_PIN(card, pin, ok)
+extern READ_CARD(card_number)
+extern READ_PIN(pin, timeout)
+extern CHECK_PIN(card_number, pin, error)
 extern READ_AMOUNT(amount)
-extern READ_BALANCE(card, balance)
-extern DISPENSE(amount, error)
-extern DEBIT(card, amount)
-extern RETAIN_CARD()
-extern EJECT_CARD()
+extern DEBIT(card_number, amount, booking_id)
+extern CANCEL_DEBIT(booking_id)
+extern EJECT_CARD(error)
+extern DISPENSE(amount, cash, error)
 
-// one customer per iteration
-fn ATM()
-  0 call READ_CARD(ref card)
+// Endless ATM loop: one customer per iteration
+fn ATM(cash)
+    // blocks until a valid card is read
+  0 call READ_CARD(ref card_number)
   1 tries = 3
-  2 call AUTHENTICATE(card, ref tries, ref ok)
-  3 call RETAIN_CHECK(ok)
-  4 call WITHDRAW_CHECKED(card, ok, ref cash)
+  2 call AUTHENTICATE(card_number, ref tries, ref pin_error)
+  3 call WITHDRAW_CHECKED(card_number, pin_error, ref cash)
   $ repeat
 
-// at most tries attempts (the attempts left); ok (not 0) after a valid PIN
-fn AUTHENTICATE(card, tries, ok)
-  0 if tries <= 0 return
-  1 call READ_PIN(ref pin)
-  2 call CHECK_PIN(card, pin, ref ok)
+// Card authentication: at most tries attempts; error is 0 after
+// a valid PIN
+fn AUTHENTICATE(card_number, tries, error)
+  0 call READ_PIN(ref pin, ref error)
+  1 if error return
+  2 call CHECK_PIN(card_number, pin, ref error)
   3 tries = tries - 1
-  4 if ok return
+    // pin ok or no tries left
+  4 if !error || tries <= 0 return
   $ repeat
 
-// the card is retained without a valid PIN
-fn RETAIN_CHECK(ok)
-  0 if ok return
-  1 call RETAIN_CARD()
-
-// with a valid PIN: eject the card first, then pay out (as the balance of
-// the account of the card and the cash allow)
-fn WITHDRAW_CHECKED(card, ok, cash)
-  0 if !ok return
+// Withdraw after a valid PIN: debit, eject the card, then pay out
+fn WITHDRAW_CHECKED(card_number, pin_error, cash)
+  0 if pin_error return
   1 call READ_AMOUNT(ref amount)
-  2 call READ_BALANCE(card, ref balance)
-  3 call EJECT_CARD()
-  4 call PAY_CHECKED(card, amount, balance, ref cash)
+    // amount is 0 on timeout and DEBIT assigns no booking_id
+  2 call DEBIT(card_number, amount, ref booking_id)
+  3 call EJECT_CARD(ref error)
+  4 if !booking_id return
+  5 call DISPENSE_CHECKED(amount, ref cash, ref error)
+    // finished unless there was an error
+  6 if !error return
+  7 call CANCEL_DEBIT(booking_id)
 
-// the amount only if it is positive and covered by the balance and the
-// cash; the bank debits it from the account of the card if the machine
-// paid it out (error = 0, returned by DISPENSE), and the cash decreases
-// by it
-fn PAY_CHECKED(card, amount, balance, cash)
-  0 if amount <= 0 || balance < amount || cash < amount return
-  1 call DISPENSE(amount, ref error)
-  2 if error != 0 return
-  3 call DEBIT(card, amount)
-  4 cash = cash - amount
+// calls DISPENSE unless there was an error before
+fn DISPENSE_CHECKED(amount, cash, error)
+  0 if error return
+  1 call DISPENSE(amount, ref cash, ref error)
