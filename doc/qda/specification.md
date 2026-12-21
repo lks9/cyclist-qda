@@ -37,7 +37,10 @@ assert sortPost: sortPre -> exists<0> old.
   relative to the `.qda` file). Without it, the formulas are about any states, as
   in modal logic (`examples/qda/modal/`).
 * **`define`:** Introduces abbreviations for formulas or terms, expanded with
-  fresh bound names wherever used.
+  fresh bound names wherever used. A parameter may also stand for a path
+  relation: with `define AtMostOnce(alpha, phi) := forall[alpha] s. (@s phi
+  -> [alpha](phi -> s));`, `AtMostOnce(any*, &tar == PAY)` says that `PAY` is
+  called at most once.
 * **`assert`:** States a QDA formula to verify.
 
 ---

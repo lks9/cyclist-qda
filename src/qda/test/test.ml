@@ -332,7 +332,28 @@ let () =
     ("program \"q.repeat\";\n"
     ^ String.concat "" (List.map (fun (n, g) -> "assert " ^ n ^ ": " ^ Ast.string_of_form g ^ ";\n") fs));
   report (forms "r.qda" = fs) "?: printed and parsed again" "";
-  List.iter (fun n -> Sys.remove (Filename.concat dir n)) [ "p.repeat"; "a.qda"; "b.qda"; "c.qda"; "d.qda"; "e.qda"; "q.repeat"; "q.qda"; "r.qda" ];
+  (* a relation as the argument of an abbreviation *)
+  write "s.qda"
+    ("program \"q.repeat\";\n"
+    ^ "define Both(alpha, phi) := <alpha>phi && [alpha.any*]phi;\n"
+    ^ "define Ret(beta) := Both(beta.#, y == 1);\n"
+    ^ "define Mix(alpha, z) := <alpha>(z == alpha);\n"
+    ^ "assert a1: Both(0, x == 1);\nassert a2: <0>(x == 1) && [0.any*](x == 1);\n"
+    ^ "assert b1: Both((1 | $)*.inner, x == 1);\nassert b2: <(1 | $)*.inner>(x == 1) && [((1 | $)*.inner).any*](x == 1);\n"
+    ^ "assert c1: Ret(eps);\nassert c2: <eps.#>(y == 1) && [(eps.#).any*](y == 1);\n"
+    ^ "assert d1: Mix(3, x);\nassert d2: <3>(x == 3);\n");
+  let fs = forms "s.qda" in
+  List.iter (fun n -> report (List.assoc (n ^ "1") fs = List.assoc (n ^ "2") fs) "a relation as an argument" (Ast.string_of_form (List.assoc (n ^ "1") fs))) [ "a"; "b"; "c"; "d" ];
+  List.iter
+    (fun (what, item) ->
+      write "s.qda" ("program \"q.repeat\";\ndefine Dia(alpha, phi) := <alpha>phi;\n" ^ item);
+      parse_fails what "s.qda")
+    [ ("a formula for a relation", "assert a: Dia(x == 1, y == 1);\n");
+      ("a relation for a formula", "assert a: Dia(0, any*);\n");
+      ("a variable for a relation", "assert a: Dia(x, y == 1);\n");
+      ("a relation that is not a parameter", "define D(phi) := <alpha>phi;\n");
+      ("a parameter outside its abbreviation", "assert a: <alpha>(x == 1);\n") ];
+  List.iter (fun n -> Sys.remove (Filename.concat dir n)) [ "s.qda"; "p.repeat"; "a.qda"; "b.qda"; "c.qda"; "d.qda"; "e.qda"; "q.repeat"; "q.qda"; "r.qda" ];
   Unix.rmdir dir;
 
   (* constants are folded only where OCaml's integers compute exactly:

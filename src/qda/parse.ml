@@ -96,7 +96,12 @@ let lex (file : string) (s : string) : token array =
 (* Parser state                                                              *)
 (* ------------------------------------------------------------------------- *)
 
-type ps = { toks : token array; mutable pos : int; file : string }
+type ps = {
+  toks : token array;
+  mutable pos : int;
+  file : string;
+  mutable params : string list;  (** the parameters of the define being read: names allowed in paths *)
+}
 
 let peek p = p.toks.(p.pos).tok
 let peek2 p = if p.pos + 1 < Array.length p.toks then p.toks.(p.pos + 1).tok else EOF
@@ -127,6 +132,14 @@ let accept p sym = if peek p = SYM sym then (advance p; true) else false
 (* the state variable after '@' *)
 type stx = string
 
+(* a relation; a parameter of an abbreviation may stand for one *)
+type rx =
+  | XRel of rel
+  | XParam of string
+  | XAlt of rx * rx
+  | XSeq of rx * rx
+  | XStar of rx
+
 type ex =
   | EInt of int
   | EId of string
@@ -141,36 +154,38 @@ type ex =
   | ENeg of ex
   | ENot of ex
   | EQuant of string * string * ex
-  | EBind of string * rel * string * ex
-  | EDia of rel * ex
-  | EBox of rel * ex
+  | EBind of string * rx * string * ex
+  | EDia of rx * ex
+  | EBox of rx * ex
+  | ERel of rx  (** only as the argument of an abbreviation *)
 
 (* relations *)
 let rec p_rel p = p_alt p
 
 and p_alt p =
   let a = p_seq p in
-  if accept p "|" then RAlt (a, p_alt p) else a
+  if accept p "|" then XAlt (a, p_alt p) else a
 
 and p_seq p =
   let a = p_star p in
-  if peek p = SYM "." then (advance p; RSeq (a, p_seq p)) else a
+  if peek p = SYM "." then (advance p; XSeq (a, p_seq p)) else a
 
 and p_star p =
   let a = p_ratom p in
   let r = ref a in
-  while peek p = SYM "*" do advance p; r := RStar !r done;
+  while peek p = SYM "*" do advance p; r := XStar !r done;
   !r
 
 and p_ratom p =
   match peek p with
-  | INT n -> advance p; RLet (L n)
-  | SYM "$" -> advance p; RLet Dollar
-  | SYM "#" -> advance p; RLet Hash
-  | ID "any" -> advance p; RAny
-  | ID "inner" -> advance p; RInner
-  | ID "eps" -> advance p; REps
-  | ID "empty" -> advance p; REmpty
+  | INT n -> advance p; XRel (RLet (L n))
+  | SYM "$" -> advance p; XRel (RLet Dollar)
+  | SYM "#" -> advance p; XRel (RLet Hash)
+  | ID "any" -> advance p; XRel RAny
+  | ID "inner" -> advance p; XRel RInner
+  | ID "eps" -> advance p; XRel REps
+  | ID "empty" -> advance p; XRel REmpty
+  | ID x when List.mem x p.params -> advance p; XParam x
   | SYM "(" -> advance p; let r = p_rel p in expect p ")"; r
   | _ -> fail p "expected a relation (letter, $, #, any, inner, eps, empty or '(')"
 
@@ -236,7 +251,7 @@ and p_not p =
       advance p;
       let s = expect_id p in
       expect p ".";
-      EBind ("exists", REps, s, p_expr p)
+      EBind ("exists", XRel REps, s, p_expr p)
   | SYM "<" ->
       advance p;
       let r = p_rel p in
@@ -310,12 +325,29 @@ and p_atom p =
           advance p;
           let args = ref [] in
           if peek p <> SYM ")" then (
-            args := [ p_expr p ];
-            while accept p "," do args := p_expr p :: !args done);
+            args := [ p_arg p ];
+            while accept p "," do args := p_arg p :: !args done);
           expect p ")";
           EApp (x, List.rev !args)
       | _ -> EId x)
   | _ -> fail p "expected an expression"
+
+(* the argument of an abbreviation: an expression, or else a relation (a
+   letter or a name is read as an expression, see rx_of_ex) *)
+and p_arg p =
+  let start = p.pos in
+  let ends () = match peek p with SYM ("," | ")") -> true | _ -> false in
+  match p_expr p with
+  | e when ends () -> e
+  | e ->
+      let stop = p.pos in
+      p.pos <- start;
+      (match p_rel p with
+      | r when ends () -> ERel r
+      | _ | (exception Parse_error _) -> p.pos <- stop; e)
+  | exception (Parse_error _ as err) -> (
+      p.pos <- start;
+      match p_rel p with r when ends () -> ERel r | _ | (exception Parse_error _) -> raise err)
 
 (* ------------------------------------------------------------------------- *)
 (* Conversion of pre-expressions                                             *)
@@ -336,6 +368,31 @@ type env = {
 let cerr env msg = raise (Parse_error (env.file ^ ": " ^ msg))
 let st_of_stx b = sv b
 let fresh_ctr = ref 0
+
+(* the argument for a parameter that stands for a relation *)
+let rx_of_ex x = function
+  | ERel r -> r
+  | EInt n when n >= 0 -> XRel (RLet (L n))
+  | EId "any" -> XRel RAny
+  | EId "inner" -> XRel RInner
+  | EId "eps" -> XRel REps
+  | EId "empty" -> XRel REmpty
+  | EId y -> XParam y  (* a parameter of the abbreviation around it, or an error in to_rel *)
+  | _ -> raise (Parse_error ("the argument for the parameter " ^ x ^ " must be a relation"))
+
+let rec subst_rx m = function
+  | XRel _ as r -> r
+  | XParam x as r -> ( match List.assoc_opt x m with Some a -> rx_of_ex x a | None -> r)
+  | XAlt (a, b) -> XAlt (subst_rx m a, subst_rx m b)
+  | XSeq (a, b) -> XSeq (subst_rx m a, subst_rx m b)
+  | XStar a -> XStar (subst_rx m a)
+
+let rec to_rel env = function
+  | XRel r -> r
+  | XParam x -> cerr env (x ^ " is not a relation")
+  | XAlt (a, b) -> RAlt (to_rel env a, to_rel env b)
+  | XSeq (a, b) -> RSeq (to_rel env a, to_rel env b)
+  | XStar a -> RStar (to_rel env a)
 
 (* Substitute macro parameters; rename bound logic/state variables of the
    body apart. *)
@@ -370,9 +427,10 @@ let rec subst_ex (m : (string * ex) list) e =
   | EBind (q, r, sv, b) ->
       incr fresh_ctr;
       let sv' = sv ^ "__" ^ string_of_int !fresh_ctr in
-      EBind (q, r, sv', subst_ex ((sv, EId sv') :: m) b)
-  | EDia (r, b) -> EDia (r, s b)
-  | EBox (r, b) -> EBox (r, s b)
+      EBind (q, subst_rx m r, sv', subst_ex ((sv, EId sv') :: m) b)
+  | EDia (r, b) -> EDia (subst_rx m r, s b)
+  | EBox (r, b) -> EBox (subst_rx m r, s b)
+  | ERel r -> ERel (subst_rx m r)
   | ETern (c, a, b) -> ETern (s c, s a, s b)
 
 let expand env name args =
@@ -423,6 +481,7 @@ let rec to_term env e : term =
           else cerr env ("unknown macro " ^ f))
   | ETrue -> Cond tru_c
   | EFalse -> Cond (Cmp (Le, Num 1, Num 0))
+  | ERel _ -> cerr env "a relation is used where a term or a formula is expected"
   | _ -> Cond (to_form env e)
 
 (* the description tar = F: &tar == F with F a procedure; internally the
@@ -462,9 +521,9 @@ and to_form env e : form =
   | EBind (q, r, s, b) ->
       if env.in_program then cerr env "binders may not occur in programs";
       let b' = to_form { env with svars = s :: env.svars } b in
-      if q = "exists" then ExB (r, s, b') else AllB (r, s, b')
-  | EDia (r, b) -> Dia (r, tf b)
-  | EBox (r, b) -> Box (r, tf b)
+      if q = "exists" then ExB (to_rel env r, s, b') else AllB (to_rel env r, s, b')
+  | EDia (r, b) -> Dia (to_rel env r, tf b)
+  | EBox (r, b) -> Box (to_rel env r, tf b)
   | EAt (s, b) when is_formula_ex b || (match b with EApp _ | EId _ -> true | _ -> false) -> (
       match b with
       | EApp (f, _) when List.mem_assoc f env.rels -> At (st_of_stx s, tf b)
@@ -649,7 +708,7 @@ let file_options f = snd (split_options (read_file f))
    (a variant of a program adds procedures of other names, as the negative
    tests of examples/qda do) *)
 let rec p_program ?(seen = []) file s =
-  let p = { toks = lex file s; pos = 0; file } in
+  let p = { toks = lex file s; pos = 0; file; params = [] } in
   let pre = ref [] and ext = ref [] and inc_pre = ref [] and inc_ext = ref [] in
   while peek p <> EOF do
     match peek p with
@@ -786,7 +845,9 @@ let parse_program_files (fs : string list) : program =
 
      program "file.repeat";            the program P that validity refers to
      define Name := phi;                an abbreviation (formula or term)
-     define Name(x, y) := phi;          ... with parameters
+     define Name(x, y) := phi;          ... with parameters (terms, formulas,
+                                        variables, states, procedures or
+                                        relations)
      assert name: phi;                  a QDA formula phi, to prove |=QDA phi
      assert_helper name: phi;           ... not read by use_proved
      assume name: phi;                  a QDA formula, trusted
@@ -849,7 +910,9 @@ let p_items p =
             while accept p "," do params := expect_id p :: !params done);
           expect p ")");
         expect p ":=";
+        p.params <- !params;
         let body = p_expr p in
+        p.params <- [];
         expect p ";";
         items := IDefine (name, List.rev !params, body) :: !items
     | ID ("assert" | "assert_helper" | "assume" as kw) ->
@@ -916,7 +979,7 @@ let rec mentions env names seen e =
   | EIdx (_, a) | EAt (_, a) | ENeg a | ENot a | EQuant (_, _, a) | EBind (_, _, _, a) | EDia (_, a) | EBox (_, a) -> m a
   | EBin (_, a, b) -> m a || m b
   | ETern (c, a, b) -> m c || m a || m b
-  | EInt _ | ETar | ETrue | EFalse -> false
+  | EInt _ | ETar | ETrue | EFalse | ERel _ -> false
 
 (* The items of the file gf as a file that reads it by use_proved sees
    them, each with the file it comes from: its assertions as assumptions
@@ -937,7 +1000,7 @@ let rec read_assumed ~(prog : program) ~seen ~from gf : (pre_item * string) list
   let canon = try Unix.realpath gf with Unix.Unix_error _ -> gf in
   if List.mem canon !seen then raise (Parse_error (from ^ ": " ^ gf ^ " is read twice by use_proved (a cycle or two ways to it)"));
   seen := canon :: !seen;
-  let items = p_items { toks = lex gf (fst (split_options (read_file gf))); pos = 0; file = gf } in
+  let items = p_items { toks = lex gf (fst (split_options (read_file gf))); pos = 0; file = gf; params = [] } in
   let rel_to g = if Filename.is_relative g then Filename.concat (Filename.dirname gf) g else g in
   let gp = match List.find_map (function IProgram s -> Some s | _ -> None) items with Some pf -> parse_program_file (rel_to pf) | None -> no_program in
   Hashtbl.replace file_externs gf (List.map (fun (q : proc) -> q.name) gp.externs);
@@ -987,7 +1050,7 @@ let proc_name (prog : program) id = match List.find_opt (fun (_, i) -> i = id) p
     formulas are about any states ([no_program]). *)
 let parse_input_file ?program (f : string) : input =
   let s = fst (split_options (read_file f)) in
-  let p = { toks = lex f s; pos = 0; file = f } in
+  let p = { toks = lex f s; pos = 0; file = f; params = [] } in
   let pre = p_items p in
   let pfile =
     List.fold_left (fun acc it -> match it with IProgram s -> Some s | _ -> acc) None pre
@@ -1158,7 +1221,7 @@ let rec program_text (f : string) : string =
 let rec file_sum (f : string) : string =
   (* the whole text, its options included *)
   let text = read_file f in
-  let items = p_items { toks = lex f (fst (split_options text)); pos = 0; file = f } in
+  let items = p_items { toks = lex f (fst (split_options text)); pos = 0; file = f; params = [] } in
   let rel g = if Filename.is_relative g then Filename.concat (Filename.dirname f) g else g in
   let prog = List.filter_map (function IProgram s -> Some (program_text (rel s)) | _ -> None) items in
   let reads = List.filter_map (function IUseProved g -> Some (file_sum (rel g)) | _ -> None) items in
