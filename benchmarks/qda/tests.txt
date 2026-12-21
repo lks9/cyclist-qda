@@ -1,114 +1,114 @@
 # The expected results of the QDA prover on examples/qda: the input file,
 # then the assertions that are proved (all others must fail).
-tutorial/deposit.qda: pos
-tutorial/withdraw.qda: exactBalance noUnauthDispense
-tutorial/wallet.qda: payWhenCovered balPost balStrictlyDecreases
-basics/min.qda: aRes bRes implicit anyStep minPost
-basics/max_fixed.qda: max3res max0res implicit
-interactive/cinema.qda: dscdReg dscdJun dscdSen ppRegularNext ppJuniorNext implicit
-interactive/phone.qda: ifFound ifConnect loopConnect dialConnect
-interactive/atm.qda: authRet authOk authCard oneDispense payCash payDown withdrawCash withdrawDown sameCard noPinNoMoney threeTries retainWithoutPin covered cardFirst booked noCashNoDebit authNoPay retainNoPay payOnce withdrawOnce onceEach cashStock sessionDown sessionPay nextCustomer cashBound fillLimit
-interactive/atm_live.qda: authEnds alive
-interactive/dice.qda: onceRange oneRoll loopInv loopEnd loopWin loopOnly gameWin
-basics/foo.qda: fooPost fooFromPrint
-sorting/insertion_sort.qda: insertSort insertKeep loopSort loopPerm sortPost
-sorting/selection_sort.qda: minPost selSort selPerm ssSorted ssPerm
-basics/twice.qda: insertSort loopSort sortPost insertId loopId idPost twiceIdem
-sorting/qsort.qda: ploopSplit ploopKeep partBounds partFrame partPerm partSplit qsKept qsSort
-sorting/qselect.qda: ploopSplit ploopKeep partBounds partFrame partPerm partSplit partLow partHigh loopPerm loopPart qselPost
-arith/gcd.qda: gcdVar gcdRet
-arith/gcd_helper.qda: gcdVar gcdRet
-arith/gcd_mod.qda: euclidRet gcdRet
-arith/isqrt.qda: bisectRet isqrtRet
-libraries/tree_count.qda: countPost childrenPost
-libraries/tree_count_impl.qda: childrenBody countPost childrenPost
-libraries/tree_count_siblings.qda: countPost
-libraries/tree_count_siblings_impl.qda: childrenBody countPost childrenPost
-libraries/tree_count_visitors.qda: countPost
-libraries/tree_count_visitors_impl.qda: childrenBody siblingBody countPost childrenPost siblingPost
-libraries/sum.qda: stepMono foldMono sumPost
-libraries/fold.qda: foldBody
-libraries/fold_range.qda: loopPost loopKeep loopBound rangePost rangeBound
-libraries/count_compositions.qda: stepPost countPost
-libraries/sum_twice.qda: twicePost
-sorting/cmp_sort.qda: cmpSpec insertSort insertKeep loopSort loopPerm cSortPost
-libraries/adt_sort.qda: insertSort insertKeep loopSort loopPerm adtSortBody
-libraries/adt_sort_asc.qda: ordTrans ordTotal cmpPost adtSortPost
-libraries/adt_sort_desc.qda: ordTrans ordTotal cmpPost adtSortPost
-basics/mutual.qda: fDouble gDouble
-basics/pingpong.qda: signs
-basics/unknown.qda: returned sameValue after second
-basics/nested_calls.qda: lastNote notBelowZero keepsX someLeaf allBelow
-basics/reuse.qda: positive notNegative both fromOne noCall nextPositive nextArith fifth lastReturn returnArith someReturn someArith boxOnce evenOdd useEven callServer ownFrame
-basics/cases.qda: range notPositive known decided
-basics/copy.qda: copySmaller copyFromThree
-basics/drain.qda: drainKeep drainLess
-basics/drain_end.qda: drainEnds sumPos
-arith/lex_loops.qda: first later ends
-basics/unroll.qda: recEnds
-basics/unroll_long.qda: countEnd
-arith/ackermann.qda: ackGt acknGt
-sorting/bubble_sort.qda: bubPost passSort bubPerm passPerm bsSorted bsPerm
-sorting/one_pass_max.qda: passMax
-sorting/one_pass_perm.qda: swapPerm passPerm
-sorting/mergesort.qda: hloopPost halfPost mloopPost cloopPost mergePost msSort
-modal/modal.qda: k dual det boxOr axiomT axiom4
-modal/pdl.qda: comp choice star dia ind ind2 indAny two twoBase twoMix kstar starstar diaInd swap denest dasGirlando
-modal/loop_pattern.qda: anyReturn loopPart callPart pattern
-modal/pattern_loop.qda: pattern
-modal/ladner.qda: noTree
-modal/names.qda: rename nameInd evenOdd
+tutorial/deposit.qda.md: pos
+tutorial/withdraw.qda.md: exactBalance noUnauthDispense
+tutorial/wallet.qda.md: payWhenCovered balPost balStrictlyDecreases
+basics/min.qda.md: aRes bRes implicit anyStep minPost
+basics/max_fixed.qda.md: max3res max0res implicit
+interactive/cinema.qda.md: dscdReg dscdJun dscdSen ppRegularNext ppJuniorNext implicit
+interactive/phone.qda.md: ifFound ifConnect loopConnect dialConnect
+interactive/atm.qda.md: authRet authOk authCard oneDispense payCash payDown withdrawCash withdrawDown sameCard noPinNoMoney threeTries retainWithoutPin covered cardFirst booked noCashNoDebit authNoPay retainNoPay payOnce withdrawOnce onceEach cashStock sessionDown sessionPay nextCustomer cashBound fillLimit
+interactive/atm_live.qda.md: authEnds alive
+interactive/dice.qda.md: onceRange oneRoll loopInv loopEnd loopWin loopOnly gameWin
+basics/foo.qda.md: fooPost fooFromPrint
+sorting/insertion_sort.qda.md: insertSort insertKeep loopSort loopPerm sortPost
+sorting/selection_sort.qda.md: minPost selSort selPerm ssSorted ssPerm
+basics/twice.qda.md: insertSort loopSort sortPost insertId loopId idPost twiceIdem
+sorting/qsort.qda.md: ploopSplit ploopKeep partBounds partFrame partPerm partSplit qsKept qsSort
+sorting/qselect.qda.md: ploopSplit ploopKeep partBounds partFrame partPerm partSplit partLow partHigh loopPerm loopPart qselPost
+arith/gcd.qda.md: gcdVar gcdRet
+arith/gcd_helper.qda.md: gcdVar gcdRet
+arith/gcd_mod.qda.md: euclidRet gcdRet
+arith/isqrt.qda.md: bisectRet isqrtRet
+libraries/tree_count.qda.md: countPost childrenPost
+libraries/tree_count_impl.qda.md: childrenBody countPost childrenPost
+libraries/tree_count_siblings.qda.md: countPost
+libraries/tree_count_siblings_impl.qda.md: childrenBody countPost childrenPost
+libraries/tree_count_visitors.qda.md: countPost
+libraries/tree_count_visitors_impl.qda.md: childrenBody siblingBody countPost childrenPost siblingPost
+libraries/sum.qda.md: stepMono foldMono sumPost
+libraries/fold.qda.md: foldBody
+libraries/fold_range.qda.md: loopPost loopKeep loopBound rangePost rangeBound
+libraries/count_compositions.qda.md: stepPost countPost
+libraries/sum_twice.qda.md: twicePost
+sorting/cmp_sort.qda.md: cmpSpec insertSort insertKeep loopSort loopPerm cSortPost
+libraries/adt_sort.qda.md: insertSort insertKeep loopSort loopPerm adtSortBody
+libraries/adt_sort_asc.qda.md: ordTrans ordTotal cmpPost adtSortPost
+libraries/adt_sort_desc.qda.md: ordTrans ordTotal cmpPost adtSortPost
+basics/mutual.qda.md: fDouble gDouble
+basics/pingpong.qda.md: signs
+basics/unknown.qda.md: returned sameValue after second
+basics/nested_calls.qda.md: lastNote notBelowZero keepsX someLeaf allBelow
+basics/reuse.qda.md: positive notNegative both fromOne noCall nextPositive nextArith fifth lastReturn returnArith someReturn someArith boxOnce evenOdd useEven callServer ownFrame
+basics/cases.qda.md: range notPositive known decided
+basics/copy.qda.md: copySmaller copyFromThree
+basics/drain.qda.md: drainKeep drainLess
+basics/drain_end.qda.md: drainEnds sumPos
+arith/lex_loops.qda.md: first later ends
+basics/unroll.qda.md: recEnds
+basics/unroll_long.qda.md: countEnd
+arith/ackermann.qda.md: ackGt acknGt
+sorting/bubble_sort.qda.md: bubPost passSort bubPerm passPerm bsSorted bsPerm
+sorting/one_pass_max.qda.md: passMax
+sorting/one_pass_perm.qda.md: swapPerm passPerm
+sorting/mergesort.qda.md: hloopPost halfPost mloopPost cloopPost mergePost msSort
+modal/modal.qda.md: k dual det boxOr axiomT axiom4
+modal/pdl.qda.md: comp choice star dia ind ind2 indAny two twoBase twoMix kstar starstar diaInd swap denest dasGirlando
+modal/loop_pattern.qda.md: anyReturn loopPart callPart pattern
+modal/pattern_loop.qda.md: pattern
+modal/ladner.qda.md: noTree
+modal/names.qda.md: rename nameInd evenOdd
 
 # negative tests: buggy programs or wrong assertions
-basics/max.qda: max0res implicit
-basics/negative/min_wrong.qda:
-sorting/negative/wrongcmp.qda: insertKeep loopPerm
-sorting/negative/noswap.qda: insertSort loopSort
-sorting/negative/noinc.qda:
-sorting/negative/pos0.qda: insertSort insertKeep loopSort loopPerm
-sorting/negative/wrong_post.qda:
-sorting/negative/sel_noswap.qda: minPost selPerm ssPerm
-sorting/negative/sel_minbound.qda:
-sorting/negative/sel_weak_invariant.qda: minPost selPerm ssPerm
-basics/negative/twice_wrong.qda:
-basics/negative/pingpong_wrong.qda:
-basics/negative/unknown_wrong.qda:
-basics/negative/nested_calls_wrong.qda:
-basics/negative/reuse_wrong.qda:
-basics/negative/cases_wrong.qda:
-basics/negative/copy_wrong.qda:
-sorting/negative/qsort_loop.qda:
-arith/negative/gcd_noterm.qda:
-arith/negative/gcd_noabs.qda:
-arith/negative/isqrt_hi.qda:
-libraries/negative/tree_count_nodec.qda:
-libraries/negative/tree_count_impl_nodec.qda:
-libraries/negative/tree_count_siblings_nobound.qda:
-libraries/negative/tree_count_visitors_nodec.qda:
-libraries/negative/sum_wrongstep.qda:
-libraries/negative/fold_nodec.qda:
-libraries/negative/count_compositions_noprogress.qda:
-interactive/negative/phone_skip.qda:
-interactive/negative/phone_wrongnum.qda:
-interactive/negative/atm_fourtries.qda:
-interactive/negative/atm_overdraft.qda:
-interactive/negative/atm_nocash.qda:
-interactive/negative/atm_nopin.qda:
-interactive/negative/atm_wrongdebit.qda:
-interactive/negative/atm_cashfirst.qda:
-interactive/negative/atm_debitalways.qda:
-interactive/negative/atm_dispensetwice.qda:
-interactive/negative/atm_once_twice.qda:
-interactive/negative/dice_wrongidx.qda:
-interactive/negative/dice_offbyone.qda:
-basics/negative/foo_noprint.qda:
-basics/negative/foo_nobreak.qda:
-sorting/negative/cmp_wrongcmp.qda: insertKeep loopPerm
-libraries/negative/adt_wrongcmp.qda: ordTotal ordTrans
-libraries/negative/adt_wrongrely.qda: insertKeep loopPerm
-sorting/negative/merge_wrongcmp.qda: hloopPost halfPost cloopPost
-modal/negative/modal_wrong.qda:
-modal/negative/loop_noend.qda:
-modal/negative/pattern_loop_noend.qda:
-modal/negative/ladner_true.qda:
-modal/negative/names_wrong.qda:
+basics/max.qda.md: max0res implicit
+basics/negative/min_wrong.qda.md:
+sorting/negative/wrongcmp.qda.md: insertKeep loopPerm
+sorting/negative/noswap.qda.md: insertSort loopSort
+sorting/negative/noinc.qda.md:
+sorting/negative/pos0.qda.md: insertSort insertKeep loopSort loopPerm
+sorting/negative/wrong_post.qda.md:
+sorting/negative/sel_noswap.qda.md: minPost selPerm ssPerm
+sorting/negative/sel_minbound.qda.md:
+sorting/negative/sel_weak_invariant.qda.md: minPost selPerm ssPerm
+basics/negative/twice_wrong.qda.md:
+basics/negative/pingpong_wrong.qda.md:
+basics/negative/unknown_wrong.qda.md:
+basics/negative/nested_calls_wrong.qda.md:
+basics/negative/reuse_wrong.qda.md:
+basics/negative/cases_wrong.qda.md:
+basics/negative/copy_wrong.qda.md:
+sorting/negative/qsort_loop.qda.md:
+arith/negative/gcd_noterm.qda.md:
+arith/negative/gcd_noabs.qda.md:
+arith/negative/isqrt_hi.qda.md:
+libraries/negative/tree_count_nodec.qda.md:
+libraries/negative/tree_count_impl_nodec.qda.md:
+libraries/negative/tree_count_siblings_nobound.qda.md:
+libraries/negative/tree_count_visitors_nodec.qda.md:
+libraries/negative/sum_wrongstep.qda.md:
+libraries/negative/fold_nodec.qda.md:
+libraries/negative/count_compositions_noprogress.qda.md:
+interactive/negative/phone_skip.qda.md:
+interactive/negative/phone_wrongnum.qda.md:
+interactive/negative/atm_fourtries.qda.md:
+interactive/negative/atm_overdraft.qda.md:
+interactive/negative/atm_nocash.qda.md:
+interactive/negative/atm_nopin.qda.md:
+interactive/negative/atm_wrongdebit.qda.md:
+interactive/negative/atm_cashfirst.qda.md:
+interactive/negative/atm_debitalways.qda.md:
+interactive/negative/atm_dispensetwice.qda.md:
+interactive/negative/atm_once_twice.qda.md:
+interactive/negative/dice_wrongidx.qda.md:
+interactive/negative/dice_offbyone.qda.md:
+basics/negative/foo_noprint.qda.md:
+basics/negative/foo_nobreak.qda.md:
+sorting/negative/cmp_wrongcmp.qda.md: insertKeep loopPerm
+libraries/negative/adt_wrongcmp.qda.md: ordTotal ordTrans
+libraries/negative/adt_wrongrely.qda.md: insertKeep loopPerm
+sorting/negative/merge_wrongcmp.qda.md: hloopPost halfPost cloopPost
+modal/negative/modal_wrong.qda.md:
+modal/negative/loop_noend.qda.md:
+modal/negative/pattern_loop_noend.qda.md:
+modal/negative/ladner_true.qda.md:
+modal/negative/names_wrong.qda.md:

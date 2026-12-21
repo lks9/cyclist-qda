@@ -12,10 +12,10 @@ the **`Repeat_arr`** language.
 
 ```bash
 # Verify a specification against a Repeat_arr program
-cyclist qda prove examples/qda/sorting/insertion_sort.qda
+cyclist qda prove examples/qda/sorting/insertion_sort.qda.md
 
 # Verify and print full cyclic derivations and symbolic execution trees
-cyclist qda prove examples/qda/sorting/insertion_sort.qda --proofs
+cyclist qda prove examples/qda/sorting/insertion_sort.qda.md --proofs
 
 # Execute a Repeat_arr procedure on concrete inputs
 cyclist qda run examples/qda/sorting/quick.repeat QSORT 'a=[3,1,2]' lo=0 hi=3
@@ -28,7 +28,7 @@ cyclist qda run examples/qda/sorting/quick.repeat QSORT 'a=[3,1,2]' lo=0 hi=3
 * **[`Repeat_arr` Language Guide](repeat.md)** — Syntax,
   numbered lines, `repeat` loops, `ref` parameters, `extern` procedures,
   `include`, and concrete execution (`cyclist qda run`).
-* **[QDA Specification Guide](specification.md)** — `.qda` file
+* **[QDA Specification Guide](specification.md)** — `.qda.md` file
   format, states and paths, ASCII formula syntax and precedence, path
   relations, termination variants, axioms/assumptions, modular verification
   (`use_proved`), and callbacks.
@@ -52,7 +52,7 @@ cyclist qda run examples/qda/sorting/quick.repeat QSORT 'a=[3,1,2]' lo=0 hi=3
 Verifying a program against a QDA specification has three parts:
 
 ```text
-  Specification (.qda) & Program (.repeat)
+  Specification (.qda.md) & Program (.repeat)
                      │
                      ▼
         ┌─────────────────────────┐

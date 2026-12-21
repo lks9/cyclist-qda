@@ -161,7 +161,7 @@ let body_spec_of (prog : program) (f : form) : body_spec option =
       let plain = function Dia (RLet (L 0), _) | Cmp (Eq, (Tar | Num _), (Tar | Num _)) -> true | _ -> false in
       (* R_j over all frames below (any* ), or, for a procedure without a
          body (unknown code), over its calls of G_j by a path (as
-         [1.$*.1], examples/qda/libraries/fold_range.qda) *)
+         [1.$*.1], examples/qda/libraries/fold_range.qda.md) *)
       let unknown = match pre_proc a with Some fid -> not (Program.declared prog fid) | None -> false in
       let rely = function
         | ExB (RLet (L 0), e, Box (r, Imp (ga, rpsi))) when r = RStar RAny || unknown -> (

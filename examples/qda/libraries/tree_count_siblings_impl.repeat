@@ -1,4 +1,4 @@
-// An implementation of CHILDREN for tree_count_siblings.qda: CHILDREN counts
+// An implementation of CHILDREN for tree_count_siblings.qda.md: CHILDREN counts
 // the first child (of height - 1) and then, by calling itself, the
 // remaining siblings (as a subtree of height - 2).
 

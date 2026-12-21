@@ -1,8 +1,8 @@
-# QDA Specifications (`.qda` Files)
+# QDA Specifications (`.qda.md` Files)
 
 References refer to [README.md](README.md#references).
 
-A `.qda` file links to a [`Repeat_arr` program](repeat.md) and states
+A `.qda.md` file links to a [`Repeat_arr` program](repeat.md) and states
 specifications in **Quantified Dependent Assertion Logic (QDA)**. An
 assertion holds if it is satisfied at the root state (`eps`) of every
 execution of the program (see `examples/qda/`).
@@ -25,17 +25,38 @@ execution of the program (see `examples/qda/`).
 
 ## Input File Structure
 
+An input file is a Markdown text that explains the specification (*literate
+programming*). Its formulas are the code blocks marked `qda`, read in the
+order of the file:
+
+````markdown
+# Insertion Sort
+
+`SORT` sorts the array and permutes it.
+
 ```qda
-program "insertion_sort.repeat";       // Path to the program, relative to this file
+program "insertion_sort.repeat";
+...
+```
+````
+
+The text around the blocks and all other code blocks are ignored. The blocks
+have no comments: the text explains them. The checksum of a proved file is
+that of its `qda` blocks, so a proof stays valid if only the text changes.
+
+The examples below show only the content of such a block:
+
+```qda
+program "insertion_sort.repeat";
 define Sorted(A, l, h) := forall k. (l < k && k < h -> A[k-1] <= A[k]);
-define sortPre := &tar == SORT;         // Abbreviation (formula or term)
+define sortPre := &tar == SORT;
 assert sortPost: sortPre -> exists<0> old.
   <#>(Sorted(a, 0, @old len) && Perm(a, @old a, 0, @old len));
 ```
 
 * **`program "file.repeat";`:** Names the target `Repeat_arr` program (path
-  relative to the `.qda` file). Without it, the formulas are about any states, as
-  in modal logic (`examples/qda/modal/`).
+  relative to the `.qda.md` file). Without it, the formulas are about any
+  states, as in modal logic (`examples/qda/modal/`).
 * **`define`:** Introduces abbreviations for formulas or terms, expanded with
   fresh bound names wherever used. A parameter may also stand for a path
   relation: with `define AtMostOnce(alpha, phi) := forall[alpha] s. (@s phi
@@ -51,7 +72,7 @@ A QDA formula talks about the **states** of one execution. Each state is a
 word of letters (numbers, `$` and `#`), which says where the state is in the
 call tree.
 This is the trace of `cyclist qda run examples/qda/arith/isqrt.repeat ISQRT
-n=5 --trace` (program in [strategy.md](strategy.md#a-worked-example-isqrtqda)),
+n=5 --trace` (program in [strategy.md](strategy.md#a-worked-example-isqrtqdamd)),
 shortened. `$` is the state of a `repeat`, `#` the return state of a frame.
 
 ```text
@@ -202,7 +223,7 @@ Any QDA formula may be asserted, but the prover is built for these shapes:
 | **Invariant** of a loop `G` | `&tar == G && <0>pre -> [$*.0] I` | `I` holds at the entry of every iteration. |
 
 For the program `isqrt.repeat` of [States & Paths](#states--paths), where
-`ISQRT` calls the loop `BISECT` at line 2 (`examples/qda/arith/isqrt.qda`):
+`ISQRT` calls the loop `BISECT` at line 2 (`examples/qda/arith/isqrt.qda.md`):
 
 ```qda
 assert_helper bisectRet: &tar == BISECT && <0>(lo < hi && lo * lo <= n && n < hi * hi)
@@ -225,14 +246,14 @@ to prove it for this one (see [strategy.md](strategy.md#contracts)).
 * **Contract or invariant:** An invariant (`[$*.0] I`, or `[3*.0] I` for
   nested calls at line 3) is proved by induction over the iterations (the
   induction axiom of PDL), also for a loop that never ends
-  (`examples/qda/interactive/atm.qda`), but it says nothing about the end of
-  the loop. To use a loop in its caller, state its contract.
+  (`examples/qda/interactive/atm.qda.md`), but it says nothing about the end
+  of the loop. To use a loop in its caller, state its contract.
 * **What the loop does not change** must be said in `post` if the caller needs it,
   e.g. `forall k. (@old pos < k -> a[k] == @old (a[k]))`.
 * **Nested loops:** The contract of an inner loop can name values of the
   procedure that calls it, if it is stated from there: `&tar == F ->
   exists<0> p. [i](&tar == G && <0>(... @p n ...) -> <#>(... @p n ...))`
-  (`examples/qda/sorting/bubble_sort.qda`,
+  (`examples/qda/sorting/bubble_sort.qda.md`,
   [strategy.md](strategy.md#contracts-of-nested-loops)). This is possible for
   the direct caller; what is known further up is passed on by the contracts
   in between.
@@ -256,15 +277,18 @@ Termination usually requires no manual variant:
   [strategy.md](strategy.md#variants)). Several variants may decrease on
   different paths.
 * **Manual variant assertions:** Where the exit conditions do not give a
-  variant, as for `if a == b return` in `examples/qda/arith/gcd.qda`, supply one
-  by an ordinary assertion:
+  variant, as for `if a == b return` in `examples/qda/arith/gcd.qda.md`,
+  supply one by an ordinary assertion. For a loop, `t` decreases from the
+  entry of this iteration to that of the next:
 
   ```qda
-  // Loop variant: t decreases from this iteration entry to the next
   assert V: &tar == G && <0>I -> exists<0> s. [$.0](t < @s t);
+  ```
 
-  // Recursive call variant: t decreases at the recursive call on line i
-  // (or on a path through other procedures, as [$.$.0])
+  For a recursive call, `t` decreases at the call on line `i` (or on a path
+  through other procedures, as `[$.$.0]`):
+
+  ```qda
   assert V: &tar == G && <0>I -> exists<0> s. [i.0](t < @s t);
   ```
 
@@ -282,12 +306,12 @@ Termination usually requires no manual variant:
 An input file may declare uninterpreted relations, axioms about them, and
 trusted assumptions about unknown code (`extern` procedures; see
 [repeat.md](repeat.md#unknown-code-extern)). The library
-`examples/qda/libraries/adt_sort.qda` sorts by an order `Ord` of which only
+`examples/qda/libraries/adt_sort.qda.md` sorts by an order `Ord` of which only
 two axioms are known, and by a comparison `CMP` of the caller (`extern CMP(a,
 i, j, c)` in its program):
 
 ```qda
-relation Ord/2;                                  // Relation symbol of arity 2
+relation Ord/2;
 axiom ordTrans: forall x. forall y. forall z. (Ord(x, y) && Ord(y, z) -> Ord(x, z));
 axiom ordTotal: forall x. forall y. (Ord(x, y) || Ord(y, x));
 define cmpSpec := &tar == CMP -> exists<0> old.
@@ -299,17 +323,18 @@ define adtSortPre := &tar == SORT && [1.$*.1.$*.1] cmpSpec;
 (through `adtSortPre`), about the frames of `CMP` that `SORT` calls at
 `call CMP(a, j, pos, ref c)`. So the library holds for every `CMP` that
 satisfies it, and a client proves it for its own `CMP` (see the
-[walk-through](#walk-through-adt_sortqda-and-adt_sort_ascqda)).
+[walk-through](#walk-through-adt_sortqdamd-and-adt_sort_ascqdamd)).
 
 An `assume` instead trusts a fact about unknown code everywhere, as for the
-procedures of the environment in `examples/qda/interactive/phone.qda`:
+procedures of the environment in `examples/qda/interactive/phone.qda.md`:
 
 ```qda
-assume inputRet: &tar == INPUT -> <#>TRUE;       // the unknown code returns
+assume inputRet: &tar == INPUT -> <#>TRUE;
 ```
 
-* **Relations:** Applied to integer terms in formulas only (not allowed in
-  `.repeat` programs).
+* **Relations:** `relation Ord/2;` declares a relation symbol of arity 2. It
+  is applied to integer terms in formulas only (not allowed in `.repeat`
+  programs).
 * **Axioms:** Closed formulas over numbers and relations only (no states or
   program variables).
 * **Assumptions:** Unproved QDA formulas treated as hypotheses. An assumption
@@ -319,15 +344,15 @@ assume inputRet: &tar == INPUT -> <#>TRUE;       // the unknown code returns
   holds for every interpretation of the relations satisfying the axioms and
   every implementation of the `extern` procedures satisfying the assumptions.
   Active axioms and assumptions are listed in the prover output (`AXIOM`,
-  `ASSUMED`; see `examples/qda/interactive/phone.qda`).
+  `ASSUMED`; see `examples/qda/interactive/phone.qda.md`).
 
 ---
 
 ## File-Level Search Options
 
-Limits of the proof search can be specified inside the `.qda` file using the
-same flags as the command line (see [cli.md](cli.md#limits); command-line flags
-take precedence):
+Limits of the proof search can be specified inside the `.qda.md` file using
+the same flags as the command line (see [cli.md](cli.md#limits); command-line
+flags take precedence):
 
 ```qda
 options --steps 220000 --unroll 5;
@@ -335,34 +360,34 @@ options --steps 220000 --unroll 5;
 
 File-level options are included in the file's verification checksum and are
 printed in the output (`options: ...`). See
-`examples/qda/libraries/negative/adt_wrongrely.qda`.
+`examples/qda/libraries/negative/adt_wrongrely.qda.md`.
 
 ---
 
 ## Modular Verification (`use_proved`)
 
-Specifications proved in another `.qda` file can be imported and instantiated
-(`examples/qda/libraries/adt_sort_asc.qda` reads the library `adt_sort.qda`,
-`examples/qda/libraries/sum.qda` reads `fold.qda`):
+Specifications proved in another `.qda.md` file can be imported and
+instantiated (`examples/qda/libraries/adt_sort_asc.qda.md` reads the library
+`adt_sort.qda.md`, `examples/qda/libraries/sum.qda.md` reads `fold.qda.md`):
 
 ```qda
 program "adt_sort_asc.repeat";
 
-use_proved "adt_sort.qda";
+use_proved "adt_sort.qda.md";
 define Ord(x, y) := x <= y;
 
 assert cmpPost: cmpSpec;
 assert adtSortPost: adtSortSpec;
 ```
 
-This is all of `adt_sort_asc.qda` without comments: it orders by `<=`,
+These are all the formulas of `adt_sort_asc.qda.md`: it orders by `<=`,
 proves its `CMP` correct (`cmpPost`), and with it the contract of `SORT`
 (`adtSortPost`), from the library's proved `adtSortBody` (see the
-[walk-through](#walk-through-adt_sortqda-and-adt_sort_ascqda)).
+[walk-through](#walk-through-adt_sortqdamd-and-adt_sort_ascqdamd)).
 
 ### Import & Scoping Rules
 
-* **Exported declarations:** The `assert` statements of `adt_sort.qda`
+* **Exported declarations:** The `assert` statements of `adt_sort.qda.md`
   (path relative to the importing file) are used here as hypotheses, without
   being proved again: they are proved there. Its `assume` statements stay
   trusted assumptions, and its `define` abbreviations are available here.
@@ -376,8 +401,8 @@ proves its `CMP` correct (`cmpPost`), and with it the contract of `SORT`
   assertions of the imported file).
 * **Single-load restriction:** Each file is read at most once per input
   file. Reaching the same file twice—via a cycle or by two ways—is an error
-  (`examples/qda/libraries/sum_twice.qda` reads `sum.qda`, which reads
-  `fold.qda`).
+  (`examples/qda/libraries/sum_twice.qda.md` reads `sum.qda.md`, which reads
+  `fold.qda.md`).
 * **Checksum verification:** Every imported file must be verified (tracked by
   its `.verified` checksum record; see
   [cli.md](cli.md#when-a-proof-fails)). The final verdict lists any
@@ -406,12 +431,12 @@ library can be instantiated with concrete definitions:
   its own, the conjunct `exists<0> e. [any*](...)` (a body specification, see
   [Callbacks & Body Specifications](#callbacks--body-specifications)). Why
   this is sound: [calculus.md](calculus.md#modular-composition-use_proved). (No example
-  uses this form at present: `adt_sort.qda` states its hypothesis about
+  uses this form at present: `adt_sort.qda.md` states its hypothesis about
   `CMP` explicitly instead, see the walk-through.)
 
-### Walk-Through: `adt_sort.qda` and `adt_sort_asc.qda`
+### Walk-Through: `adt_sort.qda.md` and `adt_sort_asc.qda.md`
 
-1. **The library** (`adt_sort.qda`, program `adt_sort.repeat`):
+1. **The library** (`adt_sort.qda.md`, program `adt_sort.repeat`):
    * `CMP` is `extern`. `Ord/2` is an uninterpreted `relation` with the
      axioms `ordTrans` and `ordTotal`.
    * `cmpSpec := &tar == CMP -> ...` (a `define`) says that `CMP` compares
@@ -425,7 +450,7 @@ library can be instantiated with concrete definitions:
      permutation. It is
      proved from the code of `SORT`; the contracts of the loops are `assert_helper`
      and not exported.
-2. **The client** (`adt_sort_asc.qda`, program `adt_sort_asc.repeat`, in
+2. **The client** (`adt_sort_asc.qda.md`, program `adt_sort_asc.repeat`, in
    which `SORT` is `extern` and `CMP` has a body):
    * `define Ord(x, y) := x <= y;` replaces the relation, so `ordTrans` and
      `ordTotal` become proof obligations here.
@@ -474,17 +499,17 @@ assume childrenBody: &tar == CHILDREN
 * **Procedures with a body:** When stated for a procedure with a concrete
   body, the body specification is proved from its code and then used
   in place of the code; it comes first in the file. See
-  `examples/qda/libraries/tree_count*.qda`, and
-  `examples/qda/libraries/sum.qda` and `examples/qda/libraries/fold.qda` for
-  a library procedure that calls back a procedure of the program.
+  `examples/qda/libraries/tree_count*.qda.md`, and
+  `examples/qda/libraries/sum.qda.md` and `examples/qda/libraries/fold.qda.md`
+  for a library procedure that calls back a procedure of the program.
 * **Path-specific callbacks:** A hypothesis may restrict callbacks to a
   specific path, `[alpha](&tar == G && <0>pre -> psi)`—for example,
   `[1.$*.1]` for calls to `STEP` across the loop of the library procedure
-  `FOLD_RANGE` (`examples/qda/libraries/fold_range.qda`), or
-  `[1.$*.1.$*.1]` for the calls of `CMP` in `adt_sort.qda` (see the
+  `FOLD_RANGE` (`examples/qda/libraries/fold_range.qda.md`), or
+  `[1.$*.1.$*.1]` for the calls of `CMP` in `adt_sort.qda.md` (see the
   walk-through above). For unknown code (`FOLD_RANGE` in
-  `examples/qda/libraries/count_compositions.qda`, which reads the library),
-  this serves as a body specification for those calls, and `STEP` may call
-  `FOLD_RANGE` back: a recursion through the library, with progress
-  established by a contract of the library about the same calls
-  (`rangeBound`; see [strategy.md](strategy.md#callbacks-by-a-path)).
+  `examples/qda/libraries/count_compositions.qda.md`, which reads the
+  library), this serves as a body specification for those calls, and `STEP`
+  may call `FOLD_RANGE` back: a recursion through the library, with progress
+  established by a contract of the library about the same calls (`rangeBound`;
+  see [strategy.md](strategy.md#callbacks-by-a-path)).

@@ -12,12 +12,12 @@ keeps its name.
 
 | File | Change |
 |---|---|
-| `atm_fourtries.qda` / `atm_fourtries.repeat` | ATM allows four attempts at the PIN (`tries = 4`): `threeTries` fails |
-| `atm_overdraft.qda` / `atm_overdraft.repeat` | PAY_CHECKED does not check the balance: `covered` fails |
-| `atm_nocash.qda` / `atm_nocash.repeat` | PAY_CHECKED does not check the cash in the machine: `cashStock`, `fillLimit` and the contracts about the cash fail |
-| `atm_nopin.qda` / `atm_nopin.repeat` | WITHDRAW_CHECKED does not check the PIN: `noPinNoMoney`, `retainWithoutPin` and `nextCustomer` fail |
-| `atm_wrongdebit.qda` / `atm_wrongdebit.repeat` | PAY_CHECKED debits the balance instead of the amount paid: `booked` fails |
-| `atm_cashfirst.qda` / `atm_cashfirst.repeat` | the money before the card (lines 3 and 4 of WITHDRAW_CHECKED swapped): `cardFirst` fails, and the properties at the paths that moved |
-| `atm_debitalways.qda` / `atm_debitalways.repeat` | PAY_CHECKED returns only for a negative error of DISPENSE (`error < 0`), so it debits also after a positive one: `noCashNoDebit` fails |
-| `atm_dispensetwice.qda` / `atm_dispensetwice.repeat` | PAY_CHECKED calls DISPENSE a second time instead of DEBIT: `oneDispense` and `booked` fail |
-| `atm_once_twice.qda` / `atm_dispensetwice.repeat` | (8b) of `atm.qda` for the machine that pays out a second time: `payOnce` fails |
+| `atm_fourtries.qda.md` / `atm_fourtries.repeat` | ATM allows four attempts at the PIN (`tries = 4`): `threeTries` fails |
+| `atm_overdraft.qda.md` / `atm_overdraft.repeat` | PAY_CHECKED pays also if the bank refused the debit (`booking_id == 0`): `booked` fails |
+| `atm_nocash.qda.md` / `../atm.repeat` | the contract assumed of DISPENSE does not say that the cash covers the amount: `cashStock`, `fillLimit` and the contracts they need for this fail |
+| `atm_nopin.qda.md` / `atm_nopin.repeat` | WITHDRAW_CHECKED does not check the PIN: `noPinNoMoney`, `retainWithoutPin` and `nextCustomer` fail |
+| `atm_wrongdebit.qda.md` / `atm_wrongdebit.repeat` | WITHDRAW_CHECKED debits the cash in the machine instead of the amount paid: `booked` fails |
+| `atm_cashfirst.qda.md` / `atm_cashfirst.repeat` | the money before the card (lines 3 and 4 of WITHDRAW_CHECKED swapped): `cardFirst` fails, and the properties at the paths that moved |
+| `atm_debitalways.qda.md` / `atm_debitalways.repeat` | PAY_CHECKED does not cancel the debit after a positive error of DISPENSE (`0 <= error`): `noCashNoDebit` fails |
+| `atm_dispensetwice.qda.md` / `atm_dispensetwice.repeat` | PAY_CHECKED calls DISPENSE a second time instead of CANCEL_DEBIT: `oneDispense` and `noCashNoDebit` fail |
+| `atm_once_twice.qda.md` / `atm_dispensetwice.repeat` | (8b) of `atm.qda.md` for the machine that pays out a second time: `payOnce` fails |

@@ -12,6 +12,6 @@ keeps its name.
 
 | File | Change |
 |---|---|
-| `gcd_noterm.qda` / `gcd_noterm.repeat` | SUB does not subtract: GCD does not terminate if `a != b`; the variant assertion `gcdVar` and `gcdRet` are false |
-| `gcd_noabs.qda` / `gcd_noabs.repeat` | gcd_mod without `abs`: a negative argument stays negative |
-| `isqrt_hi.qda` / `isqrt_hi.repeat` | ISQRT starts with `hi = n` instead of `n + 1`: for `n` 0 or 1, `n < hi * hi` fails at the entry of the loop |
+| `gcd_noterm.qda.md` / `gcd_noterm.repeat` | SUB does not subtract: GCD does not terminate if `a != b`; the variant assertion `gcdVar` and `gcdRet` are false |
+| `gcd_noabs.qda.md` / `gcd_noabs.repeat` | gcd_mod without `abs`: a negative argument stays negative |
+| `isqrt_hi.qda.md` / `isqrt_hi.repeat` | ISQRT starts with `hi = n` instead of `n + 1`: for `n` 0 or 1, `n < hi * hi` fails at the entry of the loop |

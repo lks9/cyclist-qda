@@ -28,7 +28,7 @@ cyclist qda run FILE... PROC [INPUT...] [--steps N] [--trace] [--seed N]
 
 > **Prerequisite:** `z3` must be available on your system `PATH`.
 
-* **`cyclist qda prove`:** Verifies all assertions in `FILE` (`.qda`).
+* **`cyclist qda prove`:** Verifies all assertions in `FILE` (`.qda.md`).
 * **`cyclist qda rules`:** Prints all derived calculus rules and their
   derivations.
 * **`cyclist qda run`:** Executes a `.repeat` procedure on concrete inputs
@@ -73,9 +73,9 @@ When running `cyclist qda prove FILE`, Cyclist prints results in four stages:
      false (see [When a Proof Fails](#when-a-proof-fails)). Soundness implies
      FAILURE when hitting e.g. the limit of loop unrolling without closing the
      proof, *unlike* in bounded model checking.
-   * `FAILURE (4 proved | adt_sort.qda: missing proof)` — The assertions are
+   * `FAILURE (4 proved | adt_sort.qda.md: missing proof)` — The assertions are
      proved, but a file read by `use_proved` is not. It is
-     `adt_sort.qda: outdated proof` if this file, its program or a file that it
+     `adt_sort.qda.md: outdated proof` if this file, its program or a file that it
      reads was changed after its proof.
 
    Each list names the first two; all are listed above. Axioms about
@@ -147,15 +147,15 @@ have been too small, or the prover may need a helper assertion. In order:
      states, e.g. what `G` does not change;
    * a variant assertion, if termination is not found
      ([specification.md](specification.md#termination-variants)).
-5. **Imported file not proved:** For `FAILURE (… | FILE.qda: missing proof)` or
-   `FAILURE (… | FILE.qda: outdated proof)`, prove `FILE.qda` first, or pass
-   `--recursive`. It got imported by `use_proved "FILE.qda";` and counts as
-   proved if its checksum file `FILE.qda.verified` matches the current checksum.
-   The checksum comes from `FILE.qda`, and all programs and all specifications
+5. **Imported file not proved:** For `FAILURE (… | FILE.qda.md: missing proof)` or
+   `FAILURE (… | FILE.qda.md: outdated proof)`, prove `FILE.qda.md` first, or pass
+   `--recursive`. It got imported by `use_proved "FILE.qda.md";` and counts as
+   proved if its checksum file `FILE.qda.md.verified` matches the current checksum.
+   The checksum comes from `FILE.qda.md`, and all programs and all specifications
    it depends on. A run that verifies a file automatically writes this record.
 
 The negative examples (`examples/qda/*/negative/`) show typical failures,
-each with the reason in its header comment.
+each with the reason in its text.
 
 ---
 

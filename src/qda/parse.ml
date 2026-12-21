@@ -1,9 +1,10 @@
 (* Parsers (ASCII only) for Repeat_arr programs (.repeat files) and for QDA
-   specifications (.qda files).
+   specifications (.qda.md files).
 
    Lexical syntax: identifiers [A-Za-z_][A-Za-z0-9_']*, integers, strings in
-   double quotes, comments // ... and /* ... */. Any non-ASCII byte is
-   rejected.
+   double quotes, and in programs comments // ... and /* ... */ (formulas
+   are explained by the text around their code blocks). Any non-ASCII byte
+   is rejected.
 
    References are those of doc/qda/README.md. *)
 
@@ -32,7 +33,7 @@ let symbols =
     "("; ")"; "["; "]"; "{"; "}"; ","; ";"; ":"; "."; "@"; "="; "<"; ">";
     "+"; "-"; "*"; "/"; "%"; "!"; "$"; "#"; "|"; "?" ]
 
-let lex (file : string) (s : string) : token array =
+let lex ?(comments = true) (file : string) (s : string) : token array =
   let n = String.length s in
   let toks = ref [] in
   let line = ref 1 and bol = ref 0 in
@@ -48,12 +49,12 @@ let lex (file : string) (s : string) : token array =
     if Char.code c > 127 then err !i "non-ASCII character (only ASCII input is accepted)"
     else if c = '\n' then (incr i; incr line; bol := !i)
     else if c = ' ' || c = '\t' || c = '\r' then incr i
-    else if c = '/' && !i + 1 < n && s.[!i + 1] = '/' then (
+    else if comments && c = '/' && !i + 1 < n && s.[!i + 1] = '/' then (
       while !i < n && s.[!i] <> '\n' do
         if Char.code s.[!i] > 127 then err !i "non-ASCII character (only ASCII input is accepted)";
         incr i
       done)
-    else if c = '/' && !i + 1 < n && s.[!i + 1] = '*' then (
+    else if comments && c = '/' && !i + 1 < n && s.[!i + 1] = '*' then (
       i := !i + 2;
       while !i + 1 < n && not (s.[!i] = '*' && s.[!i + 1] = '/') do
         if Char.code s.[!i] > 127 then err !i "non-ASCII character (only ASCII input is accepted)";
@@ -702,16 +703,13 @@ let read_file f =
     words. *)
 let split_options s =
   let n = String.length s in
-  (* the text with comments and strings blanked out, newlines kept *)
+  (* the text with strings blanked out, newlines kept *)
   let b = Bytes.of_string s in
   let blank b i j = for k = i to min n j - 1 do if Bytes.get b k <> '\n' then Bytes.set b k ' ' done in
   let i = ref 0 in
   while !i < n do
     let to_ j = blank b !i j; i := j in
-    if !i + 1 < n && s.[!i] = '/' && s.[!i + 1] = '/' then to_ (try String.index_from s !i '\n' with Not_found -> n)
-    else if !i + 1 < n && s.[!i] = '/' && s.[!i + 1] = '*' then
-      to_ (try Str.search_forward (Str.regexp_string "*/") s (!i + 2) + 2 with Not_found -> n)
-    else if s.[!i] = '"' then to_ (try String.index_from s (!i + 1) '"' + 1 with Not_found -> n)
+    if s.[!i] = '"' then to_ (try String.index_from s (!i + 1) '"' + 1 with Not_found -> n)
     else incr i
   done;
   let code = Bytes.to_string b in
@@ -732,7 +730,50 @@ let split_options s =
   scan 0;
   (Bytes.to_string out, !words)
 
-let file_options f = snd (split_options (read_file f))
+(** An input file is a Markdown text (literate programming): its formulas are
+    the code blocks
+
+      ```qda
+      ...
+      ```
+
+    in the order of the file; the rest is explanation, also code blocks of
+    other languages. All but the formulas is blanked out, newlines kept, so
+    that the positions in messages are those of the file. *)
+let formulas f s =
+  let fail line msg = raise (Parse_error (Printf.sprintf "%s:%d:1: %s" f line msg)) in
+  let ticks l = let n = String.length l in let rec go i = if i < n && l.[i] = '`' then go (i + 1) else i in go 0 in
+  let blank l = String.make (String.length l) ' ' in
+  (* the open code block: its line, its number of backticks, whether of qda *)
+  let block = ref None and found = ref false in
+  let lines =
+    List.mapi
+      (fun i l ->
+        let n = ticks l in
+        let info = String.trim (String.sub l n (String.length l - n)) in
+        match !block with
+        | None ->
+            if n >= 3 && not (String.contains info '`') then (
+              block := Some (i + 1, n, info = "qda");
+              if info = "qda" then found := true);
+            blank l
+        | Some (_, m, _) when n >= m && info = "" -> block := None; blank l
+        | Some (_, _, qda) -> if qda then l else blank l)
+      (String.split_on_char '\n' s)
+  in
+  (match !block with Some (line, _, _) -> fail line "this code block does not end" | None -> ());
+  if not !found then fail 1 "no formulas: they are the code blocks ```qda of the file";
+  String.concat "\n" lines
+
+let is_input_file f = Filename.check_suffix f ".qda.md"
+
+(** The formulas of an input file. *)
+let read_formulas f =
+  if not (is_input_file f) then raise (Parse_error (f ^ ": an input file is a .qda.md file"));
+  formulas f (read_file f)
+
+(* an error in the file is reported when it is parsed *)
+let file_options f = match read_formulas f with s -> snd (split_options s) | exception Parse_error _ -> []
 
 (* the procedures (fn) and the extern procedures of a program text; an
    [include "file"] (relative to this file) takes those of another program
@@ -869,7 +910,7 @@ let parse_program_files (fs : string list) : program =
 
 
 (* ------------------------------------------------------------------------- *)
-(* Input files (.qda): QDA formulas to prove, with abbreviations             *)
+(* Input files (.qda.md): QDA formulas to prove, with abbreviations          *)
 (* ------------------------------------------------------------------------- *)
 
 (* An input file contains nothing but QDA formulas and abbreviations:
@@ -882,7 +923,7 @@ let parse_program_files (fs : string list) : program =
      assert name: phi;                  a QDA formula phi, to prove |=QDA phi
      assert_helper name: phi;           ... not read by use_proved
      assume name: phi;                  a QDA formula, trusted
-     use_proved "file.qda";             the assertions of another file, proved
+     use_proved "file.qda.md";          the assertions of another file, proved
                                         there (its .verified record)
      relation R/n; axiom name: phi;     relation symbols and axioms about them
 
@@ -1031,7 +1072,7 @@ let rec read_assumed ~(prog : program) ~seen ~from gf : (pre_item * string) list
   let canon = try Unix.realpath gf with Unix.Unix_error _ -> gf in
   if List.mem canon !seen then raise (Parse_error (from ^ ": " ^ gf ^ " is read twice by use_proved (a cycle or two ways to it)"));
   seen := canon :: !seen;
-  let items = p_items { toks = lex gf (fst (split_options (read_file gf))); pos = 0; file = gf; params = [] } in
+  let items = p_items { toks = lex ~comments:false gf (fst (split_options (read_formulas gf))); pos = 0; file = gf; params = [] } in
   let rel_to g = if Filename.is_relative g then Filename.concat (Filename.dirname gf) g else g in
   let gp = match List.find_map (function IProgram s -> Some s | _ -> None) items with Some pf -> parse_program_file (rel_to pf) | None -> no_program in
   Hashtbl.replace file_externs gf (List.map (fun (q : proc) -> q.name) gp.externs);
@@ -1080,8 +1121,8 @@ let proc_name (prog : program) id = match List.find_opt (fun (_, i) -> i = id) p
     file) and no program is given, that program is loaded; without either, the
     formulas are about any states ([no_program]). *)
 let parse_input_file ?program (f : string) : input =
-  let s = fst (split_options (read_file f)) in
-  let p = { toks = lex f s; pos = 0; file = f; params = [] } in
+  let s = fst (split_options (read_formulas f)) in
+  let p = { toks = lex ~comments:false f s; pos = 0; file = f; params = [] } in
   let pre = p_items p in
   let pfile =
     List.fold_left (fun acc it -> match it with IProgram s -> Some s | _ -> acc) None pre
@@ -1242,19 +1283,20 @@ let rec program_text (f : string) : string =
   in
   String.concat "\000" (text :: incs)
 
-(** The checksum of a proved input file (MD5, hex): of the file, the
-    program it names (with the programs it includes) and the checksums of
+(** The checksum of a proved input file (MD5, hex): of its formulas (not the
+    text around them), the program it names (with the programs it includes) and the checksums of
     the files it reads by
     use_proved (computed from their contents), so that a change to any of
     them changes it. *)
 let rec file_sum (f : string) : string =
-  (* the whole text, its options included *)
-  let text = read_file f in
-  let items = p_items { toks = lex f (fst (split_options text)); pos = 0; file = f; params = [] } in
+  (* the code blocks, the options in them included *)
+  let text = read_formulas f in
+  let items = p_items { toks = lex ~comments:false f (fst (split_options text)); pos = 0; file = f; params = [] } in
   let rel g = if Filename.is_relative g then Filename.concat (Filename.dirname f) g else g in
+  let code = String.concat "\n" (List.filter (fun l -> String.trim l <> "") (String.split_on_char '\n' text)) in
   let prog = List.filter_map (function IProgram s -> Some (program_text (rel s)) | _ -> None) items in
   let reads = List.filter_map (function IUseProved g -> Some (file_sum (rel g)) | _ -> None) items in
-  Digest.to_hex (Digest.string (String.concat "\000" ((text :: prog) @ reads)))
+  Digest.to_hex (Digest.string (String.concat "\000" ((code :: prog) @ reads)))
 
 (** The file that records that an input file is proved: its checksum. *)
 let verified_file (f : string) = f ^ ".verified"

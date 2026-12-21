@@ -296,44 +296,73 @@ let () =
   (* use_proved: each file once (no cycle, no two ways to a file) *)
   let dir = Filename.concat (Filename.get_temp_dir_name ()) (Printf.sprintf "qda-test-%d" (Unix.getpid ())) in
   (try Unix.mkdir dir 0o700 with Unix.Unix_error (Unix.EEXIST, _, _) -> ());
-  let write n s = let oc = open_out (Filename.concat dir n) in output_string oc s; close_out oc in
+  (* the formulas of an input file are its code blocks *)
+  let write_text n s = let oc = open_out (Filename.concat dir n) in output_string oc s; close_out oc in
+  let write n s = write_text n (if Parse.is_input_file n then "# A test\n\n```qda\n" ^ s ^ "```\n" else s) in
   write "p.repeat" "fn F()\n";
-  write "a.qda" "program \"p.repeat\";\nuse_proved \"b.qda\";\n";
-  write "b.qda" "program \"p.repeat\";\nuse_proved \"a.qda\";\n";
-  write "c.qda" "program \"p.repeat\";\nuse_proved \"d.qda\";\nuse_proved \"e.qda\";\n";
-  write "d.qda" "program \"p.repeat\";\nuse_proved \"e.qda\";\n";
-  write "e.qda" "program \"p.repeat\";\nassert t: &tar == F -> TRUE;\n";
+  write "a.qda.md" "program \"p.repeat\";\nuse_proved \"b.qda.md\";\n";
+  write "b.qda.md" "program \"p.repeat\";\nuse_proved \"a.qda.md\";\n";
+  write "c.qda.md" "program \"p.repeat\";\nuse_proved \"d.qda.md\";\nuse_proved \"e.qda.md\";\n";
+  write "d.qda.md" "program \"p.repeat\";\nuse_proved \"e.qda.md\";\n";
+  write "e.qda.md" "program \"p.repeat\";\nassert t: &tar == F -> TRUE;\n";
   let parse_fails what n =
     match Parse.parse_input_file (Filename.concat dir n) with
     | _ -> report false what "accepted"
     | exception Parse.Parse_error m -> report true what ("rejected (" ^ m ^ ")")
   in
-  parse_fails "use_proved: a cycle" "a.qda";
-  parse_fails "use_proved: two ways to a file" "c.qda";
+  parse_fails "use_proved: a cycle" "a.qda.md";
+  parse_fails "use_proved: two ways to a file" "c.qda.md";
   report
-    (match Parse.parse_input_file (Filename.concat dir "d.qda") with i -> List.exists (fun (g : Parse.goal) -> g.gname = "t" && g.gassume) i.goals | exception _ -> false)
+    (match Parse.parse_input_file (Filename.concat dir "d.qda.md") with i -> List.exists (fun (g : Parse.goal) -> g.gname = "t" && g.gassume) i.goals | exception _ -> false)
     "use_proved: a chain" "";
+  (* the text around the code blocks is ignored, but counts for the lines *)
+  let names n = List.map (fun (g : Parse.goal) -> g.gname) (Parse.parse_input_file (Filename.concat dir n)).goals in
+  let program = "```qda\nprogram \"p.repeat\";\n```\n" in
+  write_text "t.qda.md"
+    ("# T\u{e9}xt\n\nassert no: `x`;\n\n" ^ program ^ "```text\nassert no: TRUE;\n```\n```qda\nassert a:\n```\nmore text\n```qda\n  TRUE;\n```\n"
+    ^ "````markdown\n```qda\nassert no: TRUE;\n```\n````\n```qda\nassert b: TRUE;\n```\n");
+  report (names "t.qda.md" = [ "a"; "b" ]) "the formulas are the code blocks ```qda" "";
+  let file = Filename.concat dir "t.qda.md" in
+  let sum = Parse.file_sum file in
+  let sum_of s = write_text "t.qda.md" s; Parse.file_sum file in
+  let one = program ^ "```qda\nassert a: TRUE;\n```\n" in
+  report (sum_of one = sum_of ("Another text.\n\n" ^ one)) "the text does not change the checksum" "";
+  report (sum_of one <> sum && sum_of one <> sum_of (program ^ "```qda\nassert a: FALSE;\n```\n")) "the formulas change it" "";
+  let fails_with what msg s =
+    write_text "t.qda.md" s;
+    match Parse.parse_input_file file with
+    | _ -> report false what "accepted"
+    | exception Parse.Parse_error m -> report (m = file ^ ":" ^ msg || String.starts_with ~prefix:(file ^ ":" ^ msg) m) what ("rejected (" ^ m ^ ")")
+  in
+  fails_with "an error at its line of the file" "7:" ("Text.\n\n" ^ program ^ "```qda\nassert a TRUE;\n```\n");
+  fails_with "a code block that does not end" "4:1: this code block does not end" (program ^ "```qda\nassert a: TRUE;\n");
+  fails_with "a file without formulas" "1:1: no formulas" "assert a: TRUE;\n";
+  fails_with "a comment in the formulas" "5:17:" (program ^ "```qda\nassert a: TRUE; // why\n```\n");
+  fails_with "a comment /* */ in the formulas" "5:11:" (program ^ "```qda\nassert a: /* why */ TRUE;\n```\n");
+  write_text "t.qda" "assert a: TRUE;\n";
+  parse_fails "a .qda file" "t.qda";
+  List.iter (fun n -> Sys.remove (Filename.concat dir n)) [ "t.qda"; "t.qda.md" ];
   (* c ? t : t' between -> and ||: equal formulas parse equally, and the
      printed formula parses to itself *)
   write "q.repeat" "fn F(x, y)\n";
-  write "q.qda"
+  write "q.qda.md"
     ("program \"q.repeat\";\n"
     ^ "assert a1: x == 1 -> y == 1 ? 1 : 0;\nassert a2: x == 1 -> (y == 1 ? 1 : 0);\n"
     ^ "assert a3: (x == 1 -> y == 1) ? 1 : 0;\n"
     ^ "assert b1: x == 1 || y == 1 ? x : y;\nassert b2: (x == 1 || y == 1) ? x : y;\n"
     ^ "assert c1: x == 1 ? 1 : y == 1 ? 2 : 0;\nassert c2: x == 1 ? 1 : (y == 1 ? 2 : 0);\n");
   let forms n = List.map (fun (g : Parse.goal) -> (g.gname, g.gform)) (Parse.parse_input_file (Filename.concat dir n)).goals in
-  let fs = forms "q.qda" in
+  let fs = forms "q.qda.md" in
   let f n = List.assoc n fs in
   report (f "a1" = f "a2" && f "a1" <> f "a3") "?: binds stronger than ->" (Ast.string_of_form (f "a1"));
   report (f "b1" = f "b2") "?: binds weaker than ||" (Ast.string_of_form (f "b1"));
   report (f "c1" = f "c2") "?: is right-associative" (Ast.string_of_form (f "c1"));
-  write "r.qda"
+  write "r.qda.md"
     ("program \"q.repeat\";\n"
     ^ String.concat "" (List.map (fun (n, g) -> "assert " ^ n ^ ": " ^ Ast.string_of_form g ^ ";\n") fs));
-  report (forms "r.qda" = fs) "?: printed and parsed again" "";
+  report (forms "r.qda.md" = fs) "?: printed and parsed again" "";
   (* a relation as the argument of an abbreviation *)
-  write "s.qda"
+  write "s.qda.md"
     ("program \"q.repeat\";\n"
     ^ "define Both(alpha, phi) := <alpha>phi && [alpha.any*]phi;\n"
     ^ "define Ret(beta) := Both(beta.#, y == 1);\n"
@@ -342,36 +371,36 @@ let () =
     ^ "assert b1: Both((1 | $)*.inner, x == 1);\nassert b2: <(1 | $)*.inner>(x == 1) && [((1 | $)*.inner).any*](x == 1);\n"
     ^ "assert c1: Ret(eps);\nassert c2: <eps.#>(y == 1) && [(eps.#).any*](y == 1);\n"
     ^ "assert d1: Mix(3, x);\nassert d2: <3>(x == 3);\n");
-  let fs = forms "s.qda" in
+  let fs = forms "s.qda.md" in
   List.iter (fun n -> report (List.assoc (n ^ "1") fs = List.assoc (n ^ "2") fs) "a relation as an argument" (Ast.string_of_form (List.assoc (n ^ "1") fs))) [ "a"; "b"; "c"; "d" ];
   List.iter
     (fun (what, item) ->
-      write "s.qda" ("program \"q.repeat\";\ndefine Dia(alpha, phi) := <alpha>phi;\n" ^ item);
-      parse_fails what "s.qda")
+      write "s.qda.md" ("program \"q.repeat\";\ndefine Dia(alpha, phi) := <alpha>phi;\n" ^ item);
+      parse_fails what "s.qda.md")
     [ ("a formula for a relation", "assert a: Dia(x == 1, y == 1);\n");
       ("a relation for a formula", "assert a: Dia(0, any*);\n");
       ("a variable for a relation", "assert a: Dia(x, y == 1);\n");
       ("a relation that is not a parameter", "define D(phi) := <alpha>phi;\n");
       ("a parameter outside its abbreviation", "assert a: <alpha>(x == 1);\n") ];
   (* &state == s, the nominal; a state is no value *)
-  write "s.qda"
+  write "s.qda.md"
     ("program \"q.repeat\";\n"
     ^ "assert a: forall[any*] s. [any*](&state == s);\nassert b: forall[any*] s. [any*](&state != s);\n"
     ^ "assert c: forall[any*] s. here t. @s &state == t || !@s &state != t;\n"
     ^ "define Here(s) := &state == s;\nassert d: forall[any*] x. <0>Here(x);\n");
-  let fs = forms "s.qda" in
+  let fs = forms "s.qda.md" in
   let nom s = Ast.Nom (Ast.sv s) in
   report (List.assoc "a" fs = AllB (RStar RAny, "s", Box (RStar RAny, nom "s"))) "&state == s is the nominal" (Ast.string_of_form (List.assoc "a" fs));
   report (List.assoc "b" fs = AllB (RStar RAny, "s", Box (RStar RAny, Not (nom "s")))) "&state != s is its negation" (Ast.string_of_form (List.assoc "b" fs));
   report (List.assoc "d" fs = AllB (RStar RAny, "x", Dia (RLet (L 0), nom "x"))) "a state as an argument" (Ast.string_of_form (List.assoc "d" fs));
-  write "r.qda"
+  write "r.qda.md"
     ("program \"q.repeat\";\n"
     ^ String.concat "" (List.map (fun (n, g) -> "assert " ^ n ^ ": " ^ Ast.string_of_form g ^ ";\n") fs));
-  report (forms "r.qda" = fs) "&state: printed and parsed again" "";
+  report (forms "r.qda.md" = fs) "&state: printed and parsed again" "";
   List.iter
     (fun (what, item) ->
-      write "s.qda" ("program \"q.repeat\";\n" ^ item);
-      parse_fails what "s.qda")
+      write "s.qda.md" ("program \"q.repeat\";\n" ^ item);
+      parse_fails what "s.qda.md")
     [ ("@s, s not bound", "assert a: @s (x == 1);\n");
       ("@s, s a program variable", "assert a: @x (y == 1);\n");
       ("@s outside its binder", "assert a: (here s. x == 1) && @s (x == 1);\n");
@@ -395,7 +424,7 @@ let () =
     | exception Parse.Parse_error m ->
         report (Str.string_match (Str.regexp ".*is a keyword, not a name$") m 0) what ("rejected (" ^ m ^ ")")
   in
-  let qda item () = write "s.qda" ("program \"q.repeat\";\n" ^ item); ignore (forms "s.qda") in
+  let qda item () = write "s.qda.md" ("program \"q.repeat\";\n" ^ item); ignore (forms "s.qda.md") in
   let program s () = ignore (Parse.parse_program_string s) in
   List.iter
     (fun k ->
@@ -411,7 +440,7 @@ let () =
     Parse.keywords;
   qda "define D(alpha, phi) := <alpha>phi;\nassert a: D(any, x == 1) && D(inner, x == abs(y)) && D((eps), x == 1) && D(empty, TRUE);\n" ();
   report true "keywords in their own meaning" "";
-  List.iter (fun n -> Sys.remove (Filename.concat dir n)) [ "s.qda"; "p.repeat"; "a.qda"; "b.qda"; "c.qda"; "d.qda"; "e.qda"; "q.repeat"; "q.qda"; "r.qda" ];
+  List.iter (fun n -> Sys.remove (Filename.concat dir n)) [ "s.qda.md"; "p.repeat"; "a.qda.md"; "b.qda.md"; "c.qda.md"; "d.qda.md"; "e.qda.md"; "q.repeat"; "q.qda.md"; "r.qda.md" ];
   Unix.rmdir dir;
 
   (* constants are folded only where OCaml's integers compute exactly:

@@ -1,4 +1,4 @@
-// An implementation of CHILDREN and SIBLING for tree_count_visitors.qda:
+// An implementation of CHILDREN and SIBLING for tree_count_visitors.qda.md:
 // CHILDREN counts the first child (of height - 1) and, by SIBLING, its
 // sibling, a subtree of height - 2 if that is positive.
 

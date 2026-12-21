@@ -18,7 +18,7 @@ let file_options_used : string list ref = ref []
 let with_file_options (argv : string array) =
   match Array.to_list argv with
   | prog :: "qda" :: "prove" :: rest -> (
-      match List.find_opt (fun a -> Filename.check_suffix a ".qda" && Sys.file_exists a) rest with
+      match List.find_opt (fun a -> Parse.is_input_file a && Sys.file_exists a) rest with
       | None -> argv
       | Some file ->
           let fail msg = Printf.eprintf "cyclist: %s: options: %s\n" file msg; exit 124 in
@@ -206,7 +206,7 @@ let cmd =
              otherwise the verdict is $(b,FAILURE).")
   in
   let output = "OUTPUT OPTIONS" and debug = "DEBUGGING OPTIONS" and limits = "LIMITS" in
-  let file = Arg.(required & pos 0 (some file) None & info [] ~docv:"FILE" ~doc:"A QDA input file (.qda), with the program it names.") in
+  let file = Arg.(required & pos 0 (some file) None & info [] ~docv:"FILE" ~doc:"A QDA input file (.qda.md), with the program it names.") in
   let trace = Arg.(value & flag & info [ "trace" ] ~docs:debug ~doc:"Print the search on stderr, also where it fails.") in
   let print_stats_opt =
     Arg.(
@@ -301,7 +301,7 @@ let cmd =
        ~man:
          ([
             `S Manpage.s_description;
-            `P "Proves the assertions of $(i,FILE), a QDA input file (.qda) with the program it names, by the cyclic \
+            `P "Proves the assertions of $(i,FILE), a QDA input file (.qda.md) with the program it names, by the cyclic \
                 proof search with symbolic execution (doc/qda/strategy.md). It lists the axioms and assumptions \
                 of the file ($(b,AXIOM), $(b,ASSUMED)), then every assertion: $(b,PROVED), $(b,FAILED) (the search \
                 ended without a proof; with the limits it hit) or $(b,TIMEOUT) (not proved \

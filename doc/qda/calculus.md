@@ -133,7 +133,7 @@ Gamma => tau' in tau.inner, Delta
 ```
 
 Like `any`, `inner` gives one formula for the frames of every procedure
-(used by `oneDispense` in `examples/qda/interactive/atm.qda`).
+(used by `oneDispense` in `examples/qda/interactive/atm.qda.md`).
 
 ---
 

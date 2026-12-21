@@ -53,7 +53,7 @@ mkdir -p "$out" && out=$(cd "$out" && pwd) || exit 1
 } > "$out/run.txt"
 
 # the log of a test file
-logname() { echo "$out/$(echo "$1" | sed 's/ *$//; s/\.qda$//; s/\//_/g').log"; }
+logname() { echo "$out/$(echo "$1" | sed 's/ *$//; s/\.qda\.md$//; s/\//_/g').log"; }
 one() {
   file=$(echo "$1" | sed 's/ *$//'); expected=$2
   log=$(logname "$file")

@@ -1,7 +1,7 @@
 // tree_count.repeat with two procedures of unknown code: CHILDREN visits
 // the first child of a node and hands the rest to SIBLING, which visits
 // the next sibling. Both may call COUNT back; CHILDREN may also call
-// SIBLING (tree_count_visitors.qda).
+// SIBLING (tree_count_visitors.qda.md).
 
 extern CHILDREN(height, count)
 extern SIBLING(height, count)
