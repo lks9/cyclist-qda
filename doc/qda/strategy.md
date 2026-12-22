@@ -589,7 +589,9 @@ step:
 1. **Invertible decomposition:** Applies invertible logical rules.
 2. **Box instantiation:** Instantiates antecedent boxes `[alpha]` at the known
    states that `alpha` leads to (for a relation with a star: at the frames
-   below, see [Body Specifications & Callbacks](#body-specifications--callbacks)).
+   below, see [Body Specifications & Callbacks](#body-specifications--callbacks);
+   for another relation that is not a word, as `inner`: at the known states
+   below).
 3. **Contract application:** Applies callee hypotheses via `->L` when their
    antecedents follow from what is known; the body of such a frame is not
    executed. If no hypothesis applies to a frame of a loop-free procedure, the
@@ -633,7 +635,8 @@ step:
     below leading existentials, which Z3 skolemizes). Closes goals via
     `re*, arith`, `id`, and membership axioms, and decomposes `<w>` and
     `exists<w>` goals with their witnesses (for `<0>` at a frame of unknown
-    code, after `frame`).
+    code, after `frame`). A goal `phi && psi` or `phi <-> psi` that is still
+    open is split (`/\R`, `<->R`), and each part is executed on its own.
 11. **A known state as witness:** A goal `<alpha> phi` (or `exists<alpha>`)
     whose path is not a word takes each known state below as its witness in
     turn, if the membership follows from the atoms of the antecedent (as in

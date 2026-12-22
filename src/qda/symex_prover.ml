@@ -708,7 +708,11 @@ let box_instances (s : Seq.t) =
                  (match tars |> List.find_map (fun (t', _) -> if t' <> tau && is_prefix tau t' && Seq.hasQ s t' && first t' && allows t' && entry_ok t' then instance f t' else None) with
                  | Some a -> Some a
                  | None -> List.find_map (instance f) goal_vars)
-             | None -> None)
+             | None ->
+                 (* a relation without a star that is not a word (as
+                    inner): the known states below tau it leads to, which
+                    are finite *)
+                 List.find_map (fun t' -> if t' <> tau && is_prefix tau t' then instance f t' else None) (List.sort st_cmp (qs s)))
          | _ -> None)
 
 (* ------------------------------------------------------------------------- *)
@@ -1098,6 +1102,13 @@ let rec se (unroll : st list) (s : Seq.t) : D.t option =
             go cases s)
           (covering s));
       (fun () -> soft (contradictory ~quick:false s));
+      (* a conjunction or an equivalence of goals: each part executed on its
+         own (/\R, <->R, invertible; late, as it executes the rest twice) *)
+      (fun () ->
+        FS.elements s.succ
+        |> List.find_map (function
+             | Lab (_, (And _ | Iff _)) as g when K.nonrigid g -> Option.map continue1 (try_ (fun () -> K.prop_r s g))
+             | _ -> None));
       (fun () ->
         (* a diamond over a path that is not a word: one of the known
            states below is the witness. The only step that chooses, so it
