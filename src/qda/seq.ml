@@ -31,6 +31,17 @@ let norm_set l = FS.of_list (List.map norm_sf l)
 let mk ante succ =
   { ante = FS.remove true_sf (norm_set ante); succ = FS.remove false_sf (norm_set succ) }
 
+(** [mk] of the formulas of [s] mapped by [g], for formulas in normal form:
+    only those [g] changes are removed and added (all removed first), so
+    the rest of each set is shared with [s], as in [add_ante]. *)
+let map_changed g s =
+  let side set =
+    let changed = FS.fold (fun f acc -> let f' = g f in if f' = f then acc else (f, f') :: acc) set [] in
+    let set = List.fold_left (fun acc (f, _) -> FS.remove f acc) set changed in
+    List.fold_left (fun acc (_, f') -> FS.add (norm_sf f') acc) set changed
+  in
+  { ante = FS.remove true_sf (side s.ante); succ = FS.remove false_sf (side s.succ) }
+
 let equal a b = FS.equal a.ante b.ante && FS.equal a.succ b.succ
 let equal_upto_tags = equal
 let compare_seq a b = match FS.compare a.ante b.ante with 0 -> FS.compare a.succ b.succ | c -> c
@@ -54,8 +65,7 @@ let state_vars s =
 let logic_vars s =
   FS.fold (fun f acc -> snd (fv_sf f) @ acc) (FS.union s.ante s.succ) [] |> List.sort_uniq compare
 
-let subst ?(st = []) ?(lv = []) s =
-  mk (List.map (subst_sf ~st ~lv) (ante s)) (List.map (subst_sf ~st ~lv) (succ s))
+let subst ?(st = []) ?(lv = []) s = map_changed (subst_sf ~st ~lv) s
 
 (* ------------------------------------------------------------------------- *)
 (* Thread values                                                             *)

@@ -810,7 +810,7 @@ let rep (s : Seq.t) f =
     | _ -> fail "rep: not an equation of a state variable"
   in
   let sub g = if g = f then g else subst_sf ~st:[ (x, t) ] g in
-  let p = Seq.mk (List.map sub (Seq.ante s)) (List.map sub (Seq.succ s)) in
+  let p = Seq.map_changed sub s in
   if Seq.equal p s then fail "rep: nothing replaced";
   let tps = tp_map ~f:(Seq.subst_tv ~st:[ (x, t) ]) s p in
   { conc = s; name = "in-eps-L*"; kind = Logical; prems = [ (p, tps, Tagpairs.empty) ]; nest = true; eig = [] }
