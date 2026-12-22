@@ -289,17 +289,19 @@ let axiom (s : Seq.t) rule = Option.map (D.axiom s) (try_ rule)
 (** By an axiom of logic. *)
 let by_axiom (s : Seq.t) = List.find_map (axiom s) [ (fun () -> K.id s); (fun () -> K.mem_ax s) ]
 
+(** rho is a return state or a known line that is not a call. *)
+let childless (s : Seq.t) (rho : st) =
+  K.frame_of_return rho <> None
+  || Seq.hasQ s rho
+     && match K.split_last rho with
+        | Some (tau, L i) -> ( match K.cur_proc s tau with Some p -> K.callee_at p i = None | None -> false)
+        | _ -> false
+
 (** Q(rho.a) where rho is a return state or a line that is not a call:
     closed by no-child or no-call after a cut with rho.a in rho.any, which
     in-any-R, in-a-R and tau in tau derive. *)
 let close_child (s : Seq.t) =
-  let childless (rho : st) =
-    K.frame_of_return rho <> None
-    || Seq.hasQ s rho
-       && (match K.split_last rho with
-          | Some (tau, L i) -> ( match K.cur_proc s tau with Some p -> K.callee_at p i = None | None -> false)
-          | _ -> false)
-  in
+  let childless = childless s in
   FS.elements s.ante
   |> List.find_map (fun f ->
          match destQ f with
@@ -318,6 +320,34 @@ let close_child (s : Seq.t) =
                      D.rule s (K.cut s m) [ d1; close ])
              | _ -> None)
          | None -> None)
+
+(** @rho &tar != n for a known state rho without a child that the sequent
+    compares with a procedure n: with @rho &tar == n, frame gives Q(rho.0),
+    which [close_child] closes. The first such fact not yet known: the cut
+    and the derivation of its first premise. *)
+let not_frame (s : Seq.t) =
+  let rec cmps g acc =
+    match g with
+    | Cmp (Eq, Num n, LocTar rho) | Cmp (Eq, LocTar rho, Num n) -> (rho, n) :: acc
+    | Not a | ExI (_, a) | AllI (_, a) -> cmps a acc
+    | And (a, b) | Or (a, b) | Imp (a, b) | Iff (a, b) -> cmps a (cmps b acc)
+    | _ -> acc
+  in
+  let facts = FS.fold (fun f acc -> match f with Lab (_, g) when is_rigid_sf f -> cmps g acc | _ -> acc) (FS.union s.ante s.succ) [] in
+  List.sort_uniq compare facts
+  |> List.find_map (fun (rho, n) ->
+         let f = rigid (Not (eq (LocTar rho) (Num n))) in
+         if FS.mem f s.ante || K.tar_of s rho <> None || not (childless s rho) then None
+         else
+           try_ (fun () ->
+               let a = K.cut s f in
+               match a.prems with
+               | [ (p1, _, _); (p2, _, _) ] ->
+                   let d1 =
+                     D.by1 p1 (K.prop_r p1 f) (fun q -> D.by1 q (K.step_forward q rho) (fun r -> match close_child r with Some d -> d | None -> K.fail "not-frame"))
+                   in
+                   (a, d1, p2)
+               | _ -> K.fail "cut"))
 
 (** By an axiom of logic or the closing rules. *)
 let close_trivial (s : Seq.t) =
@@ -941,12 +971,32 @@ let next_if (s : Seq.t) (unroll : st list) =
 (* The prover                                                                *)
 (* ------------------------------------------------------------------------- *)
 
-(* Every step below except the closing ones only adds formulas (to the
-   antecedent, or decomposes the succedent invertibly), so it is invertible:
-   if its premises fail, no other step can succeed where the closing steps
-   fail. The search therefore commits to the first applicable step; this
-   keeps the failure of a false basic dependent assertion linear in the
-   length of the execution instead of exponential. *)
+(** A diamond over the path r at tau with a known witness t': the
+    membership t' in tau.r (if not known) by a cut, derived from the atoms
+    of the antecedent ([mem_ax]); k continues without it. *)
+let path_witness (s : Seq.t) f tau r t' (k : Seq.t -> D.t option) =
+  let m = Mem (t', tau, r) in
+  let witness (s : Seq.t) drop =
+    Option.bind (try_ (fun () -> K.witness_r s f t')) (fun a ->
+        all_prems s a (fun p ->
+            if drop then Option.bind (try_ (fun () -> K.wk p (Seq.rem_ante m p))) (fun b -> all_prems p b k) else k p))
+  in
+  if FS.mem m s.ante then witness s false
+  else
+    match try_ (fun () -> K.cut s m) with
+    | Some ({ prems = [ (p1, _, _); (p2, _, _) ]; _ } as a) -> (
+        match try_ (fun () -> K.mem_ax p1) with
+        | Some ax -> Option.map (fun d2 -> D.rule s a [ D.axiom p1 ax; d2 ]) (witness p2 true)
+        | None -> None)
+    | _ -> None
+
+(* Every step below except the closing ones and the last one only adds
+   formulas (to the antecedent, or decomposes the succedent invertibly), so
+   it is invertible: if its premises fail, no other step can succeed where
+   the closing steps fail. The search therefore commits to the first
+   applicable step; this keeps the failure of a false basic dependent
+   assertion linear in the length of the execution instead of exponential.
+   The last step chooses a witness among the known states. *)
 let rec se (unroll : st list) (s : Seq.t) : D.t option =
   Smt.step ();
   let continue1 (a : K.app) = all_prems s a (se unroll) in
@@ -992,6 +1042,7 @@ let rec se (unroll : st list) (s : Seq.t) : D.t option =
             tr "no hypothesis applies at %s: executed" (string_of_st z);
             Some (se (z :: unroll) s)
         | [] -> None);
+      (fun () -> match not_frame s with Some (a, d1, p2) -> Some (Option.map (fun d2 -> D.rule s a [ d1; d2 ]) (se unroll p2)) | None -> None);
       (fun () ->
         match tar_candidates s with
         | (tau, n) :: _ -> (
@@ -1047,6 +1098,22 @@ let rec se (unroll : st list) (s : Seq.t) : D.t option =
             go cases s)
           (covering s));
       (fun () -> soft (contradictory ~quick:false s));
+      (fun () ->
+        (* a diamond over a path that is not a word: one of the known
+           states below is the witness. The only step that chooses, so it
+           comes last and tries each state (they are finite) *)
+        FS.elements s.succ
+        |> List.find_map (function
+             | Lab (tau, (Dia (r, _) | ExB (r, _, _))) as f when (not (isQ f)) && cword s tau r = None -> (
+                 let below = List.filter (fun t' -> t' <> tau && is_prefix tau t') (List.sort st_cmp (qs s)) in
+                 (* the conjuncts of the instance, each executed *)
+                 let rec split (s : Seq.t) =
+                   match FS.elements s.succ |> List.find_opt (function Lab (_, And _) as g -> K.nonrigid g | _ -> false) with
+                   | Some g -> ( match try_ (fun () -> K.prop_r s g) with Some a -> all_prems s a split | None -> se unroll s)
+                   | None -> se unroll s
+                 in
+                 match below with [] -> None | _ -> Some (List.find_map (fun t' -> path_witness s f tau r t' split) below))
+             | _ -> None));
       (fun () ->
         (* a state x in t.a* (from a diamond over the iterations) when the
            frame t is shown to stop before a line j (Q(t.j) to prove) or

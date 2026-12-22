@@ -583,7 +583,8 @@ membership `x in t.(any*)` is kept in the leaf for splitting in
 
 `Symex_prover` first asks Z3 whether the values at the states known are enough
 (`at_known_states`). If not, it proves the basic dependent assertion via a
-finite derivation using a single-pass, non-backtracking search:
+finite derivation using a single-pass search that goes back only in its last
+step:
 
 1. **Invertible decomposition:** Applies invertible logical rules.
 2. **Box instantiation:** Instantiates antecedent boxes `[alpha]` at the known
@@ -597,7 +598,10 @@ finite derivation using a single-pass, non-backtracking search:
    as few as possible. This is one question to Z3, and it comes last
    (`examples/qda/basics/cases.qda.md`).
 4. **Frame well-formedness:** Derives `Q(tau)` from `@tau &tar == G` via
-   `tar-Q`.
+   `tar-Q`. A known state without a child (a return state or a line that is
+   not a call) is no frame: `@tau &tar != G` for each `G` it is compared
+   with, as `@tau &tar == G` gives `Q(tau.0)` (`frame`), which `no-child` or
+   `no-call` closes.
 5. **Member matching:** Proves `tau' in tau.alpha` (a witness, or a goal of
    the succedent) by breadth-first search over the product of known states
    and the automaton of `alpha` (an entry and an exit for every
@@ -630,12 +634,17 @@ finite derivation using a single-pass, non-backtracking search:
     `re*, arith`, `id`, and membership axioms, and decomposes `<w>` and
     `exists<w>` goals with their witnesses (for `<0>` at a frame of unknown
     code, after `frame`).
+11. **A known state as witness:** A goal `<alpha> phi` (or `exists<alpha>`)
+    whose path is not a word takes each known state below as its witness in
+    turn, if the membership follows from the atoms of the antecedent (as in
+    step 5); its conjuncts are executed one by one.
 
-Because all non-closing steps only add formulas, they are invertible:
-`Symex_prover` commits to the first applicable step without backtracking; if
-its premises fail, it tries closing rules on the sequent itself before
-failing. So a false basic dependent assertion fails after one pass through the
-execution.
+Because all non-closing steps except the last one only add formulas, they are
+invertible: `Symex_prover` commits to the first applicable step without
+backtracking; if its premises fail, it tries closing rules on the sequent
+itself before failing. So a false basic dependent assertion fails after one
+pass through the execution. The last step chooses, so it comes when nothing
+else applies, and the known states are finite.
 
 **Limits:** If the branches do not decide the number of iterations, the
 unrolling does not end. Without `--unroll`, a warning is printed after
