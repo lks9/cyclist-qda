@@ -46,10 +46,13 @@ let tr fmt = Printf.ksprintf (fun s -> if !trace then prerr_endline ("[symex] " 
 (* Helpers                                                                   *)
 (* ------------------------------------------------------------------------- *)
 
-(** A variable not free in [s]: [base] with the smallest number that is
-    not used, so that equal sequents get equal names (for the caches). *)
-let fresh (s : Seq.t) base =
-  let used = Seq.state_vars s @ Seq.logic_vars s in
+(** A fresh state variable ([Ast.fresh_state]). *)
+let fresh (_ : Seq.t) role = fresh_state role
+
+(** A logic variable not free in [s]: [base] with the smallest number that
+    is not used. *)
+let fresh_lv (s : Seq.t) base =
+  let used = Seq.logic_vars s in
   let rec go i =
     let v = base ^ string_of_int i in
     if List.mem v used then go (i + 1) else v
@@ -513,7 +516,7 @@ let invertible (s : Seq.t) : K.app option =
            | Lab (_, Nom _) -> try_ (fun () -> K.nom s f)
            | Lab (_, ExB (REps, _, Tru)) -> None
            | Lab (_, (ExB _ | Dia _)) -> try_ (fun () -> K.binder_l ~fresh:(fresh s "r") s f)
-           | Lab (_, ExI _) when K.nonrigid f -> try_ (fun () -> K.binder_l ~fresh:(fresh s "k") s f)
+           | Lab (_, ExI _) when K.nonrigid f -> try_ (fun () -> K.binder_l ~fresh:(fresh_lv s "k") s f)
            (* a step x in t.any to a letter of the frame t (in-any-L), then
               x in t.a.eps (in-a-L), then x replaced by t.a (in-eps-L) *)
            | Mem (_, _, RAny) -> try_ (fun () -> K.mem_any_l s f)
@@ -538,7 +541,7 @@ let invertible (s : Seq.t) : K.app option =
              | Lab (_, Not (Cmp (Eq, (Num _ | LocTar _), (Num _ | LocTar _)))) -> try_ (fun () -> K.prop_r s f)
              | Lab (_, Nom _) -> try_ (fun () -> K.nom s f)
              | Lab (_, (Box _ | AllB _)) -> try_ (fun () -> K.binder_r ~fresh:(fresh s "r") s f)
-             | Lab (_, AllI _) when K.nonrigid f -> try_ (fun () -> K.binder_r ~fresh:(fresh s "k") s f)
+             | Lab (_, AllI _) when K.nonrigid f -> try_ (fun () -> K.binder_r ~fresh:(fresh_lv s "k") s f)
              | Lab (tau, ExB (r, _, _)) when not (isQ f) -> (
                  (* a word has one witness: exists-alpha-R is invertible then *)
                  match cword s tau r with

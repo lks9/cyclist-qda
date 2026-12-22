@@ -72,7 +72,8 @@ module Lazy_list = Stdlib.Seq
 let tr fmt = trace_as "tableau" fmt
 
 let ctr = ref 0
-let fresh v = incr ctr; v ^ string_of_int !ctr
+(* state variables by [Ast.fresh_state]; the names of nodes by [ctr] *)
+let fresh v = if v = "node." then (incr ctr; v ^ string_of_int !ctr) else fresh_state v
 
 (* ------------------------------------------------------------------------- *)
 (* Formulas and states                                                       *)

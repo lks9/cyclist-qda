@@ -597,8 +597,8 @@ step:
    executed. If no hypothesis applies to a frame of a loop-free procedure, the
    call is executed instead. If no antecedent follows, but one of them must
    hold (`x < 0` in one contract, `0 <= x` in another one), these are the cases,
-   as few as possible. This is one question to Z3, and it comes last
-   (`examples/qda/basics/cases.qda.md`).
+   as few as possible (any such choice). This is one question to Z3, and it
+   comes last (`examples/qda/basics/cases.qda.md`).
 4. **Frame well-formedness:** Derives `Q(tau)` from `@tau &tar == G` via
    `tar-Q`. A known state without a child (a return state or a line that is
    not a call) is no frame: `@tau &tar != G` for each `G` it is compared
@@ -648,6 +648,14 @@ backtracking; if its premises fail, it tries closing rules on the sequent
 itself before failing. So a false basic dependent assertion fails after one
 pass through the execution. The last step chooses, so it comes when nothing
 else applies, and the known states are finite.
+
+**Order:** Where several formulas fit a step, it takes the first in the order
+of the sequent's sets: formulas about older states first, otherwise in an
+arbitrary but fixed order. Fresh state variables are numbered in the order
+they are made (`Ast.fresh_state`), so their names sort by age, after the
+states of the assertion (as `_w`). The order changes the time, not what is
+proved: a step that only adds formulas is repeated until none applies, and
+the closing steps try every goal.
 
 **Limits:** If the branches do not decide the number of iterations, the
 unrolling does not end. Without `--unroll`, a warning is printed after

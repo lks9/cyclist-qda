@@ -781,6 +781,21 @@ let in_rel (u : letter list) (w : letter list) r =
     in
     List.mem n (reach r lu)
 
+(** A fresh state variable, from one counter for the whole run and written
+    so that the order of these names as strings is the order in which they
+    were made: a letter for the number of digits, the digits, then [role]
+    (as "m" or "r", for reading). They sort after the other free state
+    variables of sequents, which begin with "_" (as _w, the frame under
+    proof); names of the input occur in sequents only bound, renamed by
+    [norm_sf]. The sets of a sequent ([Seq]) so take formulas about older
+    states first. *)
+let fresh_count = ref 0
+
+let fresh_state role =
+  incr fresh_count;
+  let d = string_of_int !fresh_count in
+  String.make 1 (Char.chr (96 + String.length d)) ^ d ^ role
+
 (** If tau' = tau.v syntactically, return v. *)
 let st_suffix ~prefix tau' =
   if prefix.base <> tau'.base then None
