@@ -7,5 +7,6 @@ proved. (3) does not need (2) as an assumption.
 ```qda
 program "../foo.repeat";
 
-assert fooPost: &tar == foo -> <#>(num == 4);
+assert fooPost:
+  &tar == foo -> <#>(num == 4);
 ```

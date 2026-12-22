@@ -22,14 +22,16 @@ was set at the entry or some iteration rolled a 6 (in line 2 of the iteration,
 after the roll).
 
 ```qda
-assert_helper loopWin: &tar == ROLL_MULT_BUG -> exists<0> e.
-  ((@e (seen[6] == 1) || <$*.2>(dice == 6)) -> <#>(seen[6] == 1));
+assert loopWin:
+  &tar == ROLL_MULT_BUG -> exists<0> e.
+    ((@e (seen[6] == 1) || <$*.2>(dice == 6)) -> <#>(seen[6] == 1));
 ```
 
 The winning condition of Graetz 2025: the prize is won iff it was won before
 or a 6 was rolled.
 
 ```qda
-assert gameWin: &tar == GAME_BUG -> exists<0> e.
-  ((@e (prize == 1) || <6.$*.2>(dice == 6)) <-> <#>(prize == 1));
+assert gameWin:
+  &tar == GAME_BUG -> exists<0> e.
+    ((@e (prize == 1) || <6.$*.2>(dice == 6)) <-> <#>(prize == 1));
 ```

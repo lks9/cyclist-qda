@@ -10,8 +10,9 @@ type outcome = Proved of Deriv.t | Failed | Timed_out of string list  (** where 
     hit (option, times). *)
 type cost = { time : float; steps : int; rlimit : int; hit : (string * int) list }
 
-(** The file is read from top to bottom: each assertion may use what is proved,
-    assumed or read before it. [report] gets each with its outcome (the
+(** The file is read from top to bottom: each assertion uses the assumptions
+    and assertions before it that it names (by their statement, also one not
+    proved). [report] gets each with its outcome (the
     derivation for the root, if proved). [steps], [timeout]: the budget of an
     assertion (--steps, --timeout), [Smt.step] and seconds. *)
 val run : ?steps:int -> ?timeout:float -> Parse.goal list -> report:(Parse.goal -> outcome -> cost -> unit) -> unit

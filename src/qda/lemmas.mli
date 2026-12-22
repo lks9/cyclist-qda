@@ -55,8 +55,14 @@ type about = { name : string; proc : int; form : form }
 (** The assertion f is proved or assumed, as the lemma [name]; [call] is the
     lemma => @w f, or also [name]. From now on it is used as a contract, an
     invariant, a variant, or a body specification, or as several of them.
-    [by_logic]: it was proved by logic from [assertions]. *)
-val add_assertion : string -> form -> by_logic:bool -> call:string -> unit
+    [by_logic]: it was proved by logic from [assertions]. [source]: the
+    assumption or assertion it is a part of (default [name]). *)
+val add_assertion : ?source:string -> string -> form -> by_logic:bool -> call:string -> unit
+
+(** The assumptions and assertions that the lists below give: with
+    [Some l], only the parts of those in [l] (the current assertion and the
+    assumptions and assertions its by names); [None]: all. *)
+val only : string list option ref
 
 (** The assertions proved or assumed, with the procedure that they are about, if
     any; without those proved by logic from others: what follows from them,

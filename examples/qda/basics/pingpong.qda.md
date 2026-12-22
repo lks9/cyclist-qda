@@ -8,6 +8,7 @@ variants `n` and `k` are read off the exit conditions.
 ```qda
 program "pingpong.repeat";
 
-assert signs: (&tar == PING -> exists<0> old. <#>(@old r <= r))
-           && (&tar == PONG -> exists<0> old. <#>(s <= @old s));
+assert signs:
+  (&tar == PING -> exists<0> old. <#>(@old r <= r))
+    && (&tar == PONG -> exists<0> old. <#>(s <= @old s));
 ```

@@ -16,5 +16,6 @@ program "tree_count.repeat";
 
 use_proved "tree_count_siblings_impl.qda.md";
 
-assert countPost: &tar == COUNT -> <#>(0 <= count && (0 < height -> 1 <= count));
+assert countPost by childrenBody:
+  &tar == COUNT -> <#>(0 <= count && (0 < height -> 1 <= count));
 ```

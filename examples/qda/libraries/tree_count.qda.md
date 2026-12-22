@@ -20,6 +20,8 @@ program "tree_count.repeat";
 
 use_proved "tree_count_impl.qda.md";
 
-assert countPost: &tar == COUNT -> <#>(0 <= count && (0 < height -> 1 <= count));
-assert childrenPost: &tar == CHILDREN -> <#>(0 <= count);
+assert countPost by childrenBody:
+  &tar == COUNT -> <#>(0 <= count && (0 < height -> 1 <= count));
+assert childrenPost by childrenBody, countPost:
+  &tar == CHILDREN -> <#>(0 <= count);
 ```

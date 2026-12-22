@@ -16,17 +16,20 @@ program "foo.repeat";
 The contract (2): `print` returns.
 
 ```qda
-assume printRet: &tar == print -> <#>TRUE;
+assume printRet:
+  &tar == print -> <#>TRUE;
 ```
 
 The property (1).
 
 ```qda
-assert fooPost: &tar == foo -> <#>(num == 4);
+assert fooPost by printRet:
+  &tar == foo -> <#>(num == 4);
 ```
 
 The property (3): (1) under the contract (2) at every state.
 
 ```qda
-assert fooFromPrint: [any*](&tar == print -> <#>TRUE) -> (&tar == foo -> <#>(num == 4));
+assert fooFromPrint by printRet, fooPost:
+  [any*](&tar == print -> <#>TRUE) -> (&tar == foo -> <#>(num == 4));
 ```

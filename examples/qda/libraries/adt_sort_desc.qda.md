@@ -16,6 +16,8 @@ program "adt_sort_desc.repeat";
 use_proved "adt_sort.qda.md";
 
 define Ord(x, y) := y <= x;
-assert cmpPost: cmpSpec;
-assert adtSortPost: adtSortSpec;
+assert cmpPost:
+  cmpSpec;
+assert adtSortPost by adtSortBody, cmpPost:
+  adtSortSpec;
 ```

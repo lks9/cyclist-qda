@@ -33,17 +33,22 @@ define disc(d) := <7.1>&tar == GETDISC && <7.1.#>(res == d);
 define pricy :=   <7.0>&tar == GETPRICE && <7.0.#>(res > 560);
 define plausible := &tar == NEXT && <8>(dscdPrice >= 50000);
 
-assert tooYoung: junior && mv1 -> (&tar == NEXT && <5>(age < minAge[movie]));
-assert minPr:    TRUE -> ([7.0]&tar == GETPRICE && [7.0.#](res > 560));
-assert dscdReg:  regular -> ([7.1]&tar == GETDISC && [7.1.#](res == 0));
-assert dscdJun:  junior -> ([7.1]&tar == GETDISC && [7.1.#](res == 10));
-assert dscdSen:  senior -> ([7.1]&tar == GETDISC && [7.1.#](res == 15));
+assert tooYoung:
+  junior && mv1 -> (&tar == NEXT && <5>(age < minAge[movie]));
+assert minPr:
+  TRUE -> ([7.0]&tar == GETPRICE && [7.0.#](res > 560));
+assert dscdReg:
+  regular -> ([7.1]&tar == GETDISC && [7.1.#](res == 0));
+assert dscdJun by dscdReg:
+  junior -> ([7.1]&tar == GETDISC && [7.1.#](res == 10));
+assert dscdSen by dscdJun:
+  senior -> ([7.1]&tar == GETDISC && [7.1.#](res == 15));
 
 assert pricePlausible:
      (disc(0) && pricy)
-  || (disc(10) && pricy)
-  || (disc(15) && pricy)
-  -> plausible;
+    || (disc(10) && pricy)
+    || (disc(15) && pricy)
+    -> plausible;
 ```
 
 `pricePlausible` split by its disjuncts, as in the paper: the first two are
@@ -52,13 +57,13 @@ proved, the third one fails because of the bug.
 ```qda
 assert ppRegular:
   disc(0) && pricy
-  -> plausible;
+    -> plausible;
 assert ppJunior:
   disc(10) && pricy
-  -> plausible;
+    -> plausible;
 assert ppSenior:
   disc(15) && pricy
-  -> plausible;
+    -> plausible;
 ```
 
 `PRINT` is extern, hence unknown code whose call need not return: `implicit`
@@ -71,15 +76,15 @@ output), they hold:
 
 ```qda
 define next := &tar == NEXT && <1>TRUE;
-assert ppRegularNext:
+assert ppRegularNext by dscdSen:
   next && disc(0) && pricy
-  -> plausible;
-assert ppJuniorNext:
+    -> plausible;
+assert ppJuniorNext by dscdSen:
   next && disc(10) && pricy
-  -> plausible;
+    -> plausible;
 
 assert implicit:
      ((&tar == NEXT && <8>(dscdPrice >= 50000)) && (<8>&tar == PRINT && <8.#>TRUE))
-  || (&tar == NEXT && <5>(age < minAge[movie]))
-  -> (&tar == NEXT && <#>TRUE);
+    || (&tar == NEXT && <5>(age < minAge[movie]))
+    -> (&tar == NEXT && <#>TRUE);
 ```

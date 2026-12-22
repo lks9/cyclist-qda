@@ -17,17 +17,22 @@ with a count as stated.
 define CountsBelow := exists<0> entry. [any*](&tar == COUNT && <0>(height < @entry height)
                                 -> <#>(0 <= count && (0 < height -> 1 <= count)));
 
-assert childrenBody: &tar == CHILDREN
-    && CountsBelow
-    && (exists<0> entry. [any*](&tar == SIBLING && <0>(0 <= height && height < @entry height)
-                                -> <#>(0 <= count)))
-  -> <#>(0 <= count);
+assert childrenBody:
+  &tar == CHILDREN
+      && CountsBelow
+      && (exists<0> entry. [any*](&tar == SIBLING && <0>(0 <= height && height < @entry height)
+                                  -> <#>(0 <= count)))
+    -> <#>(0 <= count);
 
-assert siblingBody: &tar == SIBLING
-    && CountsBelow
-  -> <#>(0 <= count);
+assert siblingBody by childrenBody:
+  &tar == SIBLING
+      && CountsBelow
+    -> <#>(0 <= count);
 
-assert_helper countPost: &tar == COUNT -> <#>(0 <= count && (0 < height -> 1 <= count));
-assert_helper childrenPost: &tar == CHILDREN -> <#>(0 <= count);
-assert_helper siblingPost: &tar == SIBLING -> <#>(0 <= count);
+assert countPost by siblingBody:
+  &tar == COUNT -> <#>(0 <= count && (0 < height -> 1 <= count));
+assert childrenPost by countPost:
+  &tar == CHILDREN -> <#>(0 <= count);
+assert siblingPost by childrenPost:
+  &tar == SIBLING -> <#>(0 <= count);
 ```

@@ -56,30 +56,36 @@ define InsertPre(p) := 1 <= pos && pos <= @p pos && Sorted(a, 0, pos) && Sorted(
 `INSERT`, called in line 1 of `LOOP` at `p`, sorts `a[0..p.pos]`.
 
 ```qda
-assert_helper insertSort: &tar == LOOP -> exists<0> p.
-  [1](&tar == INSERT && [$*.1] cmpSpec && <0>InsertPre(p) -> <#>Sorted(a, 0, @p pos + 1));
+assert insertSort:
+  &tar == LOOP -> exists<0> p.
+    [1](&tar == INSERT && [$*.1] cmpSpec && <0>InsertPre(p) -> <#>Sorted(a, 0, @p pos + 1));
 ```
 
 `INSERT` permutes `a[0..pos]` and keeps the rest.
 
 ```qda
-assert_helper insertKeep: &tar == INSERT && [$*.1] cmpSpec && <0>(1 <= pos)
-  -> exists<0> e. <#>(Perm(a, @e a, 0, @e pos + 1) && forall k. (@e pos < k -> a[k] == @e (a[k])));
+assert insertKeep:
+  &tar == INSERT && [$*.1] cmpSpec && <0>(1 <= pos)
+    -> exists<0> e. <#>(Perm(a, @e a, 0, @e pos + 1)
+        && forall k. (@e pos < k -> a[k] == @e (a[k])));
 ```
 
 `LOOP` sorts the array if `a[0..pos)` is sorted, and permutes it.
 
 ```qda
-assert_helper loopSort: &tar == LOOP && [$*.1.$*.1] cmpSpec && <0>(1 <= pos && Sorted(a, 0, pos))
-  -> exists<0> e. <#>Sorted(a, 0, @e len);
+assert loopSort by insertSort, insertKeep:
+  &tar == LOOP && [$*.1.$*.1] cmpSpec && <0>(1 <= pos && Sorted(a, 0, pos))
+    -> exists<0> e. <#>Sorted(a, 0, @e len);
 
-assert_helper loopPerm: &tar == LOOP && [$*.1.$*.1] cmpSpec && <0>(1 <= pos) -> exists<0> e. <#>Perm(a, @e a, 0, @e len);
+assert loopPerm by insertSort, insertKeep, loopSort:
+  &tar == LOOP && [$*.1.$*.1] cmpSpec && <0>(1 <= pos) -> exists<0> e. <#>Perm(a, @e a, 0, @e len);
 ```
 
 Depends on `cmpSpec`.
 
 ```qda
-assert adtSortBody: &tar == SORT && [1.$*.1.$*.1] cmpSpec -> SortSpec;
+assert adtSortBody by insertSort, insertKeep, loopSort, loopPerm:
+  &tar == SORT && [1.$*.1.$*.1] cmpSpec -> SortSpec;
 ```
 
 Can be proven when `cmpSpec` is proven (e.g. in

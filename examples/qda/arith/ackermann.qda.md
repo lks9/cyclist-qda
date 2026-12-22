@@ -10,6 +10,8 @@ used at the call.
 ```qda
 program "ackermann.repeat";
 
-assert ackGt:  (&tar == ACK && <0>(0 <= m && 0 <= n))         -> exists<0> old. <#>(@old n < r);
-assert acknGt: (&tar == ACKN && <0>(1 <= m && 0 <= n))         -> exists<0> old. <#>(@old n < r);
+assert ackGt:
+  (&tar == ACK && <0>(0 <= m && 0 <= n))         -> exists<0> old. <#>(@old n < r);
+assert acknGt by ackGt:
+  (&tar == ACKN && <0>(1 <= m && 0 <= n))         -> exists<0> old. <#>(@old n < r);
 ```

@@ -12,11 +12,13 @@ program "../min.repeat";
 
 define aGb := &tar == MIN && <0>(a >= b);
 
-assert aRes: aGb -> (&tar == MIN && <#>(res == a));
+assert aRes:
+  aGb -> (&tar == MIN && <#>(res == a));
 ```
 
 The contract of `min` with the branches swapped: the maximum.
 
 ```qda
-assert minPost: &tar == MIN -> exists<0> o. <#>(res == (@o a <= @o b ? @o b : @o a));
+assert minPost:
+  &tar == MIN -> exists<0> o. <#>(res == (@o a <= @o b ? @o b : @o a));
 ```

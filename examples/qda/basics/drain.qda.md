@@ -13,11 +13,13 @@ define drainPre := &tar == DRAIN && <0>(0 <= a && 0 <= b);
 The invariant.
 
 ```qda
-assert drainKeep: drainPre -> [$*.0](0 <= a && 0 <= b);
+assert drainKeep:
+  drainPre -> [$*.0](0 <= a && 0 <= b);
 ```
 
 The variant.
 
 ```qda
-assert drainLess: drainPre -> exists<0> e. [$.0](a + b < @e (a + b));
+assert drainLess by drainKeep:
+  drainPre -> exists<0> e. [$.0](a + b < @e (a + b));
 ```

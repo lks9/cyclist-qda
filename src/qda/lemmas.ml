@@ -85,12 +85,20 @@ let all_contracts : contract list ref = ref []
 let all_invariants : about list ref = ref []
 let all_variants : about list ref = ref []
 let all_specifications : (string * Plan.body_spec) list ref = ref []
-let assertions () = !all_assertions
-let contracts () = !all_contracts
-let invariants () = !all_invariants
-let variants () = !all_variants
-let specification id = List.find_opt (fun (_, (b : Plan.body_spec)) -> b.bproc = id) !all_specifications
-let specifications () = !all_specifications
+
+(** The assumptions and assertions the current proof may use (itself and
+    those its by names); None: all. *)
+let only : string list option ref = ref None
+
+(* the assumption or assertion each of these lists names comes from *)
+let source_of : (string, string) Hashtbl.t = Hashtbl.create 64
+let allowed n = match !only with None -> true | Some l -> List.mem (Option.value (Hashtbl.find_opt source_of n) ~default:n) l
+let assertions () = List.filter (fun (n, _) -> allowed n) !all_assertions
+let contracts () = List.filter (fun c -> allowed c.cname) !all_contracts
+let invariants () = List.filter (fun (a : about) -> allowed a.name) !all_invariants
+let variants () = List.filter (fun (a : about) -> allowed a.name) !all_variants
+let specifications () = List.filter (fun (n, _) -> allowed n) !all_specifications
+let specification id = List.find_opt (fun (_, (b : Plan.body_spec)) -> b.bproc = id) (specifications ())
 
 let rec about_return f =
   let rec ret = function RLet Hash -> true | RSeq (a, b) | RAlt (a, b) -> ret a || ret b | _ -> false in
@@ -110,8 +118,11 @@ let about_below (f : form) =
       match (Plan.pre_proc a, Plan.pre_proc ga) with Some p, Some g -> p <> g | _ -> false)
   | _ -> false
 
-let add_assertion name f ~by_logic ~call =
+let add_assertion ?source name f ~by_logic ~call =
+  let source = Option.value source ~default:name in
   let add l x = l := !l @ [ x ] in
+  Hashtbl.replace source_of name source;
+  Hashtbl.replace source_of call source;
   let proc = match f with Imp (a, _) -> Plan.pre_proc a | _ -> None in
   let iterations = Plan.about_iterations f in
   if not by_logic then add all_assertions (name, proc);

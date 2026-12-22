@@ -303,7 +303,7 @@ let () =
   write "a.qda.md" "program \"p.repeat\";\nuse_proved \"b.qda.md\";\n";
   write "b.qda.md" "program \"p.repeat\";\nuse_proved \"a.qda.md\";\n";
   write "c.qda.md" "program \"p.repeat\";\nuse_proved \"d.qda.md\";\nuse_proved \"e.qda.md\";\n";
-  write "d.qda.md" "program \"p.repeat\";\nuse_proved \"e.qda.md\";\n";
+  write "d.qda.md" "program \"p.repeat\";\nuse_proved \"e.qda.md\";\nassert u by t: TRUE;\n";
   write "e.qda.md" "program \"p.repeat\";\nassert t: &tar == F -> TRUE;\n";
   let parse_fails what n =
     match Parse.parse_input_file (Filename.concat dir n) with
@@ -339,6 +339,13 @@ let () =
   fails_with "a file without formulas" "1:1: no formulas" "assert a: TRUE;\n";
   fails_with "a comment in the formulas" "5:17:" (program ^ "```qda\nassert a: TRUE; // why\n```\n");
   fails_with "a comment /* */ in the formulas" "5:11:" (program ^ "```qda\nassert a: /* why */ TRUE;\n```\n");
+  fails_with "a by clause of an assumption" "5:10: an assumption has no by clause" (program ^ "```qda\nassume a by b: TRUE;\n```\n");
+  fails_with "by a later name" " by b: no assumption or assertion before" (program ^ "```qda\nassert a by b: TRUE;\nassert b: TRUE;\n```\n");
+  fails_with "by and nothing" "5:12: expected a name" (program ^ "```qda\nassert a by: TRUE;\n```\n");
+  fails_with "assert_helper is no keyword" "5:1: expected 'program'" (program ^ "```qda\nassert_helper a: TRUE;\n```\n");
+  write_text "t.qda.md" (program ^ "```qda\nassume a: TRUE;\nassert b: TRUE;\nassert c by a, b: TRUE;\nassert d: TRUE;\n```\n");
+  let bys = List.map (fun (g : Parse.goal) -> (g.gname, g.gusing)) (Parse.parse_input_file file).goals in
+  report (List.sort compare bys = [ ("a", []); ("b", []); ("c", [ "a"; "b" ]); ("d", []) ]) "a by clause names assumptions and assertions" "";
   write_text "t.qda" "assert a: TRUE;\n";
   parse_fails "a .qda file" "t.qda";
   List.iter (fun n -> Sys.remove (Filename.concat dir n)) [ "t.qda"; "t.qda.md" ];

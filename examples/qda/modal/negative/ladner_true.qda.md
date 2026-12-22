@@ -17,9 +17,10 @@ define Keep1 := (x1 -> [1|2]x1) && (!x1 -> [1|2]!x1);
 define Keep2 := (x2 -> [1|2]x2) && (!x2 -> [1|2]!x2);
 define Keep3 := (x3 -> [1|2]x3) && (!x3 -> [1|2]!x3);
 
-assert noTree: !(Forall && [1]x1 && [2]!x1
-  && [1|2](Exists && [1]x2 && [2]!x2 && Keep1
-  && [1|2](Forall && [1]x3 && [2]!x3 && Keep1 && Keep2
-  && [1|2](Exists && [1]x4 && [2]!x4 && Keep1 && Keep2 && Keep3
-  && [1|2]((x2 <-> x1) && (x4 <-> x3))))));
+assert noTree:
+  !(Forall && [1]x1 && [2]!x1
+    && [1|2](Exists && [1]x2 && [2]!x2 && Keep1
+    && [1|2](Forall && [1]x3 && [2]!x3 && Keep1 && Keep2
+    && [1|2](Exists && [1]x4 && [2]!x4 && Keep1 && Keep2 && Keep3
+    && [1|2]((x2 <-> x1) && (x4 <-> x3))))));
 ```

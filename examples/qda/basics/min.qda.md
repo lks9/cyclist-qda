@@ -15,32 +15,38 @@ program "min.repeat";
 define aLb := &tar == MIN && <0>(a <= b);
 define aGb := &tar == MIN && <0>(a >= b);
 
-assert aRes: aLb -> (&tar == MIN && <#>(res == a));
-assert bRes: aGb -> (&tar == MIN && <#>(res == b));
+assert aRes:
+  aLb -> (&tar == MIN && <#>(res == a));
+assert bRes:
+  aGb -> (&tar == MIN && <#>(res == b));
 ```
 
 The implicit assertion with its PDNF assumption (the last step of the paper).
 
 ```qda
-assert implicit: ((&tar == MIN && <#>(res == a)) || (&tar == MIN && <#>(res == b))) -> (&tar == MIN && <#>TRUE);
+assert implicit by aRes, bRes:
+  ((&tar == MIN && <#>(res == a)) || (&tar == MIN && <#>(res == b))) -> (&tar == MIN && <#>TRUE);
 ```
 
 Every state that follows the entry has `res` equal to its value on entry, to
 `a` or to `b`.
 
 ```qda
-assert anyStep: &tar == MIN -> exists<0> o. [any](res == @o res || res == @o a || res == @o b);
+assert anyStep:
+  &tar == MIN -> exists<0> o. [any](res == @o res || res == @o a || res == @o b);
 ```
 
 The contract of `min` (not in the paper): `aRes` and `bRes` in one, by a
 conditional term (`c ? t : t'`).
 
 ```qda
-assert minPost: &tar == MIN -> exists<0> o. <#>(res == (@o a <= @o b ? @o a : @o b));
+assert minPost by anyStep:
+  &tar == MIN -> exists<0> o. <#>(res == (@o a <= @o b ? @o a : @o b));
 ```
 
 False: in the states 3 and `#` (when `a > b`), `res` is `b`.
 
 ```qda
-assert anyWrong: &tar == MIN -> exists<0> o. [any](res == @o res || res == @o a);
+assert anyWrong:
+  &tar == MIN -> exists<0> o. [any](res == @o res || res == @o a);
 ```

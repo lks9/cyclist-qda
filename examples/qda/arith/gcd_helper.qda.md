@@ -15,7 +15,9 @@ define gcdPre := &tar == GCD && <0>(0 < a && 0 < b);
 The variant.
 
 ```qda
-assert_helper gcdVar: gcdPre -> exists<0> e. [2.0.0](a + b < @e (a + b));
+assert gcdVar:
+  gcdPre -> exists<0> e. [2.0.0](a + b < @e (a + b));
 
-assert gcdRet: gcdPre -> <#>(0 < a && a == b);
+assert gcdRet by gcdVar:
+  gcdPre -> <#>(0 < a && a == b);
 ```

@@ -13,11 +13,13 @@ use_proved "drain.qda.md";
 The loop ends, by `drainLess`.
 
 ```qda
-assert drainEnds: drainPre -> <#>(a == 0 && b == 0);
+assert drainEnds by drainKeep, drainLess:
+  drainPre -> <#>(a == 0 && b == 0);
 ```
 
 Another invariant, which needs `0 <= a` from `drainKeep`.
 
 ```qda
-assert sumPos: drainPre && <0>(0 <= s) -> [$*.0](0 <= s);
+assert sumPos by drainKeep, drainLess, drainEnds:
+  drainPre && <0>(0 <= s) -> [$*.0](0 <= s);
 ```

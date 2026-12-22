@@ -28,21 +28,25 @@ define Last := [any*](<0>inv -> <$*>!(<$>TRUE));
 The return of any iteration is that of the loop.
 
 ```qda
-assert_helper anyReturn: <$*.#>inv && Cor3 -> <#>inv;
+assert anyReturn:
+  <$*.#>inv && Cor3 -> <#>inv;
 ```
 
 The loop ends with its invariant.
 
 ```qda
-assert_helper loopPart: Keep && Last && Cor3 -> <0>inv -> <#>inv;
+assert loopPart:
+  Keep && Last && Cor3 -> <0>inv -> <#>inv;
 ```
 
 The caller: premises (4) and (6).
 
 ```qda
-assert_helper callPart: (<0>pre -> <1.0>inv) && [1](<0>inv -> <#>inv)
-  && (<0>pre && <1.#>inv -> <#>post) -> <0>pre -> <#>post;
+assert callPart:
+  (<0>pre -> <1.0>inv) && [1](<0>inv -> <#>inv)
+    && (<0>pre && <1.#>inv -> <#>post) -> <0>pre -> <#>post;
 
-assert pattern: (<0>pre -> <1.0>inv) && Keep && (<0>pre && <1.#>inv -> <#>post)
-  && Last && Cor3 -> <0>pre -> <#>post;
+assert pattern:
+  (<0>pre -> <1.0>inv) && Keep && (<0>pre && <1.#>inv -> <#>post)
+    && Last && Cor3 -> <0>pre -> <#>post;
 ```

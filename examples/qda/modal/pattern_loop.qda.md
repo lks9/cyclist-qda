@@ -27,6 +27,7 @@ Premise (7): there is a last iteration.
 ```qda
 define Last := [any*](<0>inv -> <$*>!(<$>TRUE));
 
-assert pattern: &tar == LOOP -> ((<0>pre -> <$.0>inv) && Keep && (<0>pre && <$.#>inv -> <#>post)
-  && Last && Cor3 -> <0>pre -> <#>post);
+assert pattern:
+  &tar == LOOP -> ((<0>pre -> <$.0>inv) && Keep && (<0>pre && <$.#>inv -> <#>post)
+    && Last && Cor3 -> <0>pre -> <#>post);
 ```

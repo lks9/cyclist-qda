@@ -17,11 +17,14 @@ limit, the search does not end.
 ```qda
 options --unroll 5;
 
-assert childrenBody: &tar == CHILDREN_BUG
-    && (exists<0> entry. [any*](&tar == COUNT_BUG && <0>(height < @entry height)
-                                -> <#>(0 <= count && (0 < height -> 1 <= count))))
-  -> <#>(0 <= count);
+assert childrenBody:
+  &tar == CHILDREN_BUG
+      && (exists<0> entry. [any*](&tar == COUNT_BUG && <0>(height < @entry height)
+                                  -> <#>(0 <= count && (0 < height -> 1 <= count))))
+    -> <#>(0 <= count);
 
-assert_helper countPost: &tar == COUNT_BUG -> <#>(0 <= count && (0 < height -> 1 <= count));
-assert_helper childrenPost: &tar == CHILDREN_BUG -> <#>(0 <= count);
+assert countPost:
+  &tar == COUNT_BUG -> <#>(0 <= count && (0 < height -> 1 <= count));
+assert childrenPost:
+  &tar == CHILDREN_BUG -> <#>(0 <= count);
 ```

@@ -143,11 +143,21 @@ let run file recursive trace print print_stats_opt smt_dump steps timeout solver
        let now = !Symex_prover.assertion in
        now :: List.filter (( <> ) now) left);
   started := true;
+  (* an assertion counts as proved if its proof is found and the assertions
+     of this file that it names count as proved *)
+  let proved = Hashtbl.create 16 in
+  let unproved (g : Parse.goal) =
+    List.filter (fun n -> List.exists (fun (h : Parse.goal) -> h.gname = n && not h.gassume) inp.goals && not (Hashtbl.mem proved n)) g.gusing
+  in
   Assertion_prover.run ?steps ?timeout inp.goals ~report:(fun g d (c : Assertion_prover.cost) ->
       reported := g.gname :: !reported;
-      (match d with Assertion_prover.Proved _ -> incr n_proved | Assertion_prover.Failed -> incr n_failed | Assertion_prover.Timed_out _ -> incr n_timed_out);
       match d with
+      | Assertion_prover.Proved _ when unproved g <> [] ->
+          incr n_failed;
+          Printf.printf "%s: FAILED (%s; uses %s, not proved)\n%!" g.gname (cost c true) (String.concat ", " (unproved g))
       | Assertion_prover.Proved d ->
+          incr n_proved;
+          Hashtbl.replace proved g.gname ();
           Printf.printf "%s: PROVED (%s)\n%!" g.gname (cost c false);
           if print then (
             List.iter
@@ -158,8 +168,11 @@ let run file recursive trace print print_stats_opt smt_dump steps timeout solver
                 | Lemmas.Assumed -> Printf.printf "\n-- lemma %s (assumed)\n" l.name)
               (Lemmas.dependencies d);
             Printf.printf "\n-- %s:\n%s\n" g.gname (Deriv.to_string d))
-      | Assertion_prover.Failed -> Printf.printf "%s: FAILED (%s)\n%!" g.gname (cost c true)
+      | Assertion_prover.Failed ->
+          incr n_failed;
+          Printf.printf "%s: FAILED (%s)\n%!" g.gname (cost c true)
       | Assertion_prover.Timed_out where ->
+          incr n_timed_out;
           Printf.printf "%s: TIMEOUT (%s)\n%!" g.gname (cost c false);
           print_progress where);
   started := false;

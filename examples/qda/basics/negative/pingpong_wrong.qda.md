@@ -13,6 +13,7 @@ search does not end.
 ```qda
 options --unroll 5;
 
-assert signs: (&tar == PING -> exists<0> old. <#>(r <= @old r))
-           && (&tar == PONG -> exists<0> old. <#>(s <= @old s));
+assert signs:
+  (&tar == PING -> exists<0> old. <#>(r <= @old r))
+    && (&tar == PONG -> exists<0> old. <#>(s <= @old s));
 ```

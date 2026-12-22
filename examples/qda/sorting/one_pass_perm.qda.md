@@ -7,8 +7,10 @@ calls, a chain of 9 arrays (Trans and Ext of `Perm`).
 ```qda
 program "one_pass.repeat";
 
-assert swapPerm: &tar == CSWAP && <0>(1 <= j) -> exists<0> old.
-  <#>(Perm(a, @old a, 0, @old j + 1) && forall k. (@old j < k -> a[k] == @old (a[k])));
+assert swapPerm:
+  &tar == CSWAP && <0>(1 <= j) -> exists<0> old.
+    <#>(Perm(a, @old a, 0, @old j + 1) && forall k. (@old j < k -> a[k] == @old (a[k])));
 
-assert passPerm: &tar == PASS8 -> exists<0> old. <#>Perm(a, @old a, 0, 9);
+assert passPerm by swapPerm:
+  &tar == PASS8 -> exists<0> old. <#>Perm(a, @old a, 0, 9);
 ```

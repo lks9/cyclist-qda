@@ -7,5 +7,6 @@ but `isqrtRet` does not hold for `n = 0` or `n = 1`.
 ```qda
 program "isqrt_hi.repeat";
 
-assert isqrtRet: &tar == ISQRT_BUG && <0>(0 <= n) -> <#>(lo * lo <= n && n < (lo + 1) * (lo + 1));
+assert isqrtRet:
+  &tar == ISQRT_BUG && <0>(0 <= n) -> <#>(lo * lo <= n && n < (lo + 1) * (lo + 1));
 ```

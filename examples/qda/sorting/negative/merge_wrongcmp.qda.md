@@ -24,27 +24,33 @@ define mergePre := &tar == MERGE_BUG && <0>(lo < mid && mid < hi
                        && Sorted(a, lo, mid) && Sorted(a, mid, hi));
 define msPre    := &tar == MSORT_BUG && <0>(0 <= lo && lo <= hi);
 
-assert_helper hloopPost: &tar == HLOOP && <0>(m <= k) -> exists<0> e.
-  <#>(@e m <= m && m <= @e k && (@e m + 1 < @e k -> @e m < m && m < @e k));
+assert hloopPost:
+  &tar == HLOOP && <0>(m <= k) -> exists<0> e.
+    <#>(@e m <= m && m <= @e k && (@e m + 1 < @e k -> @e m < m && m < @e k));
 
-assert_helper halfPost: halfPre -> exists<0> old. <#>(@old lo < m && m < @old hi);
+assert halfPost by hloopPost:
+  halfPre -> exists<0> old. <#>(@old lo < m && m < @old hi);
 
-assert_helper mloopPost: &tar == MERGE_BUG -> exists<0> p.
-  [3](&tar == MLOOP_BUG
-      && <0>(@p lo <= i && i <= mid && mid <= j && j <= hi && k == i + j - mid
-             && Sorted(a, @p lo, mid) && Sorted(a, mid, hi) && Sorted(b, @p lo, k)
-             && (@p lo < k && i < mid -> b[k-1] <= a[i])
-             && (@p lo < k && j < hi -> b[k-1] <= a[j]))
-      -> exists<0> e. <#>Sorted(b, @p lo, @e hi));
+assert mloopPost:
+  &tar == MERGE_BUG -> exists<0> p.
+    [3](&tar == MLOOP_BUG
+        && <0>(@p lo <= i && i <= mid && mid <= j && j <= hi && k == i + j - mid
+               && Sorted(a, @p lo, mid) && Sorted(a, mid, hi) && Sorted(b, @p lo, k)
+               && (@p lo < k && i < mid -> b[k-1] <= a[i])
+               && (@p lo < k && j < hi -> b[k-1] <= a[j]))
+        -> exists<0> e. <#>Sorted(b, @p lo, @e hi));
 
-assert_helper cloopPost: &tar == CLOOP && <0>(i <= hi) -> exists<0> e.
-  <#>((forall k. (@e i <= k && k < @e hi -> a[k] == @e (b[k])))
-      && (forall k. (k < @e i -> a[k] == @e (a[k])))
-      && (forall k. (@e hi <= k -> a[k] == @e (a[k]))));
+assert cloopPost:
+  &tar == CLOOP && <0>(i <= hi) -> exists<0> e.
+    <#>((forall k. (@e i <= k && k < @e hi -> a[k] == @e (b[k])))
+        && (forall k. (k < @e i -> a[k] == @e (a[k])))
+        && (forall k. (@e hi <= k -> a[k] == @e (a[k]))));
 
-assert_helper mergePost: mergePre -> exists<0> old.
-  <#>(Sorted(a, @old lo, @old hi) && Down(@old lo) && Up(@old hi));
+assert mergePost:
+  mergePre -> exists<0> old.
+    <#>(Sorted(a, @old lo, @old hi) && Down(@old lo) && Up(@old hi));
 
-assert msSort: msPre -> exists<0> old.
-  <#>(Sorted(a, @old lo, @old hi) && Down(@old lo) && Up(@old hi));
+assert msSort:
+  msPre -> exists<0> old.
+    <#>(Sorted(a, @old lo, @old hi) && Down(@old lo) && Up(@old hi));
 ```

@@ -3,9 +3,9 @@
 Dependent assertions (QDA formulas), in folders by topic, each with its
 negative tests in `negative/`, and the examples of Grätz, Hähnle and Bubel
 2022 (references as in `doc/qda/README.md`; for the use of generative AI, see
-`doc/qda/AI-DECLARATION.md`). The contracts of loops and helper procedures are
-`assert_helper`: they are proved, but a file that reads the example by
-`use_proved` gets only its other assertions. The input files are Markdown
+`doc/qda/AI-DECLARATION.md`). An assertion uses the earlier assumptions and
+assertions it names after `by`, and a file that reads an example by
+`use_proved` gets those it names. The input files are Markdown
 texts with the formulas in code blocks (`doc/qda/specification.md`). A `repeat` runs in the state
 `$` of its frame.
 
@@ -123,9 +123,8 @@ Three small programs about a bank account, each with a new concept:
   (axioms: transitivity and totality), so the elements may be of any type.
   The contract `adtSortBody` is proved from the code of SORT under the
   hypothesis that its calls of CMP (the path `1.$*.1.$*.1`) satisfy
-  `cmpSpec`, a comparison in `Ord`. The contracts of the loops are
-  `assert_helper`. The contracts of a comparison and a sort are
-  abbreviations (`CmpSpec`, `SortSpec`)
+  `cmpSpec`, a comparison in `Ord`. The contracts of a comparison and a sort
+  are abbreviations (`CmpSpec`, `SortSpec`)
 * `adt_sort_asc.qda.md`, `adt_sort_desc.qda.md` (`adt_sort_asc.repeat`,
   `adt_sort_desc.repeat`): clients of adt_sort with SORT unknown and an
   implementation of CMP each, for sorting in ascending and in descending
@@ -138,8 +137,8 @@ Three small programs about a bank account, each with a new concept:
   (with a smaller height); the contract of CHILDREN then follows from it
   and the contract of COUNT
 * `tree_count_impl.qda.md` (`tree_count_impl.repeat`): the body specification
-  proved for an implementation of CHILDREN, and the recursion from it
-  (`assert_helper`); `tree_count.qda.md` reads the body specification by
+  proved for an implementation of CHILDREN, and the recursion from it;
+  `tree_count.qda.md` reads the body specification by
   `use_proved`, as `tree_count_siblings.qda.md` and
   `tree_count_visitors.qda.md` read theirs
 * `tree_count_siblings.qda.md`, `tree_count_siblings_impl.qda.md`

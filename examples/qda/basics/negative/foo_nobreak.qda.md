@@ -14,7 +14,10 @@ limit, the search does not end.
 ```qda
 options --unroll 5;
 
-assume printRet: &tar == print -> <#>TRUE;
-assert fooPost: &tar == foo_BUG -> <#>(num == 4);
-assert fooFromPrint: [any*](&tar == print -> <#>TRUE) -> (&tar == foo_BUG -> <#>(num == 4));
+assume printRet:
+  &tar == print -> <#>TRUE;
+assert fooPost:
+  &tar == foo_BUG -> <#>(num == 4);
+assert fooFromPrint:
+  [any*](&tar == print -> <#>TRUE) -> (&tar == foo_BUG -> <#>(num == 4));
 ```

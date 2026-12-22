@@ -32,14 +32,16 @@ define qsPre :=   &tar == QSORT_BUG && <0>(0 <= lo && lo <= hi);
 Kept bounds and frames (recursive).
 
 ```qda
-assert qsKept: qsPre -> exists<0> old.
-  <#>(Down(@old lo) && Up(@old hi) && LoKept && HiKept);
+assert qsKept:
+  qsPre -> exists<0> old.
+    <#>(Down(@old lo) && Up(@old hi) && LoKept && HiKept);
 ```
 
 Sortedness and permutation (recursive; uses `qsKept` at the recursive calls).
 
 ```qda
-assert qsSort: qsPre -> exists<0> old.
-  <#>(Sorted(a, @old lo, @old hi) && Perm(a, @old a, 0, @old hi)
-      && Down(@old lo) && Up(@old hi) && Perm(a, @old a, @old lo, @old hi));
+assert qsSort:
+  qsPre -> exists<0> old.
+    <#>(Sorted(a, @old lo, @old hi) && Perm(a, @old a, 0, @old hi)
+        && Down(@old lo) && Up(@old hi) && Perm(a, @old a, @old lo, @old hi));
 ```

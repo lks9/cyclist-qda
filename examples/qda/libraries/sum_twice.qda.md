@@ -11,5 +11,6 @@ program "sum_twice.repeat";
 
 use_proved "sum.qda.md";
 
-assert twicePost: &tar == TWICE -> <#>(0 <= acc);
+assert twicePost by sumPost:
+  &tar == TWICE -> <#>(0 <= acc);
 ```

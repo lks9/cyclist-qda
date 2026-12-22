@@ -921,7 +921,7 @@ let parse_program_files (fs : string list) : program =
                                         variables, states, procedures or
                                         relations)
      assert name: phi;                  a QDA formula phi, to prove |=QDA phi
-     assert_helper name: phi;           ... not read by use_proved
+     assert name by a, b: phi;          ... using the earlier a and b only
      assume name: phi;                  a QDA formula, trusted
      use_proved "file.qda.md";          the assertions of another file, proved
                                         there (its .verified record)
@@ -938,6 +938,9 @@ type goal = {
   gline : int;
   gassume : bool;  (** assume name: phi (not proved, trusted) *)
   gfile : string option;  (** read by use_proved "gfile" (as written there) *)
+  gusing : string list;
+      (** assert n by n1, ..., nk: phi: the earlier assumptions and
+          assertions its proof uses (no others) *)
 }
 
 type input = {
@@ -957,11 +960,20 @@ type input = {
 type pre_item =
   | IProgram of string
   | IDefine of string * string list * ex
-  | IAssert of string * ex * int * bool  (** assert, or assert_helper (true): not exported *)
+  | IAssert of string * ex * int * string list  (** assert n by n1, ..., nk: phi *)
   | IRelation of string * int
   | IAxiom of string * ex
   | IAssume of string * ex * int
   | IUseProved of string
+
+(* by n1, ..., nk (after the name of an assertion) *)
+let p_by p =
+  if peek p <> ID "by" then []
+  else (
+    advance p;
+    let l = ref [ expect_id p ] in
+    while accept p "," do l := expect_id p :: !l done;
+    List.rev !l)
 
 let p_items p =
   let items = ref [] in
@@ -987,14 +999,16 @@ let p_items p =
         p.params <- [];
         expect p ";";
         items := IDefine (name, List.rev !params, body) :: !items
-    | ID ("assert" | "assert_helper" | "assume" as kw) ->
+    | ID ("assert" | "assume" as kw) ->
         let line = p.toks.(p.pos).line in
         advance p;
         let name = expect_id p in
+        if kw = "assume" && peek p = ID "by" then fail p "an assumption has no by clause";
+        let by = p_by p in
         expect p ":";
         let e = p_expr p in
         expect p ";";
-        items := (if kw = "assume" then IAssume (name, e, line) else IAssert (name, e, line, kw = "assert_helper")) :: !items
+        items := (if kw = "assume" then IAssume (name, e, line) else IAssert (name, e, line, by)) :: !items
     | ID "use_proved" -> (
         advance p;
         match peek p with
@@ -1014,7 +1028,7 @@ let p_items p =
         let e = p_expr p in
         expect p ";";
         items := IAxiom (name, e) :: !items
-    | _ -> fail p "expected 'program', 'define', 'relation', 'axiom', 'assert', 'assert_helper', 'assume' or 'use_proved'");
+    | _ -> fail p "expected 'program', 'define', 'relation', 'axiom', 'assert', 'assume' or 'use_proved'");
     ()
   done;
   List.rev !items
@@ -1081,8 +1095,8 @@ let rec read_assumed ~(prog : program) ~seen ~from gf : (pre_item * string) list
   List.concat_map
     (fun it ->
       match it with
-      | IProgram _ | IAssert (_, _, _, true) -> []
-      | IAssert (n, ex, l, false) -> [ (IAssert (n, ex, l, false), gf) ]
+      | IProgram _ -> []
+      | IAssert (n, ex, l, by) -> [ (IAssert (n, ex, l, by), gf) ]
       | IUseProved h ->
           let sub = read_assumed ~prog ~seen ~from:gf (rel_to h) in
           let inst =
@@ -1142,6 +1156,10 @@ let parse_input_file ?program (f : string) : input =
   let axioms_read = ref [] and files_read = ref [] and assumptions_read = ref [] in
   (* the files read by use_proved, each once *)
   let seen = ref [ (try Unix.realpath f with Unix.Unix_error _ -> f) ] in
+  (* the assumptions and assertions named by a by and not declared here:
+     those read by use_proved (others would not be used) *)
+  let here = List.filter_map (function IAssert (n, _, _, _) | IAssume (n, _, _) -> Some n | _ -> None) pre in
+  let named = List.filter (fun n -> not (List.mem n here)) (List.concat_map (function IAssert (_, _, _, u) -> u | _ -> []) pre) in
   List.iter
     (fun it ->
       let e = !env in
@@ -1157,7 +1175,9 @@ let parse_input_file ?program (f : string) : input =
       | IAssert (n, ex, line, _) | IAssume (n, ex, line) ->
           if List.exists (fun g -> g.gname = n) !goals || List.mem_assoc n !axioms then cerr e (n ^ " is declared twice");
           let gassume = match it with IAssume _ -> true | _ -> false in
-          goals := { gname = n; gform = to_form e ex; gline = line; gassume; gfile = None } :: !goals
+          let gusing = match it with IAssert (_, _, _, u) -> u | _ -> [] in
+          List.iter (fun m -> if not (List.exists (fun g -> g.gname = m) !goals) then cerr e ("by " ^ m ^ ": no assumption or assertion before")) gusing;
+          goals := { gname = n; gform = to_form e ex; gline = line; gassume; gfile = None; gusing } :: !goals
       | IUseProved g ->
           let g0 = g (* the file as written here; g below is where an item comes from *) in
           files_read := g0 :: !files_read;
@@ -1190,7 +1210,7 @@ let parse_input_file ?program (f : string) : input =
             (fun (it, g) ->
               let g_e = { !ge with file = g } in
               match it with
-              | IProgram _ | IUseProved _ | IAssert (_, _, _, true) | IDefine _ -> () (* not in what read_assumed gives; abbreviations above *)
+              | IProgram _ | IUseProved _ | IDefine _ -> () (* not in what read_assumed gives; abbreviations above *)
               | IRelation (n, k) -> (
                   (* an abbreviation of this file defined further down *)
                   (if not (Hashtbl.mem e.macros n) then
@@ -1213,7 +1233,7 @@ let parse_input_file ?program (f : string) : input =
               | IAxiom (n, ex) ->
                   if declared n then cerr e (n ^ " is declared twice (here and in " ^ g ^ ")");
                   let a = to_form g_e ex in
-                  if mentions g_e !inst [] ex then goals := { gname = n; gform = a; gline = 0; gassume = false; gfile = None } :: !goals
+                  if mentions g_e !inst [] ex then goals := { gname = n; gform = a; gline = 0; gassume = false; gfile = None; gusing = [] } :: !goals
                   else (
                     axioms := (n, a) :: !axioms;
                     axioms_read := n :: !axioms_read)
@@ -1228,12 +1248,14 @@ let parse_input_file ?program (f : string) : input =
                   match tar_proc a with
                   | Some id when List.exists (fun (q : proc) -> q.id = id) prog.procs
                                  && List.mem (proc_name prog id) (try Hashtbl.find file_externs g with Not_found -> []) ->
-                      goals := { gname = n; gform = a; gline = line; gassume = false; gfile = None } :: !goals;
+                      goals := { gname = n; gform = a; gline = line; gassume = false; gfile = None; gusing = [] } :: !goals;
                       obligations := (g, n, a) :: !obligations
+                  | _ when not (List.mem n named) -> ()
                   | _ ->
                       assumptions_read := n :: !assumptions_read;
-                      goals := { gname = n; gform = a; gline = line; gassume = true; gfile = Some g0 } :: !goals)
-              | IAssert (n, ex, line, false) ->
+                      goals := { gname = n; gform = a; gline = line; gassume = true; gfile = Some g0; gusing = [] } :: !goals)
+              | IAssert (n, _, _, _) when not (List.mem n named) -> ()
+              | IAssert (n, ex, line, _) ->
                   if declared n then cerr e (n ^ " is declared twice (here and in " ^ g ^ ")");
                   deferred := (n, to_form g_e ex, line, g) :: !deferred
               )
@@ -1244,7 +1266,7 @@ let parse_input_file ?program (f : string) : input =
             (fun (n, a, line, g) ->
               let rs = List.filter_map (fun (g', _, b) -> if g' = g then Some (ExB (RLet (L 0), "_e", Box (RStar RAny, b))) else None) (List.rev !obligations) in
               let a = if rs = [] then a else match a with Imp (x, y) -> Imp (conj (x :: rs), y) | _ -> Imp (conj rs, a) in
-              goals := { gname = n; gform = a; gline = line; gassume = true; gfile = Some g0 } :: !goals)
+              goals := { gname = n; gform = a; gline = line; gassume = true; gfile = Some g0; gusing = [] } :: !goals)
             (List.rev !deferred)
       | IRelation (n, k) ->
           if Hashtbl.mem e.macros n || List.mem_assoc n e.rels then cerr e (n ^ " is declared twice");

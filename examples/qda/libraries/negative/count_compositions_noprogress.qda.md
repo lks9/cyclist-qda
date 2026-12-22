@@ -16,6 +16,8 @@ options --steps 30000;
 
 use_proved "../fold_range.qda.md";
 
-assert stepPost: StepPre -> StepPost;
-assert countPost: &tar == COUNT_COMPOSITIONS -> <#>(1 <= count && n <= count);
+assert stepPost:
+  StepPre -> StepPost;
+assert countPost:
+  &tar == COUNT_COMPOSITIONS -> <#>(1 <= count && n <= count);
 ```

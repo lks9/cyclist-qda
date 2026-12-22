@@ -12,5 +12,6 @@ From a balance and an amount that are not negative at the entry, the balance
 is not negative at the return.
 
 ```qda
-assert pos: &tar == DEPOSIT && <0>nonNeg -> <#>(0 <= bal);
+assert pos:
+  &tar == DEPOSIT && <0>nonNeg -> <#>(0 <= bal);
 ```

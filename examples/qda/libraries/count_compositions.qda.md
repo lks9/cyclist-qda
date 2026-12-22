@@ -15,6 +15,8 @@ program "count_compositions.repeat";
 
 use_proved "fold_range.qda.md";
 
-assert stepPost: StepPre -> StepPost;
-assert countPost: &tar == COUNT_COMPOSITIONS -> <#>(1 <= count && n <= count);
+assert stepPost by rangePost, rangeBound:
+  StepPre -> StepPost;
+assert countPost by rangePost, rangeBound, stepPost:
+  &tar == COUNT_COMPOSITIONS -> <#>(1 <= count && n <= count);
 ```

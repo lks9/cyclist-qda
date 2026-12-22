@@ -17,12 +17,15 @@ define max0of1 := &tar == MAX && <0>(len == 1);
 define max0of4 := &tar == MAX && <0>(len == 4 && a[1] <= a[0] && a[2] <= a[0] && a[3] <= a[0]);
 define max3of4 := &tar == MAX && <0>(len == 4 && a[0] <= a[3] && a[1] <= a[3] && a[2] <= a[3]);
 
-assert max3res: max3of4 -> (&tar == MAX && <#>(m == a[3]));
-assert max0res: max0of1 || max0of4 -> (&tar == MAX && <#>(m == a[0]));
+assert max3res:
+  max3of4 -> (&tar == MAX && <#>(m == a[3]));
+assert max0res:
+  max0of1 || max0of4 -> (&tar == MAX && <#>(m == a[0]));
 ```
 
 The implicit assertion with its PDNF assumption.
 
 ```qda
-assert implicit: (&tar == MAX && <#>(m == a[3])) || (&tar == MAX && <#>(m == a[0])) -> (&tar == MAX && <#>TRUE);
+assert implicit by max0res:
+  (&tar == MAX && <#>(m == a[3])) || (&tar == MAX && <#>(m == a[0])) -> (&tar == MAX && <#>TRUE);
 ```

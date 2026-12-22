@@ -24,11 +24,13 @@ options --unroll 5;
 Wrong: the first call changes the array (`old` instead of `mid`).
 
 ```qda
-assert twiceOld: &tar == TWICE -> exists<0> old. <#>(forall k. a[k] == @old (a[k]));
+assert twiceOld:
+  &tar == TWICE -> exists<0> old. <#>(forall k. a[k] == @old (a[k]));
 ```
 
 Wrong: `mid` bound to line 0, before the first call.
 
 ```qda
-assert twiceMid0: &tar == TWICE -> exists<0> mid. <#>(forall k. a[k] == @mid (a[k]));
+assert twiceMid0:
+  &tar == TWICE -> exists<0> mid. <#>(forall k. a[k] == @mid (a[k]));
 ```

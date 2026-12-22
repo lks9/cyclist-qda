@@ -18,5 +18,6 @@ options --unroll 10;
 unrolled.
 
 ```qda
-assert recEnds: &tar == REC -> <#>TRUE;
+assert recEnds:
+  &tar == REC -> <#>TRUE;
 ```

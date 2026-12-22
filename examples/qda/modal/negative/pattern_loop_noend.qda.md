@@ -22,6 +22,7 @@ Premise (5): each iteration keeps the invariant or returns with it.
 ```qda
 define Keep := [any*](<0>inv -> <#>inv || <$.0>inv);
 
-assert pattern: &tar == LOOP -> ((<0>pre -> <$.0>inv) && Keep && (<0>pre && <$.#>inv -> <#>post)
-  && Cor3 -> <0>pre -> <#>post);
+assert pattern:
+  &tar == LOOP -> ((<0>pre -> <$.0>inv) && Keep && (<0>pre && <$.#>inv -> <#>post)
+    && Cor3 -> <0>pre -> <#>post);
 ```

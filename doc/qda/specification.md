@@ -52,8 +52,9 @@ The examples below show only the content of such a block:
 program "insertion_sort.repeat";
 define Sorted(A, l, h) := forall k. (l < k && k < h -> A[k-1] <= A[k]);
 define sortPre := &tar == SORT;
-assert sortPost: sortPre -> exists<0> old.
-  <#>(Sorted(a, 0, @old len) && Perm(a, @old a, 0, @old len));
+assert sortPost:
+  sortPre -> exists<0> old.
+    <#>(Sorted(a, 0, @old len) && Perm(a, @old a, 0, @old len));
 ```
 
 * **`program "file.repeat";`:** Names the target `Repeat_arr` program (path
@@ -228,10 +229,11 @@ For the program `isqrt.repeat` of [States & Paths](#states--paths), where
 `ISQRT` calls the loop `BISECT` at line 2 (`examples/qda/arith/isqrt.qda.md`):
 
 ```qda
-assert_helper bisectRet: &tar == BISECT && <0>(lo < hi && lo * lo <= n && n < hi * hi)
-  -> exists<0> e. <#>(n == @e n && lo * lo <= n && n < (lo + 1) * (lo + 1));
-assert isqrtRet: &tar == ISQRT && <0>(0 <= n)
-  -> <#>(lo * lo <= n && n < (lo + 1) * (lo + 1));
+assert bisectRet:
+  &tar == BISECT && <0>(lo < hi && lo * lo <= n && n < hi * hi)
+    -> exists<0> e. <#>(n == @e n && lo * lo <= n && n < (lo + 1) * (lo + 1));
+assert isqrtRet by bisectRet:
+  &tar == ISQRT && <0>(0 <= n) -> <#>(lo * lo <= n && n < (lo + 1) * (lo + 1));
 ```
 
 The precondition of `bisectRet` is what is usually called the loop invariant: it
@@ -261,9 +263,15 @@ to prove it for this one (see [strategy.md](strategy.md#contracts)).
   in between.
 * **Mutual recursion:** Contracts that need each other are one assertion,
   joined by `&&`.
-* **Helpers:** Intermediate assertions are usually
-  `assert_helper`: they are proved and used like assertions, but not
-  exported by [`use_proved`](#modular-verification-use_proved).
+* **Dependencies:** An assertion is proved with the assumptions and
+  assertions before it that it names after `by`, as `isqrtRet` above, and
+  no others, by their statement. An assumption is used like an assertion,
+  only not proved. An assertion counts as proved if its proof is found and
+  the assertions it names count as proved. So an added assumption or
+  assertion changes no other proof, and the names show what each one is
+  needed for. A contract that applies to a frame
+  stands for its body, which is then not executed: a proof that needs the
+  body does not name it (`examples/qda/interactive/atm.qda.md`).
 
 A contract of a loop or recursion also needs a termination variant: found
 automatically or stated as below.
@@ -331,7 +339,8 @@ An `assume` instead trusts a fact about unknown code everywhere, as for the
 procedures of the environment in `examples/qda/interactive/phone.qda.md`:
 
 ```qda
-assume inputRet: &tar == INPUT -> <#>TRUE;
+assume inputRet:
+  &tar == INPUT -> <#>TRUE;
 ```
 
 * **Relations:** `relation Ord/2;` declares a relation symbol of arity 2. It
@@ -378,8 +387,10 @@ program "adt_sort_asc.repeat";
 use_proved "adt_sort.qda.md";
 define Ord(x, y) := x <= y;
 
-assert cmpPost: cmpSpec;
-assert adtSortPost: adtSortSpec;
+assert cmpPost:
+  cmpSpec;
+assert adtSortPost:
+  adtSortSpec;
 ```
 
 These are all the formulas of `adt_sort_asc.qda.md`: it orders by `<=`,
@@ -389,14 +400,13 @@ proves its `CMP` correct (`cmpPost`), and with it the contract of `SORT`
 
 ### Import & Scoping Rules
 
-* **Exported declarations:** The `assert` statements of `adt_sort.qda.md`
-  (path relative to the importing file) are used here as hypotheses, without
-  being proved again: they are proved there. Its `assume` statements stay
-  trusted assumptions, and its `define` abbreviations are available here.
-* **Helper assertions (`assert_helper`):** Assertions declared with
-  `assert_helper` instead of `assert` (such as internal loop invariants of a
-  library procedure) are proved when checking the library, but are **not**
-  imported.
+* **Exported declarations:** The `assert` and `assume` statements of
+  `adt_sort.qda.md` (path relative to the importing file) that a `by` here
+  names are read: the assertions without being proved again (they are
+  proved there), the assumptions as assumptions. The others are not read,
+  so the assertions of a library about its own procedures (as the
+  contracts of its loops) do not reach a client. Its `define`
+  abbreviations are available here.
 * **Transitive imports:** An imported file may itself contain `use_proved`; its
   dependencies are loaded with it, and a relation of such a dependency that
   the imported file defines is replaced there (the axioms about it are
@@ -450,8 +460,8 @@ library can be instantiated with concrete definitions:
      if every frame of `CMP` that `SORT` reaches through its two loops
      satisfies `cmpSpec` (a callback by a path), `SORT` returns a sorted
      permutation. It is
-     proved from the code of `SORT`; the contracts of the loops are `assert_helper`
-     and not exported.
+     proved from the code of `SORT`; the client does not name the contracts
+     of the loops, so they are not read there.
 2. **The client** (`adt_sort_asc.qda.md`, program `adt_sort_asc.repeat`, in
    which `SORT` is `extern` and `CMP` has a body):
    * `define Ord(x, y) := x <= y;` replaces the relation, so `ordTrans` and
@@ -474,10 +484,11 @@ program. A *body specification* states what a procedure does, given what
 the procedures it calls back do:
 
 ```qda
-assume childrenBody: &tar == CHILDREN
-    && (exists<0> entry. [any*](&tar == COUNT && <0>(height < @entry height)
-                                -> <#>(0 <= count && (0 < height -> 1 <= count))))
-  -> <#>(0 <= count);
+assume childrenBody:
+  &tar == CHILDREN
+      && (exists<0> entry. [any*](&tar == COUNT && <0>(height < @entry height)
+                                  -> <#>(0 <= count && (0 < height -> 1 <= count))))
+    -> <#>(0 <= count);
 ```
 
 * **How to read it:**

@@ -10,5 +10,6 @@ program "unroll_long.repeat";
 
 options --unroll 30;
 
-assert countEnd: &tar == COUNT && <0>(i == 0) -> <#>(i == 30);
+assert countEnd:
+  &tar == COUNT && <0>(i == 0) -> <#>(i == 30);
 ```

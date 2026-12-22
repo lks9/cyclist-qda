@@ -18,17 +18,22 @@ define Sorted(A, l, h) := forall k. (l < k && k < h -> A[k-1] <= A[k]);
 define MinAt(A, m, l, h) := forall k. (l <= k && k < h -> A[m] <= A[k]);
 define Part(A, i, h) := forall k. forall l. (0 <= k && k < i && i <= l && l < h -> A[k] <= A[l]);
 
-assert_helper minPost: &tar == MIN && <0>(i <= m && m < j && j <= len && MinAt(a, m, i, j))
-  -> exists<0> e. <#>(@e i <= m && m < @e len && MinAt(a, m, @e i, @e len)
-                    && (forall k. a[k] == @e (a[k])));
+assert minPost:
+  &tar == MIN && <0>(i <= m && m < j && j <= len && MinAt(a, m, i, j))
+    -> exists<0> e. <#>(@e i <= m && m < @e len && MinAt(a, m, @e i, @e len)
+                      && (forall k. a[k] == @e (a[k])));
 
-assert_helper selSort: &tar == SEL && <0>(0 <= i && Sorted(a, 0, i))
-  -> exists<0> e. <#>Sorted(a, 0, @e len);
+assert selSort:
+  &tar == SEL && <0>(0 <= i && Sorted(a, 0, i))
+    -> exists<0> e. <#>Sorted(a, 0, @e len);
 
-assert_helper selPerm: &tar == SEL && <0>(0 <= i)
-  -> exists<0> e. <#>Perm(a, @e a, 0, @e len);
+assert selPerm by minPost:
+  &tar == SEL && <0>(0 <= i)
+    -> exists<0> e. <#>Perm(a, @e a, 0, @e len);
 
-assert ssSorted: &tar == SSORT -> exists<0> old. <#>Sorted(a, 0, @old len);
+assert ssSorted:
+  &tar == SSORT -> exists<0> old. <#>Sorted(a, 0, @old len);
 
-assert ssPerm:   &tar == SSORT -> exists<0> old. <#>Perm(a, @old a, 0, @old len);
+assert ssPerm by selPerm:
+  &tar == SSORT -> exists<0> old. <#>Perm(a, @old a, 0, @old len);
 ```

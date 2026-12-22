@@ -70,8 +70,8 @@ assertion as a hypothesis at the frame of any call of `F` before that call is
 reached.
 
 * **File order:** The file is read from top to bottom. Each assertion may use
-  what is proved, assumed or read before it, so the assertions about a
-  procedure come after those of the procedures it calls.
+  the assumptions and assertions before it that it names after `by`, so the
+  assertions about a procedure come after those of the procedures it calls.
 
 ---
 
@@ -102,10 +102,12 @@ fn BISECT(n, lo, hi)
 ```
 
 ```qda
-assert_helper bisectRet: &tar == BISECT && <0>(lo < hi && lo * lo <= n && n < hi * hi)
-  -> exists<0> e. <#>(n == @e n && lo * lo <= n && n < (lo + 1) * (lo + 1));
+assert bisectRet:
+  &tar == BISECT && <0>(lo < hi && lo * lo <= n && n < hi * hi)
+    -> exists<0> e. <#>(n == @e n && lo * lo <= n && n < (lo + 1) * (lo + 1));
 
-assert isqrtRet: &tar == ISQRT && <0>(0 <= n) -> <#>(lo * lo <= n && n < (lo + 1) * (lo + 1));
+assert isqrtRet by bisectRet:
+  &tar == ISQRT && <0>(0 <= n) -> <#>(lo * lo <= n && n < (lo + 1) * (lo + 1));
 ```
 
 Below, `pre` and `psi` denote the precondition and consequent of
@@ -389,7 +391,8 @@ again, or from some call on `m` stays and `n` decreases.
 with `||` in the antecedent if they have the same consequent:
 
 ```qda
-assert both: (&tar == PING && <0>pre -> psi) && (&tar == PONG && <0>pre' -> psi');
+assert both:
+  (&tar == PING && <0>pre -> psi) && (&tar == PONG && <0>pre' -> psi');
 ```
 
 (`examples/qda/basics/pingpong.qda.md`; with `||`:
@@ -427,8 +430,9 @@ The contract of an inner loop `G` may name values of the procedure `F` that
 calls it, if it is stated from there:
 
 ```qda
-assert_helper bubPost: &tar == PASS -> exists<0> p.
-  [2](&tar == BUB && <0>(... @p n ...) -> <#>(... @p n ...));
+assert bubPost:
+  &tar == PASS -> exists<0> p.
+    [2](&tar == BUB && <0>(... @p n ...) -> <#>(... @p n ...));
 ```
 
 It is proved for any frame of `G` and any state `p`, and
@@ -594,8 +598,10 @@ step:
    below).
 3. **Contract application:** Applies callee hypotheses via `->L` when their
    antecedents follow from what is known; the body of such a frame is not
-   executed. If no hypothesis applies to a frame of a loop-free procedure, the
-   call is executed instead. If no antecedent follows, but one of them must
+   executed (a proof that needs the body does not name the contract after
+   `by`: [specification.md](specification.md#contracts--invariants)).
+   If no hypothesis applies to a frame of a loop-free procedure, the call is
+   executed instead. If no antecedent follows, but one of them must
    hold (`x < 0` in one contract, `0 <= x` in another one), these are the cases,
    as few as possible (any such choice). This is one question to Z3, and it
    comes last (`examples/qda/basics/cases.qda.md`).

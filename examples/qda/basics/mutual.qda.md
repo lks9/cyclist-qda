@@ -7,6 +7,8 @@ through the other procedure (`n` decreases at every call).
 ```qda
 program "mutual.repeat";
 
-assert fDouble: (&tar == F && <0>(0 <= n)) -> exists<0> old. <#>(r == 2 * @old n);
-assert gDouble: (&tar == G && <0>(0 <= n)) -> exists<0> old. <#>(r == 2 * @old n);
+assert fDouble:
+  (&tar == F && <0>(0 <= n)) -> exists<0> old. <#>(r == 2 * @old n);
+assert gDouble by fDouble:
+  (&tar == G && <0>(0 <= n)) -> exists<0> old. <#>(r == 2 * @old n);
 ```

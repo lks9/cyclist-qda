@@ -15,17 +15,20 @@ The cyclic search goes deeper and deeper: without this limit, it does not end.
 ```qda
 options --steps 30000;
 
-assume childrenBody: &tar == CHILDREN
-    && (exists<0> entry. [any*](&tar == COUNT && <0>(height <= @entry height)
-                                -> <#>(0 <= count && (0 < height -> 1 <= count))))
-    && (exists<0> entry. [any*](&tar == SIBLING && <0>(0 <= height && height < @entry height)
-                                -> <#>(0 <= count)))
-  -> <#>(0 <= count);
+assume childrenBody:
+  &tar == CHILDREN
+      && (exists<0> entry. [any*](&tar == COUNT && <0>(height <= @entry height)
+                                  -> <#>(0 <= count && (0 < height -> 1 <= count))))
+      && (exists<0> entry. [any*](&tar == SIBLING && <0>(0 <= height && height < @entry height)
+                                  -> <#>(0 <= count)))
+    -> <#>(0 <= count);
 
-assume siblingBody: &tar == SIBLING
-    && (exists<0> entry. [any*](&tar == COUNT && <0>(height < @entry height)
-                                -> <#>(0 <= count && (0 < height -> 1 <= count))))
-  -> <#>(0 <= count);
+assume siblingBody:
+  &tar == SIBLING
+      && (exists<0> entry. [any*](&tar == COUNT && <0>(height < @entry height)
+                                  -> <#>(0 <= count && (0 < height -> 1 <= count))))
+    -> <#>(0 <= count);
 
-assert countPost: &tar == COUNT -> <#>(0 <= count && (0 < height -> 1 <= count));
+assert countPost:
+  &tar == COUNT -> <#>(0 <= count && (0 < height -> 1 <= count));
 ```

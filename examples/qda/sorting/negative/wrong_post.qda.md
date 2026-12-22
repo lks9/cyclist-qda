@@ -23,6 +23,7 @@ define sortPre := &tar == SORT;
 The contract of `SORT`.
 
 ```qda
-assert sortPost: sortPre -> exists<0> old.
-  <#>(Sorted(a, 0, @old len + 1) && Perm(a, @old a, 0, @old len));
+assert sortPost:
+  sortPre -> exists<0> old.
+    <#>(Sorted(a, 0, @old len + 1) && Perm(a, @old a, 0, @old len));
 ```

@@ -10,7 +10,10 @@ program "sum_wrongstep.repeat";
 
 use_proved "../fold.qda.md";
 
-assert_helper stepMono: &tar == STEP -> exists<0> old. <#>(@old acc <= res);
-assert_helper foldMono: &tar == FOLD -> exists<0> old. <#>(@old acc <= acc);
-assert sumPost: &tar == SUM -> <#>(0 <= acc);
+assert stepMono:
+  &tar == STEP -> exists<0> old. <#>(@old acc <= res);
+assert foldMono:
+  &tar == FOLD -> exists<0> old. <#>(@old acc <= acc);
+assert sumPost:
+  &tar == SUM -> <#>(0 <= acc);
 ```

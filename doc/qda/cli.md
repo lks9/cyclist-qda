@@ -137,9 +137,8 @@ have been too small, or the prover may need a helper assertion. In order:
      followed by `not proved` names a sequent that symbolic execution could
      not prove, and `[symex] stuck: …` shows the sequent where it stopped.
      A missing fact there points to a missing hypothesis.
-4. **Add a helper:** State what is missing as an `assert_helper` in the same
-   file. It is proved like an assertion and used for the others, but not
-   exported by `use_proved`. It must stand before the assertions that need it:
+4. **Add a helper:** State what is missing as an assertion in the same file,
+   before the assertions that need it, and name it after their `by`:
    * a contract `&tar == G && <0>pre -> <#>post` of a called procedure or
      loop `G`; for a loop, `pre` must hold at the start of every iteration
      (see [specification.md](specification.md#contracts--invariants));

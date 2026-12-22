@@ -9,12 +9,14 @@ itself back with smaller and smaller negative heights without end, so
 ```qda
 program "../tree_count.repeat";
 
-assume childrenBody: &tar == CHILDREN
-    && (exists<0> entry. [any*](&tar == COUNT && <0>(height < @entry height)
-                                -> <#>(0 <= count && (0 < height -> 1 <= count))))
-    && (exists<0> entry. [any*](&tar == CHILDREN && <0>(height < @entry height)
-                                -> <#>(0 <= count)))
-  -> <#>(0 <= count);
+assume childrenBody:
+  &tar == CHILDREN
+      && (exists<0> entry. [any*](&tar == COUNT && <0>(height < @entry height)
+                                  -> <#>(0 <= count && (0 < height -> 1 <= count))))
+      && (exists<0> entry. [any*](&tar == CHILDREN && <0>(height < @entry height)
+                                  -> <#>(0 <= count)))
+    -> <#>(0 <= count);
 
-assert countPost: &tar == COUNT -> <#>(0 <= count && (0 < height -> 1 <= count));
+assert countPost:
+  &tar == COUNT -> <#>(0 <= count && (0 < height -> 1 <= count));
 ```

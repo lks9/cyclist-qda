@@ -9,9 +9,10 @@ smaller `n`.
 ```qda
 program "fold.repeat";
 
-assert foldBody: &tar == FOLD
-    && (exists<0> e. [any*](&tar == STEP -> exists<0> old. <#>(@old acc <= res)))
-    && (exists<0> e. [any*](&tar == FOLD && <0>(0 <= n && n < @e n)
-                            -> exists<0> old. <#>(@old acc <= acc)))
-  -> exists<0> old. <#>(@old acc <= acc);
+assert foldBody:
+  &tar == FOLD
+      && (exists<0> e. [any*](&tar == STEP -> exists<0> old. <#>(@old acc <= res)))
+      && (exists<0> e. [any*](&tar == FOLD && <0>(0 <= n && n < @e n)
+                              -> exists<0> old. <#>(@old acc <= acc)))
+    -> exists<0> old. <#>(@old acc <= acc);
 ```

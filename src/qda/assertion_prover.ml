@@ -43,17 +43,18 @@ let from known (f : form) =
 (** From now on, f can be used: the lemma [name] is Q(w) => @w f. For the calls,
     the contract => @w f is better: it is usable at frames not known to be
     reached. If f joins several contracts, each of them is used instead. *)
-let rec offer ?(by_logic = false) name f =
+let rec offer ?(by_logic = false) ?source name f =
+  let source = Option.value source ~default:name in
   match Contract_prover.joined f with
   | [] ->
       let call = "call." ^ name in
       let known = match instance_at name f (sv Lemmas.wv) with Some d -> Lemmas.register_cyclic call d | None -> false in
-      Lemmas.add_assertion name f ~by_logic ~call:(if known then call else name)
+      Lemmas.add_assertion ~source name f ~by_logic ~call:(if known then call else name)
   | contracts ->
       List.iteri
         (fun i g ->
           let part = Printf.sprintf "%s.%d" name (i + 1) in
-          match from (fun _ -> [ name ]) g with Some d when Lemmas.register_cyclic part d -> offer ~by_logic part g | _ -> ())
+          match from (fun _ -> [ name ]) g with Some d when Lemmas.register_cyclic part d -> offer ~by_logic ~source part g | _ -> ())
         contracts
 
 (** Q(w) => @w f by logic, from what was proved or assumed before at w. *)
@@ -127,7 +128,13 @@ let run ?steps ?timeout (goals : Parse.goal list) ~report =
   List.iter
     (fun (g : Parse.goal) ->
       if g.gassume then assume g.gname g.gform
-      else
-        let outcome, cost = measure g.gname (outcome g) in
-        report g outcome cost)
+      else (
+        (* the assertion itself and the earlier assumptions and assertions
+           its by names; no others *)
+        Lemmas.only := Some (g.gname :: g.gusing);
+        let outcome, cost = Fun.protect ~finally:(fun () -> Lemmas.only := None) (fun () -> measure g.gname (outcome g)) in
+        (* one not proved is used by its statement by those that name it,
+           which then do not count as proved (Prove) *)
+        (match outcome with Proved _ -> () | _ -> if Lemmas.find g.gname = None then assume g.gname g.gform);
+        report g outcome cost))
     goals
