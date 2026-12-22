@@ -77,6 +77,37 @@ let try_ f = try Some (f ()) with K.Inapplicable _ -> None
 
 let qs (s : Seq.t) = FS.fold (fun f acc -> match destQ f with Some t -> t :: acc | None -> acc) s.ante []
 
+(** [f] of the sequent of a node, computed once: the search asks the same
+    about a node many times (the last sequent is kept, by identity). *)
+let per_node f =
+  let last = ref None in
+  fun (s : Seq.t) ->
+    match !last with
+    | Some (s', v) when s' == s -> v
+    | _ ->
+        let v = f s in
+        last := Some (s, v);
+        v
+
+(** The known states, in order. *)
+let known_states = per_node (fun s -> List.sort st_cmp (qs s))
+
+(** The frames with a known procedure: @tau &tar == F in the antecedent (the
+    first for tau, as [K.tar_of]). *)
+let frame_procs =
+  per_node (fun (s : Seq.t) ->
+      FS.fold
+        (fun f acc ->
+          match f with
+          | Lab ({ base = Eps; path = [] }, (Cmp (Eq, Num n, LocTar x) | Cmp (Eq, LocTar x, Num n))) when not (List.mem_assoc x acc) -> (x, n) :: acc
+          | _ -> acc)
+        s.ante [])
+
+(** [K.tar_of] and [K.cur_proc], from [frame_procs]. *)
+let tar_of s tau = List.assoc_opt tau (frame_procs s)
+
+let cur_proc s tau = match tar_of s tau with Some id when Program.declared !K.prog id -> Some (Program.find_proc !K.prog id) | _ -> None
+
 (** The word w with tau.w the only state of tau.alpha, for a relation
     without choice and star. *)
 let rec cword (s : Seq.t) (t : st) r =
@@ -99,13 +130,13 @@ let no_reentry : int list ref = ref []
     of G). *)
 let reentry_of (s : Seq.t) (t : st) =
   match K.split_last t with
-  | Some (y, Dollar) -> Option.map (fun (p : proc) -> p.id) (K.cur_proc s y)
+  | Some (y, Dollar) -> Option.map (fun (p : proc) -> p.id) (cur_proc s y)
   | Some (y, L c) -> (
-      match K.cur_proc s y with
+      match cur_proc s y with
       | Some p -> (
           match stmt_at p c with
           | Some (Call (h, _)) ->
-              let rec around (t : st) = (match K.cur_proc s t with Some q -> q.id = h | None -> false) || (match K.split_last t with Some (t', _) -> around t' | None -> false) in
+              let rec around (t : st) = (match cur_proc s t with Some q -> q.id = h | None -> false) || (match K.split_last t with Some (t', _) -> around t' | None -> false) in
               if around y then Some h else None
           | _ -> None)
       | None -> None)
@@ -146,7 +177,7 @@ let note_entered (s : Seq.t) (x : st) it =
   | Some g ->
       let before = match Hashtbl.find_opt entered g with Some (n, _) -> n | None -> 0 in
       if it > before then (
-        let loop = match K.split_last x with Some (y, Dollar) -> ( match K.cur_proc s y with Some q -> q.id = g | None -> false) | _ -> false in
+        let loop = match K.split_last x with Some (y, Dollar) -> ( match cur_proc s y with Some q -> q.id = g | None -> false) | _ -> false in
         Hashtbl.replace entered g (it, loop);
         if !warn_iterations > 0 && before < !warn_iterations && it >= !warn_iterations then
           Warn.report "%s: %s %s entered again %d times: is %s missing?" !assertion
@@ -163,7 +194,7 @@ let reentered (s : Seq.t) (x : st) =
     match path with
     | [] -> false
     | a :: rest -> (
-        let p = K.cur_proc s t in
+        let p = cur_proc s t in
         let stack = match p with Some p -> p.id :: stack | None -> stack in
         let again =
           match (p, a) with
@@ -178,7 +209,7 @@ let reentered (s : Seq.t) (x : st) =
 (** The target states of the succedent, where execution stops: the states
     reached by the words of <w> and exists<w>, and in a rigid formula the
     last state of each base (the earlier ones are values it refers to). *)
-let goal_states (s : Seq.t) =
+let goal_states = per_node @@ fun (s : Seq.t) ->
   let maxima sts =
     let bases = List.sort_uniq compare (List.map (fun (t : st) -> t.base) sts) in
     List.map (fun b -> List.fold_left (fun m (t : st) -> if t.base = b && st_cmp t m > 0 then t else m) (List.find (fun (t : st) -> t.base = b) sts) sts) bases
@@ -233,7 +264,7 @@ let rec has_dia ?(ending = false) f =
   | ExB (_, _, a) | AllB (_, _, a) | Box (_, a) -> has_dia a
   | _ -> false
 
-let hyp_frames (s : Seq.t) =
+let hyp_frames = per_node @@ fun (s : Seq.t) ->
   (* the procedure the antecedent fixes (&tar == G); a hypothesis about
      another procedure than the known one of its frame cannot apply there
      (an instance of [any*] at a frame of another procedure) *)
@@ -242,7 +273,7 @@ let hyp_frames (s : Seq.t) =
     | And (a, b) -> ( match tar_in a with Some n -> Some n | None -> tar_in b)
     | _ -> None
   in
-  let other z a = match (tar_in a, K.tar_of s z) with Some n, Some m -> n <> m | _ -> false in
+  let other z a = match (tar_in a, tar_of s z) with Some n, Some m -> n <> m | _ -> false in
   (* the states the sequent is about, but for its hypotheses: those of its
      rigid formulas, and those the words of its modalities reach from
      their state, on both sides *)
@@ -294,7 +325,7 @@ let childless (s : Seq.t) (rho : st) =
   K.frame_of_return rho <> None
   || Seq.hasQ s rho
      && match K.split_last rho with
-        | Some (tau, L i) -> ( match K.cur_proc s tau with Some p -> K.callee_at p i = None | None -> false)
+        | Some (tau, L i) -> ( match cur_proc s tau with Some p -> K.callee_at p i = None | None -> false)
         | _ -> false
 
 (** Q(rho.a) where rho is a return state or a line that is not a call:
@@ -337,7 +368,7 @@ let not_frame (s : Seq.t) =
   List.sort_uniq compare facts
   |> List.find_map (fun (rho, n) ->
          let f = rigid (Not (eq (LocTar rho) (Num n))) in
-         if FS.mem f s.ante || K.tar_of s rho <> None || not (childless s rho) then None
+         if FS.mem f s.ante || tar_of s rho <> None || not (childless s rho) then None
          else
            try_ (fun () ->
                let a = K.cut s f in
@@ -402,7 +433,7 @@ let rec close_goals (s : Seq.t) : D.t option =
                        (* the entry of a frame with a known procedure (also of
                           unknown code): frame *)
                        match try_ (fun () -> K.step_forward s tau) with
-                       | Some a when K.tar_of s tau <> None -> all_prems s a close_goals
+                       | Some a when tar_of s tau <> None -> all_prems s a close_goals
                        | _ -> None)
                    | Some _ -> None
                    | None ->
@@ -540,7 +571,7 @@ let tar_possible (s : Seq.t) z a =
   match tars_of a with
   | None -> true
   | Some ns -> (
-      match K.tar_of s z with
+      match tar_of s z with
       | Some g -> List.mem g ns
       | None -> FS.exists (fun g -> is_rigid_sf g && (not (isQ g)) && List.mem z (st_occ_sf g)) s.ante)
 
@@ -548,7 +579,7 @@ let tar_possible (s : Seq.t) z a =
     state named by a membership or in a next iteration; and among them the
     goals at such a state, where a contract about the entry of a frame
     whose entry is such a goal is not offered (it would need it). *)
-let hyp_goals (s : Seq.t) =
+let hyp_goals = per_node @@ fun (s : Seq.t) ->
   let goals = goal_states s in
     (* a goal state g below a state variable v with v in t.alpha (alpha not
        #): if alpha is a known word w, the state t.w with the path of g;
@@ -584,14 +615,6 @@ let used : (sf * st) list ref = ref []
 (** [w]L and forall-w-L for known states: adds the instance, with the box and the
     state. *)
 let box_instances (s : Seq.t) =
-  (* the frames with a known procedure (K.tar_of), once per node *)
-  let tars =
-    lazy
-      (FS.fold
-         (fun f acc -> match f with Lab ({ base = Eps; path = [] }, Cmp (Eq, Num n, LocTar x)) when not (List.mem_assoc x acc) -> (x, n) :: acc | _ -> acc)
-         s.ante [])
-  in
-  let hgoals = lazy (hyp_goals s) in
   let rec star = function RStar _ -> true | RSeq (a, b) | RAlt (a, b) -> star a || star b | _ -> false in
   let adds_nothing (p : Seq.t) = FS.subset p.ante s.ante && FS.subset p.succ s.succ in
   let instance f y =
@@ -657,8 +680,7 @@ let box_instances (s : Seq.t) =
                     tau with a known procedure, the first of their
                     procedure on the way from tau (the frames below them
                     are theirs: executing them would not end) *)
-                 let tars = Lazy.force tars in
-                 let tar_of t = List.assoc_opt t tars in
+                 let tar_of = tar_of s in
                  let first (t' : st) =
                    let g = tar_of t' in
                    (* a frame of a procedure that does not reach itself is
@@ -701,18 +723,18 @@ let box_instances (s : Seq.t) =
                    match ante with
                    | Some a when about_entry a ->
                        (* also at a frame entered again (a next iteration) *)
-                       let eg, goals = Lazy.force hgoals in
+                       let eg, goals = hyp_goals s in
                        fun t' -> not (List.mem (t' +/ L 0) eg || (reentry s t' && List.mem (t' +/ L 0) goals))
                    | _ -> fun _ -> true
                  in
-                 (match tars |> List.find_map (fun (t', _) -> if t' <> tau && is_prefix tau t' && Seq.hasQ s t' && first t' && allows t' && entry_ok t' then instance f t' else None) with
+                 (match frame_procs s |> List.find_map (fun (t', _) -> if t' <> tau && is_prefix tau t' && Seq.hasQ s t' && first t' && allows t' && entry_ok t' then instance f t' else None) with
                  | Some a -> Some a
                  | None -> List.find_map (instance f) goal_vars)
              | None ->
                  (* a relation without a star that is not a word (as
                     inner): the known states below tau it leads to, which
                     are finite *)
-                 List.find_map (fun t' -> if t' <> tau && is_prefix tau t' then instance f t' else None) (List.sort st_cmp (qs s)))
+                 List.find_map (fun t' -> if t' <> tau && is_prefix tau t' then instance f t' else None) (known_states s))
          | _ -> None)
 
 (* ------------------------------------------------------------------------- *)
@@ -836,10 +858,10 @@ let unfold_target (s : Seq.t) =
   let known_frame (t : st) =
     (* a line of a frame with a known procedure (its own frame, if a call),
        or a frame with a known procedure *)
-    K.tar_of s t <> None
+    tar_of s t <> None
     ||
     match K.split_last t with
-    | Some (tau, L i) -> ( match K.cur_proc s tau with Some p -> K.callee_at p i = None | None -> false)
+    | Some (tau, L i) -> ( match cur_proc s tau with Some p -> K.callee_at p i = None | None -> false)
     | Some (_, Hash) -> true
     | _ -> false
   in
@@ -866,7 +888,7 @@ let next_step (s : Seq.t) (unroll : st list) : K.app option =
   | Some a -> Some a
   | None ->
   let goals = goal_states s in
-  let states = List.sort st_cmp (qs s) in
+  let states = known_states s in
   let forward =
     List.find_map
       (fun x ->
@@ -903,7 +925,7 @@ let next_step (s : Seq.t) (unroll : st list) : K.app option =
             (* pred-call for x = tau.b+ after a call or repeat in tau.b *)
             match K.split_last x with
             | Some (tau, a) -> (
-                match K.cur_proc s tau with
+                match cur_proc s tau with
                 | Some p -> (
                     let b = match a with Hash -> Dollar | Dollar -> L (n_of p - 2) | L i1 -> L (i1 - 1) in
                     match b with L i when i < 0 -> None | _ -> try_ (fun () -> K.pred_call s tau b))
@@ -921,7 +943,7 @@ let next_step (s : Seq.t) (unroll : st list) : K.app option =
                && (not (Seq.hasQ s (K.next_st s tau i)))
                (* a call whose return is not known (a summarized frame) *)
                && K.return_of s x = None
-               && (match K.cur_proc s tau with Some p -> K.callee_at p i <> None | None -> false) -> (
+               && (match cur_proc s tau with Some p -> K.callee_at p i <> None | None -> false) -> (
             match try_ (fun () -> K.pred_return s tau i) with Some a when List.length a.prems = 1 -> Some a | _ -> None)
         | _ -> None
       in
@@ -939,7 +961,7 @@ let next_step (s : Seq.t) (unroll : st list) : K.app option =
 (** @tau tar = n from a conjunct of a rigid fact, by a cut whose first
     premise closes by re*, arith. *)
 let tar_candidates (s : Seq.t) =
-  let unknown x = if K.tar_of s x = None then Some x else None in
+  let unknown x = if tar_of s x = None then Some x else None in
   FS.fold
     (fun f acc ->
       List.fold_left
@@ -956,7 +978,7 @@ let tar_candidates (s : Seq.t) =
 let next_if (s : Seq.t) (unroll : st list) =
   let goals = goal_states s in
   let return_known = return_known s in
-  List.sort st_cmp (qs s)
+  known_states s
   |> List.find_map (fun x ->
          if
           (List.mem x goals && not (return_known x)) || summarized s unroll x || reentered s x
@@ -1038,7 +1060,7 @@ let rec se (unroll : st list) (s : Seq.t) : D.t option =
               Seq.hasQ s (z +/ L 0) && (not (List.mem z unroll)) && K.return_of s z = None
               (* nor the state after the call z = tau.i in the caller *)
               && (match K.split_last z with Some (tau, L i) -> not (Seq.hasQ s (K.next_st s tau i)) | _ -> true)
-              && match K.cur_proc s z with Some p -> not (Plan.loops p) | None -> false)
+              && match cur_proc s z with Some p -> not (Plan.loops p) | None -> false)
             (hyp_frames s)
         in
         match stuck with
@@ -1116,7 +1138,7 @@ let rec se (unroll : st list) (s : Seq.t) : D.t option =
         FS.elements s.succ
         |> List.find_map (function
              | Lab (tau, (Dia (r, _) | ExB (r, _, _))) as f when (not (isQ f)) && cword s tau r = None -> (
-                 let below = List.filter (fun t' -> t' <> tau && is_prefix tau t') (List.sort st_cmp (qs s)) in
+                 let below = List.filter (fun t' -> t' <> tau && is_prefix tau t') (known_states s) in
                  (* the conjuncts of the instance, each executed *)
                  let rec split (s : Seq.t) =
                    match FS.elements s.succ |> List.find_opt (function Lab (_, And _) as g -> K.nonrigid g | _ -> false) with
