@@ -58,14 +58,17 @@ treated like a refusal:
   than there is, and counts the cash. Money that is not taken is drawn back.
 
 ```qda
-assume debitPositive: &tar == DEBIT -> exists<0> entry.
-  [#](booking_id -> 0 < @entry amount);
+assume debitPositive:
+  &tar == DEBIT -> exists<0> entry.
+    [#](booking_id -> 0 < @entry amount);
 
-assume dispenseCash: &tar == DISPENSE -> exists<0> entry.
-  [#](!error -> @entry amount <= @entry cash && cash == @entry cash - @entry amount);
+assume dispenseCash:
+  &tar == DISPENSE -> exists<0> entry.
+    [#](!error -> @entry amount <= @entry cash && cash == @entry cash - @entry amount);
 
-assume errorNoDispense: &tar == DISPENSE -> exists<0> entry.
-  [#]( error -> cash == @entry cash);
+assume errorNoDispense:
+  &tar == DISPENSE -> exists<0> entry.
+    [#]( error -> cash == @entry cash);
 ```
 
 The bank and the hardware do only what they are called for: none of them calls
@@ -76,7 +79,8 @@ define ApiCall := &tar == READ_CARD    || &tar == READ_PIN   || &tar == CHECK_PI
                || &tar == READ_AMOUNT  || &tar == DEBIT      || &tar == DISPENSE
                || &tar == CANCEL_DEBIT || &tar == EJECT_CARD;
 
-assume noCallback: ApiCall -> [any.any*](!ApiCall);
+assume noCallback:
+  ApiCall -> [any.any*](!ApiCall);
 ```
 
 ## 1. The PIN
@@ -85,52 +89,74 @@ assume noCallback: ApiCall -> [any.any*](!ApiCall);
 in this session uses that card number.
 
 ```qda
-assert checkInsertedCard: &tar == ATM -> here session. (<inner.any*>(&tar == CHECK_PIN)
-  -> <inner.any*>(&tar == READ_CARD && exists<#> afterReading.
-       @session ([inner.any*](&tar == CHECK_PIN
-         -> <0>card_number == @afterReading card_number))));
+assert checkInsertedCard by debitPositive, dispenseCash, errorNoDispense, noCallback:
+  &tar == ATM -> here session. (<inner.any*>(&tar == CHECK_PIN)
+    -> <inner.any*>(&tar == READ_CARD && exists<#> afterReading.
+         @session ([inner.any*](&tar == CHECK_PIN
+           -> <0>card_number == @afterReading card_number))));
 ```
 
-(1b) In every attempt, only the PIN just entered is checked.
+(1b) In every attempt, only the PIN just entered is checked. A helper: by
+`noCallback`, nothing below the calls of an attempt is an API call.
 
 ```qda
-assert checkEnteredPin: &tar == AUTHENTICATE -> here attempt. (<inner.any*>(&tar == CHECK_PIN)
-  -> <inner.any*>(&tar == READ_PIN && exists<#> afterReading.
-       @attempt ([inner.any*](&tar == CHECK_PIN -> <0>pin == @afterReading pin))));
+assert attemptNoCallback by noCallback:
+  &tar == AUTHENTICATE -> [inner.any.any*]!ApiCall;
+
+assert checkEnteredPin by noCallback, attemptNoCallback:
+  &tar == AUTHENTICATE -> here attempt. (<inner.any*>(&tar == CHECK_PIN)
+    -> <inner.any*>(&tar == READ_PIN && exists<#> afterReading.
+         @attempt ([inner.any*](&tar == CHECK_PIN -> <0>pin == @afterReading pin))));
 ```
 
 (1c) Before the bank accepted a PIN, nothing is debited and nothing is paid
-out.
+out. Helpers: `AUTHENTICATE` withdraws nothing and reports a valid PIN only
+if the bank accepted one, and `WITHDRAW_CHECKED` withdraws nothing after a
+wrong PIN.
 
 ```qda
-assert pinBeforeWithdrawal: &tar == ATM
-  -> (<inner.any*>(&tar == DEBIT || &tar == DISPENSE) -> PinAccepted);
+define Withdrawal := &tar == READ_CARD || &tar == READ_AMOUNT || &tar == DEBIT
+  || &tar == DISPENSE || &tar == CANCEL_DEBIT || &tar == EJECT_CARD;
+
+assert authNoWithdrawal by noCallback:
+  &tar == AUTHENTICATE -> [any*]!Withdrawal;
+assert validByBank by noCallback:
+  &tar == AUTHENTICATE
+    -> (<#>!error -> <any*>(&tar == CHECK_PIN && <#>!error));
+assert withdrawNeedsPin by debitPositive, dispenseCash, errorNoDispense, noCallback:
+  &tar == WITHDRAW_CHECKED && <0>pin_error
+    -> [inner.any*]!Withdrawal;
+
+assert pinBeforeWithdrawal by debitPositive, dispenseCash, errorNoDispense, noCallback,
+    authNoWithdrawal, validByBank, withdrawNeedsPin:
+  &tar == ATM
+    -> (<inner.any*>(&tar == DEBIT || &tar == DISPENSE) -> PinAccepted);
 ```
 
-(1d) Prevent PIN guessing: the bank is asked at most three times (of any four
-calls, two are the same).
+(1d) Prevent PIN guessing: the bank is asked at most three times, at line 2
+of the first, second or third attempt of the `AUTHENTICATE` called at line 2.
 
 ```qda
-assert atMostThreeChecks: &tar == ATM
-  -> forall[inner.any*] a. forall[inner.any*] b. forall[inner.any*] c. forall[inner.any*] d.
-  (@a &tar == CHECK_PIN && @b &tar == CHECK_PIN && @c &tar == CHECK_PIN && @d &tar == CHECK_PIN
-    -> @a &state == b || @a &state == c || @a &state == d
-    || @b &state == c || @b &state == d || @c &state == d);
+assert atMostThreeChecks by noCallback:
+  &tar == ATM -> forall[inner.any*] check.
+    (@check &tar == CHECK_PIN -> <2.(eps | $ | $.$).2>&state == check);
 ```
 
 (1e) Only `AUTHENTICATE` reads and checks PINs: the other procedures do not.
 
 ```qda
-assert pinOnlyInAuthenticate: &tar == ATM || &tar == WITHDRAW_CHECKED || &tar == DISPENSE_CHECKED
-  -> [inner](&tar != READ_PIN && &tar != CHECK_PIN);
+assert pinOnlyInAuthenticate by debitPositive, dispenseCash, errorNoDispense, noCallback:
+  &tar == ATM || &tar == WITHDRAW_CHECKED || &tar == DISPENSE_CHECKED
+    -> [inner](&tar != READ_PIN && &tar != CHECK_PIN);
 ```
 
 (1f) `AUTHENTICATE` reports a valid PIN only if the bank accepted one in one
 of its attempts.
 
 ```qda
-assert validOnlyByBank: &tar == AUTHENTICATE
-  -> (<#>!error -> <$*.inner>(&tar == CHECK_PIN && <#>!error));
+assert validOnlyByBank by noCallback:
+  &tar == AUTHENTICATE
+    -> (<#>!error -> <$*.inner>(&tar == CHECK_PIN && <#>!error));
 ```
 
 ## 2. The card
@@ -140,16 +166,18 @@ otherwise, a thief could insert it again and again to guess the PIN. Before
 the first PIN is checked, the customer may still cancel.
 
 ```qda
-assert keepAfterWrongPin: &tar == ATM
-  -> (<inner.any*>(&tar == CHECK_PIN) && <inner.any*>(&tar == EJECT_CARD)
-    -> PinAccepted);
+assert keepAfterWrongPin by debitPositive, dispenseCash, errorNoDispense, noCallback:
+  &tar == ATM
+    -> (<inner.any*>(&tar == CHECK_PIN) && <inner.any*>(&tar == EJECT_CARD)
+      -> PinAccepted);
 ```
 
 (2b) Money is paid out only after the card was taken, so that it is not
 forgotten, and nobody else gets the money if the customer has left.
 
 ```qda
-assert cardBeforePayout: &tar == ATM -> (<inner.any*>(&tar == DISPENSE) -> CardTaken);
+assert cardBeforePayout by debitPositive, dispenseCash, errorNoDispense, noCallback:
+  &tar == ATM -> (<inner.any*>(&tar == DISPENSE) -> CardTaken);
 ```
 
 ## 3. The debit and the payout
@@ -157,66 +185,111 @@ assert cardBeforePayout: &tar == ATM -> (<inner.any*>(&tar == DISPENSE) -> CardT
 (3a) Only the card inserted is debited.
 
 ```qda
-assert debitInsertedCard: &tar == ATM -> here session. (<inner.any*>(&tar == DEBIT)
-  -> <inner.any*>(&tar == READ_CARD && exists<#> afterReading.
-       @session ([inner.any*](&tar == DEBIT
-         -> <0>card_number == @afterReading card_number))));
+assert debitInsertedCard by debitPositive, dispenseCash, errorNoDispense, noCallback:
+  &tar == ATM -> here session. (<inner.any*>(&tar == DEBIT)
+    -> <inner.any*>(&tar == READ_CARD && exists<#> afterReading.
+         @session ([inner.any*](&tar == DEBIT
+           -> <0>card_number == @afterReading card_number))));
 ```
 
 (3b) The card is debited only by the amount entered.
 
 ```qda
-assert debitEnteredAmount: &tar == ATM -> here session. (<inner.any*>(&tar == DEBIT)
-  -> <inner.any*>(&tar == READ_AMOUNT && exists<#> afterReading.
-       @session ([inner.any*](&tar == DEBIT -> <0>amount == @afterReading amount))));
+assert debitEnteredAmount by debitPositive, dispenseCash, errorNoDispense, noCallback:
+  &tar == ATM -> here session. (<inner.any*>(&tar == DEBIT)
+    -> <inner.any*>(&tar == READ_AMOUNT && exists<#> afterReading.
+         @session ([inner.any*](&tar == DEBIT -> <0>amount == @afterReading amount))));
 ```
 
 (3c) Money is paid out only after the bank booked the debit.
 
 ```qda
-assert debitBeforePayout: &tar == ATM -> (<inner.any*>(&tar == DISPENSE) -> Booked);
+assert debitBeforePayout by debitPositive, dispenseCash, errorNoDispense, noCallback:
+  &tar == ATM -> (<inner.any*>(&tar == DISPENSE) -> Booked);
 ```
 
 (3d) Only the amount debited is paid out.
 
 ```qda
-assert payoutDebitedAmount: &tar == ATM -> here session. (<inner.any*>(&tar == DISPENSE)
-  -> <inner.any*>(&tar == DEBIT && exists<0> atDebit.
-       @session ([inner.any*](&tar == DISPENSE -> <0>amount == @atDebit amount))));
+assert payoutDebitedAmount by debitPositive, dispenseCash, errorNoDispense, noCallback:
+  &tar == ATM -> here session. (<inner.any*>(&tar == DISPENSE)
+    -> <inner.any*>(&tar == DEBIT && exists<0> atDebit.
+         @session ([inner.any*](&tar == DISPENSE -> <0>amount == @atDebit amount))));
 ```
 
 (3e) A debit is cancelled only if nothing is paid out.
 
 ```qda
-assert cancelWithoutPayout: &tar == ATM -> (Cancelled -> !Paid);
+assert cancelWithoutPayout by debitPositive, dispenseCash, errorNoDispense, noCallback:
+  &tar == ATM -> (Cancelled -> !Paid);
 ```
 
 (3f) Only the debit of this customer is cancelled.
 
 ```qda
-assert cancelOwnBooking: &tar == ATM -> here session. (<inner.any*>(&tar == CANCEL_DEBIT)
-  -> <inner.any*>(&tar == DEBIT && exists<#> afterDebit.
-       @session ([inner.any*](&tar == CANCEL_DEBIT
-         -> <0>booking_id == @afterDebit booking_id))));
+assert cancelOwnBooking by debitPositive, dispenseCash, errorNoDispense, noCallback:
+  &tar == ATM -> here session. (<inner.any*>(&tar == CANCEL_DEBIT)
+    -> <inner.any*>(&tar == DEBIT && exists<#> afterDebit.
+         @session ([inner.any*](&tar == CANCEL_DEBIT
+           -> <0>booking_id == @afterDebit booking_id))));
 ```
 
 (3g) Nothing happens twice. So there is only one card and one amount, and a
 card that was not taken in time is not ejected again for somebody else.
+Helpers: `WITHDRAW_CHECKED` and `DISPENSE_CHECKED` read no card or PIN and
+do each of these at most once (and `AUTHENTICATE` none, see (1c)).
 
 ```qda
-assert oneCard:   &tar == ATM -> AtMostOnce(inner.any*, &tar == READ_CARD);
-assert oneEject:  &tar == ATM -> AtMostOnce(inner.any*, &tar == EJECT_CARD);
-assert oneAmount: &tar == ATM -> AtMostOnce(inner.any*, &tar == READ_AMOUNT);
-assert oneDebit:  &tar == ATM -> AtMostOnce(inner.any*, &tar == DEBIT);
-assert onePayout: &tar == ATM -> AtMostOnce(inner.any*, &tar == DISPENSE);
-assert oneCancel: &tar == ATM -> AtMostOnce(inner.any*, &tar == CANCEL_DEBIT);
+define PinCall := &tar == READ_CARD || &tar == READ_PIN || &tar == CHECK_PIN;
+
+assert withdrawNoPin by debitPositive, dispenseCash, errorNoDispense, noCallback:
+  &tar == WITHDRAW_CHECKED -> [any*]!PinCall;
+assert withdrawOnce by debitPositive, dispenseCash, errorNoDispense, noCallback:
+  &tar == WITHDRAW_CHECKED
+    -> AtMostOnce(any*, &tar == READ_AMOUNT) && AtMostOnce(any*, &tar == DEBIT)
+    && AtMostOnce(any*, &tar == DISPENSE) && AtMostOnce(any*, &tar == CANCEL_DEBIT)
+    && AtMostOnce(any*, &tar == EJECT_CARD);
+assert dispenseNoOther by dispenseCash, errorNoDispense, noCallback:
+  &tar == DISPENSE_CHECKED
+    -> [any*](!PinCall && (Withdrawal -> &tar == DISPENSE));
+assert dispenseOnce by dispenseCash, errorNoDispense, noCallback:
+  &tar == DISPENSE_CHECKED -> AtMostOnce(any*, &tar == DISPENSE);
+
+assert oneCard by noCallback, authNoWithdrawal, withdrawNoPin:
+  &tar == ATM -> AtMostOnce(inner.any*, &tar == READ_CARD);
+assert oneEject by noCallback, authNoWithdrawal, withdrawOnce:
+  &tar == ATM -> AtMostOnce(inner.any*, &tar == EJECT_CARD);
+assert oneAmount by noCallback, authNoWithdrawal, withdrawOnce:
+  &tar == ATM -> AtMostOnce(inner.any*, &tar == READ_AMOUNT);
+assert oneDebit by noCallback, authNoWithdrawal, withdrawOnce:
+  &tar == ATM -> AtMostOnce(inner.any*, &tar == DEBIT);
+assert onePayout by noCallback, authNoWithdrawal, withdrawOnce:
+  &tar == ATM -> AtMostOnce(inner.any*, &tar == DISPENSE);
+assert oneCancel by noCallback, authNoWithdrawal, withdrawOnce:
+  &tar == ATM -> AtMostOnce(inner.any*, &tar == CANCEL_DEBIT);
 ```
 
 (3h) At the end, the account is settled: the customer got the money if and
-only if the debit stands.
+only if the debit stands. Helpers: in `WITHDRAW_CHECKED` and then in the
+session, a payout comes only with a standing debit, and a debit is paid out
+or cancelled, unless `WITHDRAW_CHECKED` does not return (`[#]FALSE`).
 
 ```qda
-assert accountSettled: &tar == ATM -> (<$>TRUE -> (Paid <-> Booked && !Cancelled));
+assert withdrawPaidBooked by noCallback:
+  &tar == WITHDRAW_CHECKED
+    -> (Paid -> Booked && !Cancelled);
+assert withdrawBookedSettled by noCallback:
+  &tar == WITHDRAW_CHECKED
+    -> (Booked -> Paid || Cancelled || [#]FALSE);
+
+assert paidBooked by noCallback, authNoWithdrawal, withdrawPaidBooked:
+  &tar == ATM -> (Paid -> Booked && !Cancelled);
+assert bookedSettled by noCallback, authNoWithdrawal, withdrawBookedSettled:
+  &tar == ATM
+    -> (<$>TRUE -> (Booked && !Cancelled -> Paid));
+
+assert accountSettled by paidBooked, bookedSettled:
+  &tar == ATM -> (<$>TRUE -> (Paid <-> Booked && !Cancelled));
 ```
 
 ## 4. The cash in the machine
@@ -224,38 +297,57 @@ assert accountSettled: &tar == ATM -> (<$>TRUE -> (Paid <-> Booked && !Cancelled
 (4a) The amount paid out is positive and covered by the cash.
 
 ```qda
-assert payoutCovered: &tar == ATM -> [inner.any*](&tar == DISPENSE -> exists<0> entry.
-  [#](!error -> 0 < @entry amount && @entry amount <= @entry cash));
+assert payoutCovered by debitPositive, dispenseCash, errorNoDispense, noCallback:
+  &tar == ATM -> [inner.any*](&tar == DISPENSE -> exists<0> entry.
+    [#](!error -> 0 < @entry amount && @entry amount <= @entry cash));
 ```
 
 (4b) The cash given to the hardware is the cash that was there before this
 customer.
 
 ```qda
-assert cashPassedUnchanged: &tar == ATM -> here session. exists<0> start.
-  @session ([inner.any*](&tar == DISPENSE -> <0>cash == @start cash));
+assert cashPassedUnchanged by debitPositive, dispenseCash, errorNoDispense, noCallback:
+  &tar == ATM -> here session. exists<0> start.
+    @session ([inner.any*](&tar == DISPENSE -> <0>cash == @start cash));
 ```
 
 (4c) After a customer, the cash is less by exactly what was paid out.
 
 ```qda
-assert cashReducedByPayout: &tar == ATM -> here session. exists<0> start.
-  (Paid -> <inner.any*>(&tar == DISPENSE && exists<0> entry.
-             @session ([$]cash == @start cash - @entry amount)))
-  && (!Paid -> [$]cash == @start cash);
+assert cashReducedByPayout by debitPositive, dispenseCash, errorNoDispense, noCallback:
+  &tar == ATM -> here session. exists<0> start.
+    (Paid -> <inner.any*>(&tar == DISPENSE && exists<0> entry.
+               @session ([$]cash == @start cash - @entry amount)))
+    && (!Paid -> [$]cash == @start cash);
 ```
 
 (4d) The cash never becomes negative, for this and all later customers.
 
 ```qda
-assert cashNotNegative: &tar == ATM && <0>(0 <= cash) -> [$*](<0>(0 <= cash));
+assert cashNotNegative by debitPositive, dispenseCash, errorNoDispense, noCallback:
+  &tar == ATM && <0>(0 <= cash) -> [$*](<0>(0 <= cash));
 ```
 
-(4e) No customer gets more than the cash loaded at the start.
+(4e) No customer gets more than the cash loaded at the start. Helpers: the
+cash never rises, and in every session the payout is at most the cash at
+its start.
 
 ```qda
-assert fillLimit: &tar == ATM -> exists<0> start.
-  [$*][inner.any*](&tar == DISPENSE && <#>!error -> <0>(amount <= @start cash));
+assert cashNotIncreasing by debitPositive, dispenseCash, errorNoDispense, noCallback:
+  &tar == ATM
+    -> exists<0> start. [$*](<0>(cash <= @start cash));
+assert sessionPayoutLimit by debitPositive, dispenseCash, errorNoDispense, noCallback:
+  &tar == ATM -> exists<0> sessionStart.
+    [inner.any*](&tar == DISPENSE && <#>!error -> <0>(amount <= @sessionStart cash));
+assert iterationsAtm by noCallback:
+  &tar == ATM -> [$*]&tar == ATM;
+assert sessionsPayoutLimit by sessionPayoutLimit, iterationsAtm:
+  &tar == ATM -> [$*](exists<0> sessionStart.
+    [inner.any*](&tar == DISPENSE && <#>!error -> <0>(amount <= @sessionStart cash)));
+
+assert fillLimit by noCallback, cashNotIncreasing, sessionsPayoutLimit:
+  &tar == ATM -> exists<0> start.
+    [$*][inner.any*](&tar == DISPENSE && <#>!error -> <0>(amount <= @start cash));
 ```
 
 ## 5. The secrecy of the PIN
@@ -267,8 +359,9 @@ nor by what `AUTHENTICATE` returns or hands on to the next attempt.
 call has an entry, `<0>TRUE`, the other lines have none.)
 
 ```qda
-assert pinOnlyToBank: &tar == AUTHENTICATE
-  -> [inner](<0>TRUE -> &tar == READ_PIN || &tar == CHECK_PIN);
+assert pinOnlyToBank by noCallback:
+  &tar == AUTHENTICATE
+    -> [inner](<0>TRUE -> &tar == READ_PIN || &tar == CHECK_PIN);
 ```
 
 (5b) `AUTHENTICATE` hands on only the answer of the bank and the attempts
@@ -280,20 +373,22 @@ define AnswerHandedOn(afterCheck, entry) := tries == @entry tries - 1
     && card_number[k] == @entry card_number[k]
     && (k != 0 -> tries[k] == @entry tries[k]);
 
-assert onlyAnswerHandedOn: &tar == AUTHENTICATE -> here attempt. exists<0> entry.
-  [inner](&tar == CHECK_PIN -> forall[#] afterCheck.
-    @attempt ([$]AnswerHandedOn(afterCheck, entry)
-      && ([$]FALSE -> [#]AnswerHandedOn(afterCheck, entry))));
+assert onlyAnswerHandedOn by noCallback:
+  &tar == AUTHENTICATE -> here attempt. exists<0> entry.
+    [inner](&tar == CHECK_PIN -> forall[#] afterCheck.
+      @attempt ([$]AnswerHandedOn(afterCheck, entry)
+        && ([$]FALSE -> [#]AnswerHandedOn(afterCheck, entry))));
 ```
 
 (5c) If the bank was not asked, only the timeout of `READ_PIN` is handed on.
 
 ```qda
-assert onlyTimeoutHandedOn: &tar == AUTHENTICATE && [inner]&tar != CHECK_PIN && <#>TRUE
-  -> here attempt. exists<0> entry.
-  <inner>(&tar == READ_PIN && <#>timeout && exists<#> afterReading.
-    @attempt ([#]forall k. error[k] == @afterReading timeout[k]
-      && tries[k] == @entry tries[k] && card_number[k] == @entry card_number[k]));
+assert onlyTimeoutHandedOn by noCallback:
+  &tar == AUTHENTICATE && [inner]&tar != CHECK_PIN && <#>TRUE
+    -> here attempt. exists<0> entry.
+    <inner>(&tar == READ_PIN && <#>timeout && exists<#> afterReading.
+      @attempt ([#]forall k. error[k] == @afterReading timeout[k]
+        && tries[k] == @entry tries[k] && card_number[k] == @entry card_number[k]));
 ```
 
 ## 6. The machine as a whole
@@ -304,12 +399,14 @@ debited, paid out or passed on in another way.
 ```qda
 define Helper := &tar == AUTHENTICATE || &tar == WITHDRAW_CHECKED
               || &tar == DISPENSE_CHECKED;
-assert onlyKnownCalls: &tar == ATM || Helper -> [inner](<0>TRUE -> Helper || ApiCall);
+assert onlyKnownCalls by noCallback:
+  &tar == ATM || Helper -> [inner](<0>TRUE -> Helper || ApiCall);
 ```
 
 (6b) The machine never stops, not even in the middle: if the bank and the
 hardware answer every call for this customer, then the next one comes.
 
 ```qda
-assert everyCustomerServed: &tar == ATM -> ([inner.any*](ApiCall -> <#>TRUE) -> <$>TRUE);
+assert everyCustomerServed by noCallback:
+  &tar == ATM -> ([inner.any*](ApiCall -> <#>TRUE) -> <$>TRUE);
 ```
