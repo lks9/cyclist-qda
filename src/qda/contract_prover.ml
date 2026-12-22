@@ -401,7 +401,7 @@ let contracts_of (f : form) =
     | _ -> [ None ]
   in
   let all = List.concat_map one (conjs f) in
-  let simple (n, a, _) = (Program.declared !K.prog n || List.mem_assoc n !edges) && List.for_all (function Cmp (Eq, (Tar | Num _), (Tar | Num _)) | Dia (RLet (L 0), _) | Box _ -> true | _ -> false) (conjs a) in
+  let simple (n, a, _) = (Program.declared !K.prog n || Program.is_extern !K.prog n || List.mem_assoc n !edges) && List.for_all (function Cmp (Eq, (Tar | Num _), (Tar | Num _)) | Dia (RLet (L 0), _) | Box _ -> true | _ -> false) (conjs a) in
   if List.for_all (function Some c -> simple c | None -> false) all then Some (List.map Option.get all) else None
 
 (** The ways from p to the next frame of the procedure [target], read off the

@@ -533,8 +533,15 @@ let callee_at (p : proc) i = match stmt_at p i with Some (Call (g, _)) -> Some g
     end), tar at a call, tar-rep at tau.$. *)
 let step_forward (s : Seq.t) (x : st) =
   if not (Seq.hasQ s x) then fail "step: Q(%s) missing" (string_of_st x);
+  (* a call to g at a frame known to be of another procedure: tar first,
+     which refutes it *)
+  let other n =
+    match split_last x with
+    | Some (tau, L i) -> ( match Option.bind (cur_proc s tau) (fun p -> callee_at p i) with Some g -> g <> n | None -> false)
+    | _ -> false
+  in
   match tar_of s x with
-  | Some _ when not (Seq.hasQ s (x +/ L 0)) -> expand s "frame" [ mkQ (x +/ L 0) ]
+  | Some n when (not (Seq.hasQ s (x +/ L 0))) && not (other n) -> expand s "frame" [ mkQ (x +/ L 0) ]
   | _ -> (
       match split_last x with
       | None -> fail "step: root"
