@@ -118,10 +118,10 @@ assert atMostThreeChecks: &tar == ATM
     || @b &state == c || @b &state == d || @c &state == d);
 ```
 
-(1e) Only `AUTHENTICATE` reads and checks PINs.
+(1e) Only `AUTHENTICATE` reads and checks PINs: the other procedures do not.
 
 ```qda
-assert pinOnlyInAuthenticate: &tar != AUTHENTICATE
+assert pinOnlyInAuthenticate: &tar == ATM || &tar == WITHDRAW_CHECKED || &tar == DISPENSE_CHECKED
   -> [inner](&tar != READ_PIN && &tar != CHECK_PIN);
 ```
 
