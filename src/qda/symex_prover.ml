@@ -620,8 +620,16 @@ let used : (sf * st) list ref = ref []
 let box_instances (s : Seq.t) =
   let rec star = function RStar _ -> true | RSeq (a, b) | RAlt (a, b) -> star a || star b | _ -> false in
   let adds_nothing (p : Seq.t) = FS.subset p.ante s.ante && FS.subset p.succ s.succ in
+  (* the instance is known: it would add nothing, so the membership need
+     not be derived ([K.witness_l] adds only the instance) *)
+  let known f y =
+    match f with
+    | Lab (_, Box (_, phi)) -> FS.mem (norm_sf (Lab (y, phi))) s.ante
+    | Lab (tau, AllB (_, sg, phi)) -> FS.mem (norm_sf (Lab (tau, subst_form ~st:[ (sg, y) ] phi))) s.ante
+    | _ -> false
+  in
   let instance f y =
-    if List.mem (f, y) !used then None
+    if List.mem (f, y) !used || known f y then None
     else
       match try_ (fun () -> K.witness_l s f y) with
       | Some a when not (List.exists (fun (p, _, _) -> adds_nothing p) a.prems) -> Some (a, (f, y))
