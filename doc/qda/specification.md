@@ -371,7 +371,12 @@ options --steps 220000 --unroll 5;
 
 File-level options are included in the file's verification checksum and are
 printed in the output (`options: ...`). See
-`examples/qda/libraries/negative/adt_wrongrely.qda.md`.
+`examples/qda/libraries/negative/adt_wrongrely.qda.md`. A file may also give
+`--jobs`. A word `$NAME` is the value of the environment variable `NAME`
+(nothing if it is not set; no shell is run): `options $QDA_PARALLEL;`
+in `examples/qda/interactive/atm.qda.md` proves its assertions in parallel
+when the test suite sets `QDA_PARALLEL="--jobs N"`, and one by one
+otherwise.
 
 ---
 

@@ -10,6 +10,7 @@ the one before.
 
 ```qda
 program "atm.repeat";
+options $QDA_PARALLEL;
 ```
 
 ## Vocabulary

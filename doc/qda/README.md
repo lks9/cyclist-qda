@@ -57,8 +57,8 @@ Verifying a program against a QDA specification has three parts:
                      ▼
         ┌─────────────────────────┐
         │  1. Planning            │  Reads off the calls, variants and
-        │     (Plan)              │  body specifications
-        └────────────┬────────────┘
+        │     (Plan, Prove)       │  body specifications; hands out
+        └────────────┬────────────┘  the assertions
                      │  call structure & variants
                      ▼
         ┌─────────────────────────┐
@@ -73,16 +73,18 @@ Verifying a program against a QDA specification has three parts:
         └─────────────────────────┘
 ```
 
-1. **Planning (`Plan`):** Reads off the program which procedures call each other
-   and which terms may decrease (from the exit conditions and from variant
-   assertions), so that the cyclic prover never reads the program itself.
-2. **Cyclic Reasoning (`Assertion_prover`):** The assertions are proved in the
-   order of the file. Instead of reasoning about code and induction at the
-   same time, the cyclic prover handles all high-level logic (loop induction,
-   recursion, and termination) on its own. Whenever it reaches a point that
-   depends on the actual program code (like what one iteration of a loop
-   does), it leaves that check as a small, cycle-free subgoal called a *basic
-   dependent assertion* (Grätz 2025).
+1. **Planning (`Plan`, `Prove`):** `Plan` reads off the program which
+   procedures call each other and which terms may decrease (from the exit
+   conditions and from variant assertions), so that the cyclic prover never
+   reads the program itself. `Prove` hands each assertion to the provers, with
+   the assumptions and assertions it names, in the order of the file or in
+   parallel jobs (`--jobs`), and decides the verdict.
+2. **Cyclic Reasoning (`Assertion_prover`):** Instead of reasoning about code
+   and induction at the same time, the cyclic prover handles all high-level
+   logic (loop induction, recursion, and termination) on its own. Whenever it
+   reaches a point that depends on the actual program code (like what one
+   iteration of a loop does), it leaves that check as a small, cycle-free
+   subgoal called a *basic dependent assertion* (Grätz 2025).
 3. **Symbolic Execution (`Symex_prover`):** Each basic dependent assertion is
    handled by forward symbolic execution, which steps through program states
    and explores branches. Expressions are evaluated backward along
@@ -116,8 +118,8 @@ valid.
 | `Basic_assertions` | Basic dependent assertions: chooses formulas and contracts for `Symex_prover`. |
 | `Iteration_prover` | Proves invariants and other assertions about iterations or nested calls. |
 | `Contract_prover` | Proves contracts of loops and recursive procedures. |
-| `Assertion_prover` | Proves the assertions of a file: tries logic alone, the two provers above, or one question to `Symex_prover`. |
-| `Prove` | Implements the `prove` and `rules` CLI subcommands. |
+| `Assertion_prover` | Proof steps for an assertion: by logic alone, its contract instances and parts, and its root form. |
+| `Prove` | Implements the `prove` and `rules` CLI subcommands: the order of the attempts (logic alone, the two provers above, or one question to `Symex_prover`), the assertions of a file in order or in jobs, and the verdict. |
 | `Run` | Implements the `run` CLI subcommand using `Exec`. |
 
 ### Trusted Kernel & Soundness

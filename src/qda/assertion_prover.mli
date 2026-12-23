@@ -1,23 +1,15 @@
-(** Proves the assertions of a file. Each is proved by the first of these that
-    succeeds (doc/qda/strategy.md): by logic from the assertions before it
-    ([Cyclic_tableau] without the program); as a contract of a loop or recursion ([Contract_prover]); then, if
-    it is about iterations, by [Iteration_prover], or else as one question to
-    [Symex_prover] ([Basic_assertions]). *)
+(** The proof steps for an assertion, without a search of their own: its
+    proof by logic from the assertions before it ([Cyclic_tableau] without
+    the program), and what makes a proved or assumed assertion usable (its
+    contract instances and parts, and the root form). Which attempt comes
+    when is decided by [Prove] (doc/qda/strategy.md). *)
 
-type outcome = Proved of Deriv.t | Failed | Timed_out of string list  (** where it was stopped *)
+(** Q(w) => @w f by logic, from what was proved or assumed before at w. *)
+val by_logic : Ast.form -> Deriv.t option
 
-(** What an assertion cost: its time, steps and solver units, and the limits it
-    hit (option, times). *)
-type cost = { time : float; steps : int; rlimit : int; hit : (string * int) list }
+(** After a proof [d] of Q(w) => @w f: f can be used from now on, and the
+    derivation of => @eps f. [by_logic]: [d] is a proof by logic. *)
+val accept : string -> Ast.form -> by_logic:bool -> Deriv.t -> Deriv.t option
 
-(** The file is read from top to bottom: each assertion uses the assumptions
-    and assertions before it that it names (by their statement, also one not
-    proved). [report] gets each with its outcome (the
-    derivation for the root, if proved). [steps], [timeout]: the budget of an
-    assertion (--steps, --timeout), [Smt.step] and seconds. *)
-val run : ?steps:int -> ?timeout:float -> Parse.goal list -> report:(Parse.goal -> outcome -> cost -> unit) -> unit
-
-(** Where the proof is now, for the report of one that is stopped: the most
-    frames that symbolic execution entered again per procedure, the limits hit,
-    and the goal it was at. *)
-val progress : unit -> string list
+(** f is assumed: from now on it can be used, without a proof. *)
+val assume : string -> Ast.form -> unit

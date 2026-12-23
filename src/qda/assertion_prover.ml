@@ -1,5 +1,4 @@
-(* The order of the attempts, and the run over the assertions of a file (see
-   assertion_prover.mli). *)
+(* The proof steps for an assertion (see assertion_prover.mli). *)
 
 open Ast
 open Proof_helpers
@@ -64,77 +63,16 @@ let by_logic =
       let here (_, proc) = match (proc, K.tar_of s (sv Lemmas.wv)) with Some p, Some q -> p = q | _ -> true in
       List.map fst (List.filter here (Lemmas.assertions ())))
 
-(** Q(w) => @w f with the program. *)
-let by_program name (f : form) =
-  if !K.prog.procs = [] && !K.prog.externs = [] then None
-  else
-    (* a variant assertion is about one iteration or call *)
-    (if Plan.is_variant f then None else Contract_prover.prove name f) |? fun () ->
-    if Iteration_prover.has_iterations f then Iteration_prover.prove f else Basic_assertions.question (Lemmas.general f)
-
-(** f for any frame, which makes it usable for the next assertions, and then for
-    the root: => @eps f. *)
-let prove name (f : form) : D.t option =
-  let logic = by_logic f in
-  match logic |? fun () -> by_program name f with
-  | Some d when Lemmas.register_cyclic name d ->
-      offer ~by_logic:(logic <> None) name f;
-      let root = Seq.mk [] [ Lab (eps, f) ] in
-      step_by root K.root (fun p -> Lemmas.apply p name [ (Lemmas.wv, eps) ] (function [] -> Some [] | _ -> None))
-  | _ -> None
+(** After a proof [d] of Q(w) => @w f: f can be used from now on (its
+    lemma, contracts and parts), and => @eps f, the root form. [by_logic]:
+    [d] is a proof by logic from other assertions. *)
+let accept name (f : form) ~by_logic (d : D.t) : D.t option =
+  if not (Lemmas.register_cyclic name d) then None
+  else (
+    offer ~by_logic name f;
+    let root = Seq.mk [] [ Lab (eps, f) ] in
+    step_by root K.root (fun p -> Lemmas.apply p name [ (Lemmas.wv, eps) ] (function [] -> Some [] | _ -> None)))
 
 let assume name (f : form) =
   Lemmas.register name (Lemmas.general f) Assumed;
   offer name f
-
-let progress () =
-  let entered =
-    Hashtbl.fold (fun g (n, loop) acc -> (n, (Program.find_proc !K.prog g).name, loop) :: acc) Symex_prover.entered []
-    |> List.sort (fun a b -> compare b a)
-    |> List.map (fun (n, name, loop) -> Printf.sprintf "%s %s: entered again %d times" (if loop then "loop" else "recursion") name n)
-  in
-  let goal =
-    match !Symex_prover.current with
-    | Some s -> [ "goal: " ^ String.concat ", " (List.map string_of_sf (List.filter (fun f -> not (isQ f)) (FS.elements s.Seq.succ))) ]
-    | None -> []
-  in
-  let hits =
-    match List.sort compare (List.of_seq (Hashtbl.to_seq Smt.hits)) with
-    | [] -> []
-    | l -> [ "limits hit: " ^ String.concat ", " (List.map (fun (k, n) -> Printf.sprintf "%s %d" k n) l) ]
-  in
-  ("proving: " ^ !Symex_prover.assertion) :: entered @ hits @ goal
-
-type outcome = Proved of D.t | Failed | Timed_out of string list
-type cost = { time : float; steps : int; rlimit : int; hit : (string * int) list }
-
-let run ?steps ?timeout (goals : Parse.goal list) ~report =
-  let measure name f =
-    Hashtbl.reset Smt.hits;
-    Hashtbl.reset Symex_prover.entered;
-    Symex_prover.assertion := name;
-    Symex_prover.current := None;
-    let t0 = Unix.gettimeofday () and s0 = !Smt.steps_count and r0 = !Smt.rlimit_used in
-    let x = f () in
-    (x, { time = Unix.gettimeofday () -. t0; steps = !Smt.steps_count - s0; rlimit = !Smt.rlimit_used - r0; hit = List.of_seq (Hashtbl.to_seq Smt.hits) })
-  in
-  Contract_prover.edges := Plan.rely_edges !K.prog goals;
-  let outcome (g : Parse.goal) () =
-    match Smt.with_budget ?secs:timeout steps (fun () -> prove g.gname g.gform) with
-    | Some d -> Proved d
-    | None -> Failed
-    | exception Smt.Timeout -> Timed_out (progress ())
-  in
-  List.iter
-    (fun (g : Parse.goal) ->
-      if g.gassume then assume g.gname g.gform
-      else (
-        (* the assertion itself and the earlier assumptions and assertions
-           its by names; no others *)
-        Lemmas.only := Some (g.gname :: g.gusing);
-        let outcome, cost = Fun.protect ~finally:(fun () -> Lemmas.only := None) (fun () -> measure g.gname (outcome g)) in
-        (* one not proved is used by its statement by those that name it,
-           which then do not count as proved (Prove) *)
-        (match outcome with Proved _ -> () | _ -> if Lemmas.find g.gname = None then assume g.gname g.gform);
-        report g outcome cost))
-    goals

@@ -37,3 +37,9 @@ val new_name : string -> string
 
 (** For --stats. *)
 val statistics : unit -> string
+
+(** The counters of [statistics], read and added (for --jobs: those of the
+    jobs). *)
+val counters : unit -> int * int * int * int * float
+
+val add_counters : int * int * int * int * float -> unit

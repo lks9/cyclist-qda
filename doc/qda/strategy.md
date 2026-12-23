@@ -8,7 +8,7 @@ References refer to [README.md](README.md#references).
 
 * [Two-Layer Architecture](#two-layer-architecture)
 * [A Worked Example: `isqrt.qda.md`](#a-worked-example-isqrtqdamd)
-* [The Cyclic Prover (`Assertion_prover`)](#the-cyclic-prover-assertion_prover)
+* [The Order of the Attempts (`Prove`)](#the-order-of-the-attempts-prove)
 * [Reading Program & Assertions (`Plan`)](#reading-program--assertions-plan)
 * [The Tableau (`Cyclic_tableau`)](#the-tableau-cyclic_tableau)
   * [The Program as a Theory](#the-program-as-a-theory)
@@ -50,7 +50,7 @@ The cyclic prover consists of these modules, each using only those above it:
 | `Basic_assertions` | Asks `Symex_prover`: proves a [basic dependent assertion](#preparing-a-leaf-for-symex_prover) as a lemma. |
 | `Iteration_prover` | The program as the theory of the tableau, for assertions about iterations, such as [invariants](#invariants). |
 | `Contract_prover` | The program as the theory of the tableau, for [contracts](#contracts). |
-| `Assertion_prover` | The [order of the attempts](#the-cyclic-prover-assertion_prover). |
+| `Assertion_prover` | Proof steps for an assertion; the [order of the attempts](#the-order-of-the-attempts-prove) is the planning's (`Prove`). |
 
 ### General Form & Procedure Contracts
 
@@ -180,9 +180,12 @@ with the contract proved for `BISECT`:
 
 ---
 
-## The Cyclic Prover (`Assertion_prover`)
+## The Order of the Attempts (`Prove`)
 
-An assertion is proved by the first of these that applies:
+The planning (`Prove`) hands each assertion to the provers, with the
+assumptions and assertions it names; with `--jobs`, several at a time, each in
+a process of its own. An assertion is proved by the first of these that
+applies:
 
 1. **Logic:** by the [tableau](#the-tableau-cyclic_tableau) without the
    program, from what was proved or assumed before for the same procedure, or
@@ -325,8 +328,8 @@ answers is a basic dependent assertion, proved by `Symex_prover`:
 | New lemmas and case splits by the theory | For a [contract](#contracts), the theory asks the tableau to prove it at a call, by a link or at a new node, and then assumes it there. |
 | Theory check | When no goal about iterations is left, the theory proves the rest. |
 
-Without the program (step 1 of the [cyclic
-prover](#the-cyclic-prover-assertion_prover)), the theory is only about values.
+Without the program (step 1 of the [order of the
+attempts](#the-order-of-the-attempts-prove)), the theory is only about values.
 It opens no modalities, so the tableau does all its steps first, and the theory
 is asked where none of them proves the sequent.
 

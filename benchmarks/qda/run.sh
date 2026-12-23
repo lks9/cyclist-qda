@@ -2,7 +2,11 @@
 # Regression tests of the QDA prover: each input file of examples/qda is
 # proved, and the set of proved assertions is compared with the expected one
 # (tests.txt: "file: name name ..."; an empty list means none is proved;
-# limits that a file needs are set in the file, by options). A file that reads
+# limits that a file needs are set in the file, by options). A file whose
+# options name $QDA_PARALLEL runs alone after the others, with
+# QDA_PARALLEL="--jobs JOBS" (its assertions in parallel), so that no
+# more than JOBS processes run at a time; it may read others by use_proved, but
+# no other file may read it. A file that reads
 # others by use_proved runs after them; if one of them is not proved, the test
 # fails. A test also fails at a warning (each run has --fatal-warnings: the
 # first warning stops it), without a verdict, at an assertion stopped by
@@ -50,12 +54,17 @@ mkdir -p "$out" && out=$(cd "$out" && pwd) || exit 1
   echo "run on cores:   $cores"
   echo "timeout (s):    $([ "$TIMEOUT" = 0 ] && echo none || echo "$TIMEOUT") per file"
   echo "prove options:  ${PROVE_OPTS:-none}"
+  echo "alone:          the files with options \$QDA_PARALLEL, after the others, with --jobs $JOBS"
 } > "$out/run.txt"
 
+# the file of a line of tests.txt, and whether its options name
+# $QDA_PARALLEL
+filename() { echo "$1" | sed 's/ *$//'; }
+alone() { grep -qE '^options .*\$QDA_PARALLEL\b' "$root/examples/qda/$(filename "$1")"; }
 # the log of a test file
-logname() { echo "$out/$(echo "$1" | sed 's/ *$//; s/\.qda\.md$//; s/\//_/g').log"; }
+logname() { echo "$out/$(filename "$1" | sed 's/\.qda\.md$//; s/\//_/g').log"; }
 one() {
-  file=$(echo "$1" | sed 's/ *$//'); expected=$2
+  file=$(filename "$1"); expected=$2
   log=$(logname "$file")
   TIMEFORMAT='%R	%U	%S'
   # shellcheck disable=SC2086
@@ -81,8 +90,8 @@ one() {
   else printf 'FAIL  %s\n      expected: %s\n      proved:   %s\n' "$file" "$exp" "$got" > "$res"; fi
   cat "$res"
 }
-export -f one logname
-export out root CYCLIST TIMEOUT PROVE_OPTS
+export -f one logname filename alone
+export out root CYCLIST TIMEOUT PROVE_OPTS JOBS
 
 # A makefile runs the files in parallel, each after those that it reads by
 # use_proved: their proofs must be recorded (.verified) before.
@@ -91,15 +100,24 @@ examples=$root/examples/qda
   echo "SHELL = bash"
   echo "all:"
   grep -v '^\s*\(#\|$\)' "$TESTS" | while IFS=: read -r f e; do
-    f=$(echo "$f" | sed 's/ *$//')
+    alone "$f" && continue
+    f=$(filename "$f")
     printf '.PHONY: %s\nall: %s\n%s:\n\t@one "%s" "%s" > /dev/null\n' "$f" "$f" "$f" "$f" "$e"
     sed -n 's/^use_proved "\(.*\)";.*/\1/p' "$examples/$f" | while read -r g; do
       g=$(cd "$examples/$(dirname "$f")/$(dirname "$g")" && pwd)/$(basename "$g"); g=${g#"$examples/"}
-      if grep -q "^$g *:" "$TESTS"; then echo "$f: $g"; fi
+      if grep -q "^$g *:" "$TESTS"; then
+        if alone "$g"; then echo "\$(error $f reads $g, which runs alone)"; fi
+        echo "$f: $g"
+      fi
     done
   done
 } > "$out/run.mk"
 env -u MAKEFLAGS -u MAKELEVEL "${pin[@]}" make -s -j "$JOBS" -f "$out/run.mk" all
+# the files that run alone, one after the other, each with JOBS jobs; the
+# others without the variable
+grep -v '^\s*\(#\|$\)' "$TESTS" | while IFS=: read -r f e; do
+  if alone "$f"; then QDA_PARALLEL="--jobs $JOBS" "${pin[@]}" bash -c 'one "$0" "$1"' "$f" "$e" > /dev/null; fi
+done
 # the summary in the order of tests.txt
 grep -v '^\s*\(#\|$\)' "$TESTS" | cut -d: -f1 \
   | while read -r f; do cat "$(logname "$f").result"; done > "$out/summary.txt"
@@ -108,7 +126,7 @@ grep -v '^\s*\(#\|$\)' "$TESTS" | cut -d: -f1 \
   grep -v '^\s*\(#\|$\)' "$TESTS" | cut -d: -f1 \
     | while read -r f; do
         base=$(logname "$f")
-        printf '%s\t%s\t%s\n' "$f" "$(tail -1 "$base.time")" "$(head -1 "$base.result" | sed 's/^\(ok\|FAIL\) *[^ ]*/\1/')"
+        printf '%s\t%s\t%s\n' "$(filename "$f")" "$(tail -1 "$base.time")" "$(head -1 "$base.result" | sed 's/^\(ok\|FAIL\) *[^ ]*/\1/')"
       done
 } > "$out/times.tsv"
 cat "$out/summary.txt"

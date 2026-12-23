@@ -172,6 +172,12 @@ importance.)* Those under *Limits* may also be given in the input file
 | `--stats` | Print steps and solver units per assertion, plus summary statistics after the results (basic dependent assertions, solver calls, limits hit and their counts, and the largest numbers of nodes and unrolled iterations reached). |
 | `--fatal-warnings` | Stop at the first warning. The test suite uses it. |
 
+### Jobs
+
+| Option | Default | Effect |
+| :--- | :--- | :--- |
+| `--jobs N`, `-j N` | `1` | Prove up to `N` assertions at a time, each in a process of its own. An assertion uses only what it names after `by`, by its statement, so no proof waits for another; one counts as proved if its proof is found and what it names counts as proved. A result is reported as soon as its proof and those of the assertions it names are done. An input file may give it ([specification.md](specification.md#file-level-search-options)). |
+
 ### Debugging
 
 *Inspect the internal behavior of the proof search.*

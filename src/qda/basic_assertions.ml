@@ -29,6 +29,17 @@ let erase_states (s : string) =
   (* the sequent text with the names of state variables (_x, _x0, r12, ...) erased *)
   Str.global_replace (Str.regexp "\\(_[a-z][a-z0-9]*\\|\\br[0-9]+\\)") "_" s
 
+(* the counters, read and added (cyclist qda prove --jobs: those of the
+   jobs) *)
+let counters () = (!hits, !misses, !alpha, !failed, !symex_time)
+
+let add_counters (h, m, a, f, t) =
+  hits := !hits + h;
+  misses := !misses + m;
+  alpha := !alpha + a;
+  failed := !failed + f;
+  symex_time := !symex_time +. t
+
 let statistics () =
   Printf.sprintf "basic dependent assertions: %d cache hits, %d misses (%d of them alpha-repeats), %d not proved; symex %.1f s" !hits !misses !alpha !failed !symex_time
 
