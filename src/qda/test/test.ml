@@ -554,7 +554,7 @@ let () =
   | Error m -> report true "link: a file read about other code" ("rejected (" ^ m ^ ")")
   | Ok _ -> report false "link: a file read about other code" "accepted");
   verified "link: a code file given" [ "kc.qda.md"; "kl.repeat" ] false;
-  (* two files read about two bodies of A (examples/qda/libraries/negative/two_bodies.qda.md):
+  (* two files read about two bodies of A (examples/qda/callbacks/two_bodies/two_bodies.qda.md):
      the client is proved conditionally, but not linked *)
   write "ku1.repeat" "fn A(x)\n  0 x = 1\n";
   write "ku2.repeat" "fn A(x)\n  0 x = 2\n";

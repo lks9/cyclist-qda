@@ -82,11 +82,11 @@ then the subject, what holds of it, and the details in brackets:
      files read are about the same program.
    * `CONDITIONALLY VERIFIED (4 proved | assuming: inputRet, connectRet,
      ...)` — Proved under the listed unproved assumptions, here about the
-     environment of `examples/qda/interactive/phone.qda.md` (under one
+     environment of `examples/qda/interactive/phone/phone.qda.md` (under one
      about relations, as `ordTotal` in
-     `examples/qda/libraries/adt_sort.qda.md`, the result holds for every
-     interpretation of the relations that satisfies it). `cyclist qda link`
-     discharges them
+     `examples/qda/sorting/adt_sort/adt_sort.qda.md`, the result holds for
+     every interpretation of the relations that satisfies it). `cyclist qda
+     link` discharges them
      ([repeat.md](repeat.md#linking-programs-cyclist-qda-link)).
    * `CONDITIONALLY VERIFIED (2 proved | link to verify)` —
      A file read by `use_proved` is about another program: the result
@@ -201,8 +201,8 @@ have been too small, or the prover may need a helper assertion. In order:
    from `FILE.qda.md`, and all programs and all specifications it depends
    on. A run that verifies a file automatically writes this record.
 
-The negative examples (`examples/qda/*/negative/`) show typical failures,
-each with the reason in its text.
+The negative examples (listed in `examples/qda/README.md`, section
+"Negative tests") show typical failures, each with the reason in its text.
 
 ---
 

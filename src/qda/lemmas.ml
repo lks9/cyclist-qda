@@ -111,7 +111,7 @@ let rec about_return f =
 (** A contract about frames of another procedure below (exists<0> e.
     [alpha](&tar == G -> ...), G not the procedure of the frame): it does
     not summarize the frame and only adds facts, also at a frame of its own
-    procedure (as rangeBound in examples/qda/libraries/fold_range.qda.md). *)
+    procedure (as rangeBound in examples/qda/callbacks/fold_range/fold_range.qda.md). *)
 let about_below (f : form) =
   match f with
   | Imp (a, (ExB (RLet (L 0), _, Box (_, Imp (ga, _))) | Box (_, Imp (ga, _)))) -> (

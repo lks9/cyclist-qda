@@ -12,13 +12,13 @@ the **`Repeat_arr`** language.
 
 ```bash
 # Verify a specification against a Repeat_arr program
-cyclist qda prove examples/qda/sorting/insertion_sort.qda.md
+cyclist qda prove examples/qda/sorting/insertion_sort/insertion_sort.qda.md
 
 # Verify and print full cyclic derivations and symbolic execution trees
-cyclist qda prove examples/qda/sorting/insertion_sort.qda.md --proofs
+cyclist qda prove examples/qda/sorting/insertion_sort/insertion_sort.qda.md --proofs
 
 # Link and verify the program of a proved file, then execute a procedure
-cyclist qda run examples/qda/sorting/qsort.qda.md QSORT 'a=[3,1,2]' lo=0 hi=3
+cyclist qda run examples/qda/sorting/quick/qsort.qda.md QSORT 'a=[3,1,2]' lo=0 hi=3
 ```
 
 ---

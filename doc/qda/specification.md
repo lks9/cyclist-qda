@@ -44,7 +44,7 @@ The text around the blocks and all other code blocks are ignored. The blocks
 have no comments: the text explains them. The checksum of a proved file is
 that of its `qda` blocks, so a proof stays valid if only the text changes. An
 example with much explanation is
-[`atm.qda.md`](../../examples/qda/interactive/atm.qda.md).
+[`atm.qda.md`](../../examples/qda/interactive/atm/atm.qda.md).
 
 The examples below show only the content of such a block:
 
@@ -84,7 +84,7 @@ assert sortPost:
 A QDA formula talks about the **states** of one execution. Each state is a
 word of letters (numbers, `$` and `#`), which says where the state is in the
 call tree.
-This is the trace of `cyclist qda run examples/qda/arith/isqrt.qda.md ISQRT
+This is the trace of `cyclist qda run examples/qda/arith/isqrt/isqrt.qda.md ISQRT
 n=5 --run-trace` (program in [strategy.md](strategy.md#a-worked-example-isqrtqdamd)),
 shortened. `$` is the state of a `repeat`, `#` the return state of a frame.
 
@@ -236,7 +236,7 @@ Any QDA formula may be asserted, but the prover is built for these shapes:
 | **Invariant** of a loop `G` | `&tar == G && <0>pre -> [$*.0] I` | `I` holds at the entry of every iteration. |
 
 For the program `isqrt.repeat` of [States & Paths](#states--paths), where
-`ISQRT` calls the loop `BISECT` at line 2 (`examples/qda/arith/isqrt.qda.md`):
+`ISQRT` calls the loop `BISECT` at line 2 (`examples/qda/arith/isqrt/isqrt.qda.md`):
 
 ```qda
 assert_helper bisectRet:
@@ -260,14 +260,14 @@ to prove it for this one (see [strategy.md](strategy.md#contracts)).
 * **Contract or invariant:** An invariant (`[$*.0] I`, or `[3*.0] I` for
   nested calls at line 3) is proved by induction over the iterations (the
   induction axiom of PDL), also for a loop that never ends
-  (`examples/qda/interactive/atm.qda.md`), but it says nothing about the end
+  (`examples/qda/interactive/atm/atm.qda.md`), but it says nothing about the end
   of the loop. To use a loop in its caller, state its contract.
 * **What the loop does not change** must be said in `post` if the caller needs it,
   e.g. `forall k. (@old pos < k -> a[k] == @old (a[k]))`.
 * **Nested loops:** The contract of an inner loop can name values of the
   procedure that calls it, if it is stated from there: `&tar == F ->
   exists<0> p. [i](&tar == G && <0>(... @p n ...) -> <#>(... @p n ...))`
-  (`examples/qda/sorting/bubble_sort.qda.md`,
+  (`examples/qda/sorting/bubble_sort/bubble_sort.qda.md`,
   [strategy.md](strategy.md#contracts-of-nested-loops)). This is possible for
   the direct caller; what is known further up is passed on by the contracts
   in between.
@@ -281,7 +281,7 @@ to prove it for this one (see [strategy.md](strategy.md#contracts)).
   assertion changes no other proof, and the names show what each one is
   needed for. A contract that applies to a frame
   stands for its body, which is then not executed: a proof that needs the
-  body does not name it (`examples/qda/interactive/atm.qda.md`).
+  body does not name it (`examples/qda/interactive/atm/atm.qda.md`).
 
 A contract of a loop or recursion also needs a termination variant: found
 automatically or stated as below.
@@ -297,7 +297,7 @@ Termination usually requires no manual variant:
   [strategy.md](strategy.md#variants)). Several variants may decrease on
   different paths.
 * **Manual variant assertions:** Where the exit conditions do not give a
-  variant, as for `if a == b return` in `examples/qda/arith/gcd.qda.md`,
+  variant, as for `if a == b return` in `examples/qda/arith/gcd/gcd.qda.md`,
   supply one by an ordinary assertion. For a loop, `t` decreases from the
   entry of this iteration to that of the next:
 
@@ -326,7 +326,7 @@ Termination usually requires no manual variant:
 An input file may declare uninterpreted relations, and trusted assumptions
 about them and about unknown code (`extern` procedures; see
 [repeat.md](repeat.md#unknown-code-extern)). The interface
-`examples/qda/libraries/adt_sort_api.qda.md` of a sort `SORT(a, len)` by an
+`examples/qda/sorting/adt_sort/adt_sort_api.qda.md` of a sort `SORT(a, len)` by an
 order `Ord` of which only two assumptions are known, and by a comparison
 `CMP(a, i, j, c)` of the caller (both `extern` in its program):
 
@@ -348,7 +348,7 @@ proves it for every `CMP` that satisfies `cmpSpec`, and a client proves
 
 An `assume` also trusts a fact about unknown code that holds whatever the
 program does, as for the procedures of the environment in
-`examples/qda/interactive/phone.qda.md`:
+`examples/qda/interactive/phone/phone.qda.md`:
 
 ```qda
 assume inputRet:
@@ -370,7 +370,7 @@ assume inputRet:
   every interpretation of the relations and every implementation of the
   `extern` procedures that satisfy the assumptions it names. The assumptions
   are listed in the prover output (`trust NAME: assumed`; see
-  `examples/qda/interactive/phone.qda.md`), and with them the verdict is
+  `examples/qda/interactive/phone/phone.qda.md`), and with them the verdict is
   `CONDITIONALLY VERIFIED (… | assuming: …)`.
 
 ---
@@ -387,10 +387,10 @@ options --proof-steps 220000 --unroll 5;
 
 File-level options are included in the file's verification checksum and are
 printed in the output (`options: ...`). See
-`examples/qda/libraries/negative/adt_wrongrely.qda.md`. A file may also give
+`examples/qda/sorting/adt_sort/adt_wrongrely.qda.md`. A file may also give
 `--jobs`. A word `$NAME` is the value of the environment variable `NAME`
 (nothing if it is not set; no shell is run): `options $QDA_PARALLEL;`
-in `examples/qda/interactive/atm.qda.md` proves its assertions in parallel
+in `examples/qda/interactive/atm/atm.qda.md` proves its assertions in parallel
 when the test suite sets `QDA_PARALLEL="--jobs N"`, and one by one
 otherwise.
 
@@ -399,8 +399,8 @@ otherwise.
 ## Modular Verification (`use_proved`)
 
 Specifications proved in another `.qda.md` file can be imported and
-instantiated (`examples/qda/libraries/adt_sort_asc.qda.md` reads the
-interface `adt_sort_api.qda.md`, `examples/qda/libraries/sum.qda.md` reads
+instantiated (`examples/qda/sorting/adt_sort/adt_sort_asc.qda.md` reads the
+interface `adt_sort_api.qda.md`, `examples/qda/callbacks/fold/sum.qda.md` reads
 the library `fold.qda.md`):
 
 ```qda
@@ -443,7 +443,7 @@ proves (see the
   about it by `assert NAME;`).
 * **Single-load restriction:** Each file is read at most once per input
   file. Reaching the same file twice—via a cycle or by two ways—is an error
-  (`examples/qda/libraries/sum_twice.qda.md` reads `sum.qda.md`, which reads
+  (`examples/qda/callbacks/fold/sum_twice.qda.md` reads `sum.qda.md`, which reads
   `fold.qda.md`).
 * **Checksum verification:** Every imported file must be verified (tracked by
   its `.verified` checksum record; see
@@ -573,17 +573,18 @@ assume childrenBody:
 * **Procedures with a body:** When stated for a procedure with a concrete
   body, the body specification is proved from its code and then used
   in place of the code; it comes first in the file. See
-  `examples/qda/libraries/tree_count*.qda.md`, and
-  `examples/qda/libraries/sum.qda.md` and `examples/qda/libraries/fold.qda.md`
-  for a library procedure that calls back a procedure of the program.
+  `examples/qda/callbacks/tree_count/`, and
+  `examples/qda/callbacks/fold/sum.qda.md` and
+  `examples/qda/callbacks/fold/fold.qda.md` for a library procedure that
+  calls back a procedure of the program.
 * **Path-specific callbacks:** A hypothesis may restrict callbacks to a
   specific path, `[alpha](&tar == G && <0>pre -> psi)`—for example,
   `[1.$*.1]` for calls to `STEP` across the loop of the library procedure
-  `FOLD_RANGE` (`examples/qda/libraries/fold_range.qda.md`), or
+  `FOLD_RANGE` (`examples/qda/callbacks/fold_range/fold_range.qda.md`), or
   `[1.$*.1.$*.1]` for the calls of `CMP` in `adt_sort.qda.md` (see the
   walk-through above), or `[(2 | 4)*.1.4.$*.1.0]` for those of the
   recursive `QSORT` in `adt_qsort.qda.md`. For unknown code (`FOLD_RANGE` in
-  `examples/qda/libraries/count_compositions.qda.md`, which reads the
+  `examples/qda/callbacks/fold_range/count_compositions.qda.md`, which reads the
   library), this serves as a body specification for those calls, and `STEP`
   may call `FOLD_RANGE` back: a recursion through the library, with progress
   established by a contract of the library about the same calls (`rangeBound`;

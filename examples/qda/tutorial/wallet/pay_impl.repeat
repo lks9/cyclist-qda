@@ -1,0 +1,7 @@
+// An implementation of PAY, to run wallet.repeat (specified by
+// pay_impl.qda.md):
+//   cyclist qda run wallet.qda.md pay_impl.qda.md PAY_BILLS
+//     'bills=[10,25,5]' n=3 i=0 bal=30
+
+fn PAY(amt, bal)
+  0 bal = bal - amt
