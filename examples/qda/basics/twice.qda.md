@@ -28,31 +28,31 @@ define Same := forall k. a[k] == @e (a[k]);
 and `a[pos..p.pos]` are sorted, after the loop `a[0..p.pos]`.
 
 ```qda
-assert insertSort:
+assert_helper insertSort:
   &tar == LOOP -> exists<0> p.
     [1](&tar == INSERT && <0>(1 <= pos && pos <= @p pos && Sorted(a, 0, pos)
                               && Sorted(a, pos, @p pos + 1)
                               && (pos < @p pos -> a[pos-1] <= a[pos+1]))
         -> <#>Sorted(a, 0, @p pos + 1));
 
-assert loopSort by insertSort:
+assert_helper loopSort by insertSort:
   &tar == LOOP && <0>(1 <= pos && Sorted(a, 0, pos))
     -> exists<0> e. <#>Sorted(a, 0, @e len);
 
-assert sortPost by loopSort:
+assert_helper sortPost by loopSort:
   &tar == SORT -> exists<0> e. <#>Sorted(a, 0, @e len);
 ```
 
 ## A sorted array is not changed
 
 ```qda
-assert insertId:
+assert_helper insertId:
   &tar == INSERT && <0>(a[pos-1] <= a[pos]) -> exists<0> e. <#>Same;
 
-assert loopId by loopSort, insertId:
+assert_helper loopId by loopSort, insertId:
   &tar == LOOP && <0>(1 <= pos && Sorted(a, 0, len)) -> exists<0> e. <#>Same;
 
-assert idPost by loopId:
+assert_helper idPost by loopId:
   &tar == SORT && <0>(Sorted(a, 0, len)) -> exists<0> e. <#>Same;
 ```
 

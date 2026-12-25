@@ -16,7 +16,7 @@ execution of the program (see `examples/qda/`).
 * [Formulas & Path Relations](#formulas--path-relations)
 * [Contracts & Invariants](#contracts--invariants)
 * [Termination Variants](#termination-variants)
-* [Relations, Axioms & Assumptions](#relations-axioms--assumptions)
+* [Relations & Assumptions](#relations--assumptions)
 * [File-Level Search Options](#file-level-search-options)
 * [Modular Verification (`use_proved`)](#modular-verification-use_proved)
 * [Callbacks & Body Specifications](#callbacks--body-specifications)
@@ -65,7 +65,17 @@ assert sortPost:
   relation: with `define AtMostOnce(alpha, phi) := forall[alpha] s. (@s phi
   -> [alpha](phi -> &state == s));`, `AtMostOnce(any*, &tar == PAY)` says that
   `PAY` is called at most once.
-* **`assert`:** States a QDA formula to verify.
+* **`assert`:** States a QDA formula to verify. Without a formula,
+  `assert NAME;` proves the assumption `NAME` of a file read (see
+  [Instantiating Abstract Relations](#instantiating-abstract-relations--extern-procedures)).
+* **`assert_helper`:** The same, for an assertion that is there only for
+  the proof of others, as the contract of a loop. It is proved and used as
+  an assertion; it keeps the main assertions of a file apart, and if it is
+  not proved, its result names the main assertions that need it (through
+  `by`, also indirectly), as `FAIL  authNoWithdrawal: not proved (…; helper
+  of pinBeforeWithdrawal, oneCard)`. A helper that no main assertion names
+  after `by`, directly or through other helpers, gives a warning: it is a
+  result of its own, an `assert`.
 
 ---
 
@@ -74,8 +84,8 @@ assert sortPost:
 A QDA formula talks about the **states** of one execution. Each state is a
 word of letters (numbers, `$` and `#`), which says where the state is in the
 call tree.
-This is the trace of `cyclist qda run examples/qda/arith/isqrt.repeat ISQRT
-n=5 --trace` (program in [strategy.md](strategy.md#a-worked-example-isqrtqdamd)),
+This is the trace of `cyclist qda run examples/qda/arith/isqrt.qda.md ISQRT
+n=5 --run-trace` (program in [strategy.md](strategy.md#a-worked-example-isqrtqdamd)),
 shortened. `$` is the state of a `repeat`, `#` the return state of a frame.
 
 ```text
@@ -229,7 +239,7 @@ For the program `isqrt.repeat` of [States & Paths](#states--paths), where
 `ISQRT` calls the loop `BISECT` at line 2 (`examples/qda/arith/isqrt.qda.md`):
 
 ```qda
-assert bisectRet:
+assert_helper bisectRet:
   &tar == BISECT && <0>(lo < hi && lo * lo <= n && n < hi * hi)
     -> exists<0> e. <#>(n == @e n && lo * lo <= n && n < (lo + 1) * (lo + 1));
 assert isqrtRet by bisectRet:
@@ -311,32 +321,34 @@ Termination usually requires no manual variant:
 
 ---
 
-## Relations, Axioms & Assumptions
+## Relations & Assumptions
 
-An input file may declare uninterpreted relations, axioms about them, and
-trusted assumptions about unknown code (`extern` procedures; see
-[repeat.md](repeat.md#unknown-code-extern)). The library
-`examples/qda/libraries/adt_sort.qda.md` sorts by an order `Ord` of which only
-two axioms are known, and by a comparison `CMP` of the caller (`extern CMP(a,
-i, j, c)` in its program):
+An input file may declare uninterpreted relations, and trusted assumptions
+about them and about unknown code (`extern` procedures; see
+[repeat.md](repeat.md#unknown-code-extern)). The interface
+`examples/qda/libraries/adt_sort_api.qda.md` of a sort `SORT(a, len)` by an
+order `Ord` of which only two assumptions are known, and by a comparison
+`CMP(a, i, j, c)` of the caller (both `extern` in its program):
 
 ```qda
 relation Ord/2;
-axiom ordTrans: forall x. forall y. forall z. (Ord(x, y) && Ord(y, z) -> Ord(x, z));
-axiom ordTotal: forall x. forall y. (Ord(x, y) || Ord(y, x));
+assume ordTrans: forall x. forall y. forall z. (Ord(x, y) && Ord(y, z) -> Ord(x, z));
+assume ordTotal: forall x. forall y. (Ord(x, y) || Ord(y, x));
 define cmpSpec := &tar == CMP -> exists<0> old.
   <#>(c == 1 <-> Ord(@old (a[i]), @old (a[j])));
-define adtSortPre := &tar == SORT && [1.$*.1.$*.1] cmpSpec;
+assume adtSortBody:
+  &tar == SORT && [any*] cmpSpec -> SortSpec;
 ```
 
-`cmpSpec` is not assumed: it is a hypothesis of the assertions about `SORT`
-(through `adtSortPre`), about the frames of `CMP` that `SORT` calls at
-`call CMP(a, j, pos, ref c)`. So the library holds for every `CMP` that
-satisfies it, and a client proves it for its own `CMP` (see the
-[walk-through](#walk-through-adt_sortqdamd-and-adt_sort_ascqdamd)).
+`cmpSpec` is not assumed: it is a hypothesis of the assumption about
+`SORT`, about the frames of `CMP` below. So an implementation of `SORT`
+proves it for every `CMP` that satisfies `cmpSpec`, and a client proves
+`cmpSpec` for its own `CMP` (see the
+[walk-through](#walk-through-adt_sort_apiqdamd-a-library-and-a-client)).
 
-An `assume` instead trusts a fact about unknown code everywhere, as for the
-procedures of the environment in `examples/qda/interactive/phone.qda.md`:
+An `assume` also trusts a fact about unknown code that holds whatever the
+program does, as for the procedures of the environment in
+`examples/qda/interactive/phone.qda.md`:
 
 ```qda
 assume inputRet:
@@ -346,16 +358,20 @@ assume inputRet:
 * **Relations:** `relation Ord/2;` declares a relation symbol of arity 2. It
   is applied to integer terms in formulas only (not allowed in `.repeat`
   programs).
-* **Axioms:** Closed formulas over numbers and relations only (no states or
-  program variables).
-* **Assumptions:** Unproved QDA formulas treated as hypotheses. An assumption
-  of the form `&tar == F && ... -> ...` acts as a procedure contract at all
-  frames of `F`.
-* **Trust boundary:** Axioms and assumptions are trusted—a proved assertion
-  holds for every interpretation of the relations satisfying the axioms and
-  every implementation of the `extern` procedures satisfying the assumptions.
-  Active axioms and assumptions are listed in the prover output (`AXIOM`,
-  `ASSUMED`; see `examples/qda/interactive/phone.qda.md`).
+* **Assumptions:** Unproved QDA formulas treated as hypotheses, used where
+  an assertion names them after `by`, as assertions (see Dependencies in
+  [Contracts & Invariants](#contracts--invariants)). An assumption of the
+  form `&tar == F && ... -> ...` acts as a procedure contract at all frames
+  of `F`. A closed one (over
+  numbers and relations only, no states or program variables), as
+  `ordTrans`, is given to the solver in every query of the proof of an
+  assertion that names it.
+* **Trust boundary:** Assumptions are trusted—a proved assertion holds for
+  every interpretation of the relations and every implementation of the
+  `extern` procedures that satisfy the assumptions it names. The assumptions
+  are listed in the prover output (`trust NAME: assumed`; see
+  `examples/qda/interactive/phone.qda.md`), and with them the verdict is
+  `CONDITIONALLY VERIFIED (… | assuming: …)`.
 
 ---
 
@@ -366,7 +382,7 @@ the same flags as the command line (see [cli.md](cli.md#limits); command-line
 flags take precedence):
 
 ```qda
-options --steps 220000 --unroll 5;
+options --proof-steps 220000 --unroll 5;
 ```
 
 File-level options are included in the file's verification checksum and are
@@ -383,39 +399,48 @@ otherwise.
 ## Modular Verification (`use_proved`)
 
 Specifications proved in another `.qda.md` file can be imported and
-instantiated (`examples/qda/libraries/adt_sort_asc.qda.md` reads the library
-`adt_sort.qda.md`, `examples/qda/libraries/sum.qda.md` reads `fold.qda.md`):
+instantiated (`examples/qda/libraries/adt_sort_asc.qda.md` reads the
+interface `adt_sort_api.qda.md`, `examples/qda/libraries/sum.qda.md` reads
+the library `fold.qda.md`):
 
 ```qda
 program "adt_sort_asc.repeat";
 
-use_proved "adt_sort.qda.md";
-define Ord(x, y) := x <= y;
+use_proved "adt_sort_api.qda.md";
 
+define Ord(x, y) := x <= y;
+assert ordTrans;
+assert ordTotal;
 assert cmpPost:
-  cmpSpec;
-assert adtSortPost:
+  [any*] cmpSpec;
+assert adtSortPost by adtSortBody, cmpPost:
   adtSortSpec;
 ```
 
 These are all the formulas of `adt_sort_asc.qda.md`: it orders by `<=`,
-proves its `CMP` correct (`cmpPost`), and with it the contract of `SORT`
-(`adtSortPost`), from the library's proved `adtSortBody` (see the
-[walk-through](#walk-through-adt_sortqdamd-and-adt_sort_ascqdamd)).
+proves the assumptions of the interface about `Ord` for it (`assert
+ordTrans;`), its `CMP` correct (`cmpPost`), and with them the contract of
+`SORT` (`adtSortPost`), from the assumption `adtSortBody`, which a library
+proves (see the
+[walk-through](#walk-through-adt_sort_apiqdamd-a-library-and-a-client)).
 
 ### Import & Scoping Rules
 
 * **Exported declarations:** The `assert` and `assume` statements of
-  `adt_sort.qda.md` (path relative to the importing file) that a `by` here
+  `adt_sort_api.qda.md` (path relative to the importing file) that a `by` here
   names are read: the assertions without being proved again (they are
   proved there), the assumptions as assumptions. The others are not read,
   so the assertions of a library about its own procedures (as the
   contracts of its loops) do not reach a client. Its `define`
   abbreviations are available here.
+* **One name, one declaration:** A name of an assertion or assumption
+  declared here must not be declared in a file read, also if no `by` names
+  it: it would be hidden here. The exception is `assert NAME;`, which proves
+  the assumption `NAME` of a file read (see below).
 * **Transitive imports:** An imported file may itself contain `use_proved`; its
   dependencies are loaded with it, and a relation of such a dependency that
-  the imported file defines is replaced there (the axioms about it are
-  assertions of the imported file).
+  the imported file defines is replaced there (it proves the assumptions
+  about it by `assert NAME;`).
 * **Single-load restriction:** Each file is read at most once per input
   file. Reaching the same file twice—via a cycle or by two ways—is an error
   (`examples/qda/libraries/sum_twice.qda.md` reads `sum.qda.md`, which reads
@@ -437,48 +462,71 @@ library can be instantiated with concrete definitions:
   anything here, e.g. implemented with a concrete body.
 * **Instantiating relations:** A `define` abbreviation with the same name and
   arity as an uninterpreted `relation` of the imported file (before or after
-  `use_proved`) replaces that relation. The library's `axiom`s about it then
-  become **proof obligations** in the importing file. Otherwise, the
-  relations and axioms are imported as-is.
-* **Implementing `extern` procedures:** Suppose the imported file has an
-  assumption `A` about a procedure `G` (`&tar == G && ... -> ...`) that is
-  `extern` there and has a body in the importing file. Then `A` becomes a
-  **proof obligation** here (proved from the code of `G`). At the same time,
-  each imported assertion gains `A` as a hypothesis about the frames below
-  its own, the conjunct `exists<0> e. [any*](...)` (a body specification, see
-  [Callbacks & Body Specifications](#callbacks--body-specifications)). Why
-  this is sound: [calculus.md](calculus.md#modular-composition-use_proved). (No example
-  uses this form at present: `adt_sort.qda.md` states its hypothesis about
-  `CMP` explicitly instead, see the walk-through.)
+  `use_proved`) replaces that relation. Otherwise, the relations are
+  imported as-is.
+* **Proving assumptions of a file read:** `assert NAME;` (or `assert NAME
+  by a, b;`), without a formula, proves the assumption `NAME` of a file
+  read, with its formula, here: an assumption about a relation that is
+  defined here (as `ordTrans` in `adt_sort_asc.qda.md`) or about a
+  procedure `G` (`&tar == G && ... -> ...`) that is `extern` there and has
+  a body here (proved from the code of `G`). Nothing is proved this way
+  unless it is asked for. At the same time, each assertion read from that
+  file gains `A` as a hypothesis: for an assumption about a procedure, about
+  the frames below its own, the conjunct `exists<0> e. [any*](...)` (a body
+  specification, see
+  [Callbacks & Body Specifications](#callbacks--body-specifications)); for a
+  closed one, the conjunct `<0>(...)`, so an assertion that uses the one
+  read names the assertion `NAME` too. Why this is sound:
+  [calculus.md](calculus.md#modular-composition-use_proved).
+  (`adt_sort_api.qda.md` states its hypothesis about `CMP` in `adtSortBody`
+  instead of assuming it, see the walk-through.) `cyclist qda link`
+  discharges an assumption by such an assertion
+  ([repeat.md](repeat.md#linking-programs-cyclist-qda-link)); a relation is
+  defined there in one file only.
 
-### Walk-Through: `adt_sort.qda.md` and `adt_sort_asc.qda.md`
+### Walk-Through: `adt_sort_api.qda.md`, a Library and a Client
 
-1. **The library** (`adt_sort.qda.md`, program `adt_sort.repeat`):
-   * `CMP` is `extern`. `Ord/2` is an uninterpreted `relation` with the
-     axioms `ordTrans` and `ordTotal`.
+1. **The interface** (`adt_sort_api.qda.md`, program `adt_sort_api.repeat`,
+   in which `SORT` and `CMP` are `extern`) proves nothing:
+   * `Ord/2` is an uninterpreted `relation` with the assumptions
+     `ordTrans` and `ordTotal`.
    * `cmpSpec := &tar == CMP -> ...` (a `define`) says that `CMP` compares
      two elements by `Ord`.
-   * The library proves the body specification
-     `adtSortBody: adtSortPre -> SortSpec`, where
-     `adtSortPre := &tar == SORT && [1.$*.1.$*.1] cmpSpec` and
-     `SortSpec := exists<0> old. <#>(Sorted(a, 0, @old len) && Perm(a, @old a, 0, @old len))`:
-     if every frame of `CMP` that `SORT` reaches through its two loops
-     satisfies `cmpSpec` (a callback by a path), `SORT` returns a sorted
-     permutation. It is
-     proved from the code of `SORT`; the client does not name the contracts
-     of the loops, so they are not read there.
-2. **The client** (`adt_sort_asc.qda.md`, program `adt_sort_asc.repeat`, in
+   * `assume adtSortBody: &tar == SORT && [any*] cmpSpec -> SortSpec;`,
+     where `SortSpec := exists<0> old. <#>(Sorted(a, 0, @old len) &&
+     Perm(a, @old a, 0, @old len))`, is the body specification of `SORT`:
+     if every frame of `CMP` below satisfies `cmpSpec`, `SORT` returns a
+     sorted permutation.
+2. **A library** (`adt_sort.qda.md`, insertion sort, program
+   `adt_sort.repeat`, in which `CMP` is `extern` and `SORT` has a body;
+   `adt_qsort.qda.md`, quicksort, the same way):
+   * The contracts of the loops have the hypothesis about the frames of
+     `CMP` that they reach, by their paths (a callback by a path), and so
+     does `insertionBody`: `[1.$*.1.$*.1] cmpSpec` at `SORT`. The contract of `INSERT` (`insertSort`) names `ordTotal`, the
+     only assumption that insertion sort needs (quicksort needs both).
+   * `assert adtSortBody by insertionBody;` proves the assumption of the
+     interface from the code of `SORT`; the clients do not name the
+     contracts of the loops, so they are not read there.
+3. **A client** (`adt_sort_asc.qda.md`, program `adt_sort_asc.repeat`, in
    which `SORT` is `extern` and `CMP` has a body):
-   * `define Ord(x, y) := x <= y;` replaces the relation, so `ordTrans` and
-     `ordTotal` become proof obligations here.
-   * `assert cmpPost: cmpSpec;` is proved from the code of `CMP`.
-   * `assert adtSortPost: adtSortSpec;`, with the library's
+   * `define Ord(x, y) := x <= y;` replaces the relation, and `assert
+     ordTrans;` and `assert ordTotal;` prove the assumptions of the
+     interface about it for `<=`.
+   * `assert cmpPost: [any*] cmpSpec;` is proved from the code of `CMP`:
+     every frame of `CMP` below is a comparison.
+   * `assert adtSortPost by adtSortBody, cmpPost: adtSortSpec;`, with
      `adtSortSpec := &tar == SORT -> SortSpec` (the contract of `SORT`),
-     follows from the imported `adtSortBody`, whose hypothesis is
-     discharged by the contract `cmpPost` at every frame of `CMP` below—
-     without executing `SORT`.
-   * The output is `VERIFIED (4 proved)`: `cmpPost`, `adtSortPost`,
-     `ordTrans` and `ordTotal`.
+     follows from the assumption `adtSortBody`, whose hypothesis is
+     `cmpPost`—without executing `SORT`.
+   * The output is `CONDITIONALLY VERIFIED (4 proved | assuming:
+     adtSortBody | link to verify)`.
+4. **The link:** `cyclist qda link adt_sort_asc.qda.md adt_qsort.qda.md`
+   (or with `adt_sort.qda.md`) links the programs and discharges each
+   assumption of the interface by the assertion of the same name: `ordTrans`
+   and `ordTotal` by those of the client, `adtSortBody` by that of the
+   library. It gives `VERIFIED (14 proved, 3 discharged)` for the linked
+   program ([repeat.md](repeat.md#linking-programs-cyclist-qda-link)), which
+   `cyclist qda run` runs.
 
 ---
 
@@ -525,7 +573,8 @@ assume childrenBody:
   `[1.$*.1]` for calls to `STEP` across the loop of the library procedure
   `FOLD_RANGE` (`examples/qda/libraries/fold_range.qda.md`), or
   `[1.$*.1.$*.1]` for the calls of `CMP` in `adt_sort.qda.md` (see the
-  walk-through above). For unknown code (`FOLD_RANGE` in
+  walk-through above), or `[(2 | 4)*.1.4.$*.1.0]` for those of the
+  recursive `QSORT` in `adt_qsort.qda.md`. For unknown code (`FOLD_RANGE` in
   `examples/qda/libraries/count_compositions.qda.md`, which reads the
   library), this serves as a body specification for those calls, and `STEP`
   may call `FOLD_RANGE` back: a recursion through the library, with progress

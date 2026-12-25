@@ -17,8 +17,8 @@ cyclist qda prove examples/qda/sorting/insertion_sort.qda.md
 # Verify and print full cyclic derivations and symbolic execution trees
 cyclist qda prove examples/qda/sorting/insertion_sort.qda.md --proofs
 
-# Execute a Repeat_arr procedure on concrete inputs
-cyclist qda run examples/qda/sorting/quick.repeat QSORT 'a=[3,1,2]' lo=0 hi=3
+# Link and verify the program of a proved file, then execute a procedure
+cyclist qda run examples/qda/sorting/qsort.qda.md QSORT 'a=[3,1,2]' lo=0 hi=3
 ```
 
 ---
@@ -30,7 +30,7 @@ cyclist qda run examples/qda/sorting/quick.repeat QSORT 'a=[3,1,2]' lo=0 hi=3
   `include`, and concrete execution (`cyclist qda run`).
 * **[QDA Specification Guide](specification.md)** — `.qda.md` file
   format, states and paths, ASCII formula syntax and precedence, path
-  relations, termination variants, axioms/assumptions, modular verification
+  relations, termination variants, assumptions, modular verification
   (`use_proved`), and callbacks.
 * **[CLI & Tuning Reference](cli.md)** — Commands, verification
   verdicts, `.verified` checksums, what to do when a proof fails, and the

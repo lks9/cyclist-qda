@@ -3,8 +3,9 @@
 [`tree_count_visitors.qda.md`](tree_count_visitors.qda.md) with an
 implementation of `CHILDREN` and `SIBLING`
 ([`tree_count_visitors_impl.repeat`](tree_count_visitors_impl.repeat)): both
-body specifications are proved from their code, and `countPost`,
-`childrenPost` and `siblingPost` from them.
+body specifications are proved from their code; `tree_count_visitors.qda.md`
+proves the contracts from them. `COUNT` is unknown code here, as in
+[`tree_count_impl.qda.md`](tree_count_impl.qda.md).
 
 ```qda
 program "tree_count_visitors_impl.repeat";
@@ -28,11 +29,4 @@ assert siblingBody by childrenBody:
   &tar == SIBLING
       && CountsBelow
     -> <#>(0 <= count);
-
-assert countPost by siblingBody:
-  &tar == COUNT -> <#>(0 <= count && (0 < height -> 1 <= count));
-assert childrenPost by countPost:
-  &tar == CHILDREN -> <#>(0 <= count);
-assert siblingPost by childrenPost:
-  &tar == SIBLING -> <#>(0 <= count);
 ```

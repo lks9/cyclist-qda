@@ -18,7 +18,7 @@ program "dice.repeat";
 A roll shows one of 1..6, whatever the values of rand.
 
 ```qda
-assert onceRange:
+assert_helper onceRange:
   &tar == ROLL_ONCE -> <#>(1 <= dice && dice <= 6);
 ```
 
@@ -26,7 +26,7 @@ The loop invariant of the paper: a set `seen[6]` stays set until the next
 iteration or the return.
 
 ```qda
-assert loopInv by onceRange:
+assert_helper loopInv by onceRange:
   &tar == ROLL_MULT && <0>(seen[6] == 1) -> <# | $.0>(seen[6] == 1);
 ```
 
@@ -34,14 +34,14 @@ An iteration rolls once: a frame of `ROLL_ONCE` below it is the call in its
 line 1 (roll, a nominal).
 
 ```qda
-assert oneRoll by onceRange, loopInv:
+assert_helper oneRoll by onceRange, loopInv:
   &tar == ROLL_MULT -> forall[1] roll. [any](&tar == ROLL_ONCE -> &state == roll);
 ```
 
 The loop ends for every count (the variant count).
 
 ```qda
-assert loopEnd by onceRange, loopInv, oneRoll:
+assert_helper loopEnd by onceRange, loopInv, oneRoll:
   &tar == ROLL_MULT -> <#>TRUE;
 ```
 
@@ -50,10 +50,10 @@ was set at the entry or some iteration rolled a 6 (in line 2 of the iteration,
 after the roll).
 
 ```qda
-assert loopWin by onceRange, loopInv, oneRoll, loopEnd:
+assert_helper loopWin by onceRange, loopInv, oneRoll, loopEnd:
   &tar == ROLL_MULT -> exists<0> e.
     ((@e (seen[6] == 1) || <$*.2>(dice == 6)) -> <#>(seen[6] == 1));
-assert loopOnly by onceRange, loopInv, oneRoll, loopEnd, loopWin:
+assert_helper loopOnly by onceRange, loopInv, oneRoll, loopEnd, loopWin:
   &tar == ROLL_MULT -> exists<0> e.
     (<#>(seen[6] == 1) -> (@e (seen[6] == 1) || <$*.2>(dice == 6)));
 ```

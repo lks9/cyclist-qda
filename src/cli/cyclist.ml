@@ -26,7 +26,7 @@ let cmds =
     group "proc" ~doc:"A while language with procedures."
       [ Procedure.Prove.cmd ];
     group "qda" ~doc:"Quantified dependent assertion logic for Repeat_arr."
-      [ Qda.Prove.cmd; Qda.Run.cmd; Qda.Prove.rules_cmd ];
+      [ Qda.Prove.cmd; Qda.Run.cmd; Qda.Link.cmd; Qda.Prove.rules_cmd ];
     Generic.Checkproof.cmd;
   ]
 
@@ -68,4 +68,11 @@ let set_margin_from_terminal () =
 
 let () =
   set_margin_from_terminal ();
-  exit (Cmd.eval ~argv:(Qda.Prove.with_file_options Sys.argv) main)
+  let argv = Qda.Prove.with_file_options Sys.argv in
+  (* cyclist qda: the exit statuses of Unix, 2 for an error of the command
+     line or an internal one (cmdliner: 124 and 125) *)
+  if Array.length argv > 1 && argv.(1) = "qda" then (
+    (* --silent: also no message about an error of the command line *)
+    let err = if Array.mem "--silent" argv then Some (Format.make_formatter (fun _ _ _ -> ()) ignore) else None in
+    exit (match Cmd.eval_value ?err ~argv main with Ok _ -> 0 | Error _ -> 2))
+  else exit (Cmd.eval ~argv main)

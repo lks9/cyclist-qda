@@ -1,12 +1,9 @@
 // An implementation of CHILDREN for tree_count_siblings.qda.md: CHILDREN counts
 // the first child (of height - 1) and then, by calling itself, the
-// remaining siblings (as a subtree of height - 2).
+// remaining siblings (as a subtree of height - 2). COUNT is the one of
+// tree_count.repeat, unknown code here (cyclist qda link links them).
 
-fn COUNT(height, count)
-  0 count = 0
-  1 if height <= 0 return
-  2 call CHILDREN(height, ref count)
-  3 count = count + 1
+extern COUNT(height, count)
 
 fn CHILDREN(height, count)
   0 child = height - 1

@@ -21,7 +21,7 @@ define msPre    := &tar == MSORT && <0>(0 <= lo && lo <= hi);
 `HLOOP` (line 2 of `HALF`) moves `m` and `k` to the middle.
 
 ```qda
-assert hloopPost:
+assert_helper hloopPost:
   &tar == HLOOP && <0>(m <= k) -> exists<0> e.
     <#>(@e m <= m && m <= @e k && (@e m + 1 < @e k -> @e m < m && m < @e k));
 ```
@@ -29,7 +29,7 @@ assert hloopPost:
 The contract of `HALF`.
 
 ```qda
-assert halfPost by hloopPost:
+assert_helper halfPost by hloopPost:
   halfPre -> exists<0> old. <#>(@old lo < m && m < @old hi);
 ```
 
@@ -37,7 +37,7 @@ assert halfPost by hloopPost:
 heads, then `b[lo..hi)` is sorted at the end.
 
 ```qda
-assert mloopPost:
+assert_helper mloopPost:
   &tar == MERGE -> exists<0> p.
     [3](&tar == MLOOP
         && <0>(@p lo <= i && i <= mid && mid <= j && j <= hi && k == i + j - mid
@@ -51,7 +51,7 @@ assert mloopPost:
 `a`.
 
 ```qda
-assert cloopPost:
+assert_helper cloopPost:
   &tar == CLOOP && <0>(i <= hi) -> exists<0> e.
     <#>((forall k. (@e i <= k && k < @e hi -> a[k] == @e (b[k])))
         && (forall k. (k < @e i -> a[k] == @e (a[k])))
@@ -61,7 +61,7 @@ assert cloopPost:
 The contract of `MERGE`.
 
 ```qda
-assert mergePost by mloopPost, cloopPost:
+assert_helper mergePost by mloopPost, cloopPost:
   mergePre -> exists<0> old.
     <#>(Sorted(a, @old lo, @old hi) && Down(@old lo) && Up(@old hi));
 ```

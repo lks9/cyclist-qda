@@ -8,8 +8,8 @@ permutation.
 ```qda
 program "../adt_sort.repeat";
 relation Ord/2;
-axiom ordTrans: forall x. forall y. forall z. (Ord(x, y) && Ord(y, z) -> Ord(x, z));
-axiom ordTotal: forall x. forall y. (Ord(x, y) || Ord(y, x));
+assume ordTrans: forall x. forall y. forall z. (Ord(x, y) && Ord(y, z) -> Ord(x, z));
+assume ordTotal: forall x. forall y. (Ord(x, y) || Ord(y, x));
 define Sorted(A, l, h) := forall k. (l < k && k < h -> Ord(A[k-1], A[k]));
 define cmpSpec := &tar == CMP -> exists<0> old. <#>(c == 1 <-> Ord(@old (a[j]), @old (a[i])));
 define SortSpec := exists<0> old. <#>(Sorted(a, 0, @old len) && Perm(a, @old a, 0, @old len));
@@ -17,7 +17,7 @@ define adtSortSpec := &tar == SORT -> SortSpec;
 define InsertPre(p) := 1 <= pos && pos <= @p pos && Sorted(a, 0, pos) && Sorted(a, pos, @p pos + 1)
                        && (pos < @p pos -> Ord(a[pos-1], a[pos+1]));
 
-assert insertSort:
+assert insertSort by ordTotal:
   &tar == LOOP -> exists<0> p.
     [1](&tar == INSERT && [$*.1] cmpSpec && <0>InsertPre(p) -> <#>Sorted(a, 0, @p pos + 1));
 

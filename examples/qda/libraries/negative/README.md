@@ -12,6 +12,12 @@ keeps its name.
 
 | File | Change |
 |---|---|
-| `adt_wrongcmp.qda.md` (uses `../adt_sort_desc.repeat`, `../adt_sort.qda.md`) | a client of adt_sort with `Ord` ascending but CMP descending: the obligation `cmpPost` (`cmpSpec` for this CMP) does not hold, so the hypothesis of `adtSortBody` is not known; only the axioms of `Ord` are proved |
+| `adt_wrongcmp.qda.md` (uses `../adt_sort_desc.repeat`, `../adt_sort_api.qda.md`) | a client of the sort interface with `Ord` ascending but CMP descending: `cmpPost` (`cmpSpec` for this CMP) does not hold, so the hypothesis of `adtSortBody` is not known; only the assumptions about `Ord` are proved |
 | `adt_wrongrely.qda.md` (uses `../adt_sort.repeat`) | `cmpSpec` the wrong way round (`c == 1` iff `Ord(a[j], a[i])`): SORT does not sort in `Ord` |
 | `count_compositions_noprogress.qda.md` / `count_compositions_noprogress.repeat` | STEP counts the compositions of n instead of i: the recursion through FOLD_RANGE makes no progress, `stepPost` and `countPost` fail |
+
+A negative test of linking: `two_bodies.qda.md` reads assertions about two
+bodies of `A`, `two_bodies_one.qda.md` and `two_bodies_two.qda.md` (with
+their programs). `cyclist qda prove` proves its assertion `setThree` only
+conditionally (`link to verify`), and `cyclist qda link`
+fails, as `A` has a body in two files.

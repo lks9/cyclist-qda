@@ -40,9 +40,13 @@
 
 open Ast
 
-(** The relation symbols of the input with their arities, and the axioms. *)
+(** The relation symbols of the input with their arities, and the axioms:
+    the closed assumptions and assertions about the relations alone that
+    the proof at hand names after by (with their names, which key the
+    results of proofs made with them). *)
 let relations : (string * int) list ref = ref []
 let axioms : form list ref = ref []
+let axiom_names : string list ref = ref []
 let rel_sym r = "|rel_" ^ r ^ "|"
 
 let z3_cmd = ref "z3"
@@ -57,7 +61,7 @@ let z3_cmd = ref "z3"
 let rlimit_default = 1_000_000
 let rlimit = ref rlimit_default
 
-(** The budget of an assertion (cyclist qda prove --steps, --timeout): the
+(** The budget of an assertion (cyclist qda prove --proof-steps, --timeout): the
     provers call [step] in their loops (a search step, a basic dependent
     assertion, a round of Cyclist's search, a step of symbolic execution)
     and before each solver query, which raises [Timeout] once the steps are

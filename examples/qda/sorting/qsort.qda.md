@@ -36,7 +36,7 @@ The partitioning loop of `PART`: `a[lo..i)` is below `piv`, `a[i..j)` is not.
 
 ```qda
 define PloopPre := 0 <= lo && lo <= i && i <= j && j <= h;
-assert ploopSplit:
+assert_helper ploopSplit:
   &tar == PLOOP && <0>(PloopPre && Below(lo, i, piv) && Above(i, j, piv))
     -> exists<0> e. <#>(Below(@e lo, i, @e piv) && Above(i, @e h, @e piv));
 ```
@@ -44,7 +44,7 @@ assert ploopSplit:
 It only permutes `a[lo..h)`.
 
 ```qda
-assert ploopKeep by ploopSplit:
+assert_helper ploopKeep by ploopSplit:
   &tar == PLOOP && <0>PloopPre
     -> exists<0> e. <#>(@e lo <= i && i <= @e h && Perm(a, @e a, 0, @e h) && DownE(@e lo)
                         && UpE(@e h)
@@ -55,13 +55,13 @@ The contract of `PART`, in four parts: `p` is in `[lo, hi)`, `a` is unchanged
 outside `a[lo..hi)`, a permutation inside, and partitioned around `a[p]`.
 
 ```qda
-assert partBounds by ploopSplit, ploopKeep:
+assert_helper partBounds by ploopSplit, ploopKeep:
   partPre -> exists<0> old. <#>(@old lo <= p && p < @old hi);
-assert partFrame by ploopSplit, ploopKeep:
+assert_helper partFrame by ploopSplit, ploopKeep:
   partPre -> exists<0> old. <#>(Down(@old lo) && Up(@old hi));
-assert partPerm by ploopSplit, ploopKeep:
+assert_helper partPerm by ploopSplit, ploopKeep:
   partPre -> exists<0> old. <#>(Perm(a, @old a, @old lo, @old hi));
-assert partSplit by ploopSplit, ploopKeep:
+assert_helper partSplit by ploopSplit, ploopKeep:
   partPre -> exists<0> old.
     <#>((forall k. (@old lo <= k && k < p -> a[k] <= a[p]))
         && (forall k. (p < k && k < @old hi -> a[p] <= a[k])));

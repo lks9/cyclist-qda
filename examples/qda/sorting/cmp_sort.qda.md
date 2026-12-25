@@ -13,7 +13,7 @@ define Sorted(A, l, h) := forall k. (l < k && k < h -> A[k-1] <= A[k]);
 The contract of the comparison.
 
 ```qda
-assert cmpSpec:
+assert_helper cmpSpec:
   (&tar == CMP && <0>(1 <= i)) -> exists<0> old.
     <#>(c == 1 <-> @old (a[i-1]) <= @old (a[i]));
 ```
@@ -29,7 +29,7 @@ define InsertPre(p) := 1 <= pos && pos <= @p pos && Sorted(a, 0, pos) && Sorted(
 `CINSERT`, called in line 1 of `CLOOP` at `p`, sorts `a[0..p.pos]`.
 
 ```qda
-assert insertSort by cmpSpec:
+assert_helper insertSort by cmpSpec:
   &tar == CLOOP -> exists<0> p.
     [1](&tar == CINSERT && <0>InsertPre(p) -> <#>Sorted(a, 0, @p pos + 1));
 ```
@@ -37,7 +37,7 @@ assert insertSort by cmpSpec:
 `CINSERT` permutes `a[0..pos]` and keeps the rest.
 
 ```qda
-assert insertKeep by cmpSpec:
+assert_helper insertKeep by cmpSpec:
   &tar == CINSERT && <0>(1 <= pos)
     -> exists<0> e. <#>(Perm(a, @e a, 0, @e pos + 1)
         && forall k. (@e pos < k -> a[k] == @e (a[k])));
@@ -46,11 +46,11 @@ assert insertKeep by cmpSpec:
 `CLOOP` sorts the array if `a[0..pos)` is sorted, and permutes it.
 
 ```qda
-assert loopSort by cmpSpec, insertSort, insertKeep:
+assert_helper loopSort by cmpSpec, insertSort, insertKeep:
   &tar == CLOOP && <0>(1 <= pos && Sorted(a, 0, pos))
     -> exists<0> e. <#>Sorted(a, 0, @e len);
 
-assert loopPerm by cmpSpec, insertSort, insertKeep, loopSort:
+assert_helper loopPerm by cmpSpec, insertSort, insertKeep, loopSort:
   &tar == CLOOP && <0>(1 <= pos) -> exists<0> e. <#>Perm(a, @e a, 0, @e len);
 
 assert cSortPost by cmpSpec, insertSort, insertKeep, loopSort, loopPerm:

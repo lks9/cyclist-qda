@@ -6,9 +6,66 @@ open Ast
 (* --stats: where the time went *)
 let stats = ref false
 
+(* --quiet: only the problems and the verdict *)
+let quiet = ref false
+
+(** A line that reports no problem: not printed with --quiet. *)
+let say fmt = if !quiet then Printf.ifprintf stdout fmt else Printf.printf fmt
+
+(** --silent: nothing on stdout and stderr from now on, only the exit
+    status. *)
+let silence () =
+  flush_all ();
+  let null = Unix.openfile "/dev/null" [ Unix.O_WRONLY ] 0 in
+  Unix.dup2 null Unix.stdout;
+  Unix.dup2 null Unix.stderr;
+  Unix.close null
+
+(** The time of a proof: milliseconds, or seconds from 10 s on. *)
+let took t = if t < 10. then Printf.sprintf "%.0f ms" (t *. 1000.) else Printf.sprintf "%.1f s" t
+
+(** A status line: the outcome in the first six columns (ok, FAIL, or
+    trust for an axiom or assumption), then "subject: what (details)",
+    without the empty details; only a FAIL line is printed with --quiet. *)
+let status outcome subject what details =
+  let details = List.filter (( <> ) "") details in
+  let word = match outcome with `Ok -> "ok" | `Fail -> "FAIL" | `Trust -> "trust" in
+  (if outcome = `Fail then Printf.printf else say)
+    "%-6s%s: %s%s\n%!" word subject what
+    (if details = [] then "" else " (" ^ String.concat "; " details ^ ")")
+
+(** The status line of the proof of a file read or linked: whether its
+    record (.verified) has the checksum of its present contents ([why]:
+    from Parse.not_verified), then [notes]. *)
+let proof_line ?(notes = []) name why =
+  let word, note =
+    match why with
+    | None -> ("proof up to date", "used checksum")
+    | Some "no proof" -> ("no proof", "checksum missing")
+    | Some _ -> ("outdated proof", "checksum wrong")
+  in
+  status (if why = None then `Ok else `Fail) name word (note :: notes)
+
+(** Names in a verdict: the first two, then "..." (all are listed above
+    it). *)
+let some_names l = String.concat ", " (if List.length l > 2 then List.filteri (fun i _ -> i < 2) l @ [ "..." ] else l)
+
+(** The verdict between two lines: WORD (part | part ...), without the
+    empty parts (also of cyclist qda link). *)
+let verdict word parts =
+  let line = String.make 20 '-' in
+  match List.filter (( <> ) "") parts with
+  | [] -> Printf.printf "%s\n%s\n%s\n%!" line word line
+  | ps -> Printf.printf "%s\n%s (%s)\n%s\n%!" line word (String.concat " | " ps) line
+
+(** An error that ends the run: its line, then the verdict that counts it. *)
+let error msg =
+  Printf.printf "error: %s\n" msg;
+  verdict "FAILURE" [ "1 error" ]
+
 (** The options an input file may give (options ...;): those of the group
     LIMITS and --jobs, each with a value. *)
-let file_option_names = [ "steps"; "timeout"; "rlimit"; "unroll"; "unroll-warn"; "jobs" ]
+let file_option_names = [ "proof-steps"; "timeout"; "rlimit"; "unroll"; "unroll-warn"; "jobs" ]
 
 (** A word $NAME of the options of an input file: the value of the
     environment variable NAME, split at spaces; nothing if it is not set.
@@ -31,7 +88,11 @@ let with_file_options (argv : string array) =
       match List.find_opt (fun a -> Parse.is_input_file a && Sys.file_exists a) rest with
       | None -> argv
       | Some file ->
-          let fail msg = Printf.eprintf "cyclist: %s: options: %s\n" file msg; exit 124 in
+          let fail msg =
+            if List.mem "--silent" rest then silence ();
+            error (file ^ ": options: " ^ msg);
+            exit 2
+          in
           let rec pairs = function
             | [] -> []
             | w :: ws when String.starts_with ~prefix:"--" w -> (
@@ -56,7 +117,7 @@ let with_file_options (argv : string array) =
   | _ -> argv
 
 (** Where a proof was stopped, below its result. *)
-let print_progress = List.iter (Printf.printf "  %s\n%!")
+let print_progress = List.iter (Printf.printf "        %s\n%!")
 
 let print_stats () =
   if !stats then (
@@ -120,10 +181,19 @@ type outcome = Proved of Deriv.t | Failed | Timed_out of string list  (** where 
     it hit (option, times). *)
 type cost = { time : float; steps : int; rlimit : int; hit : (string * int) list }
 
+(* the closed assumptions and assertions about the relations alone (axioms):
+   given to the solver in the proofs that name them after by *)
+let closed : (string, form) Hashtbl.t = Hashtbl.create 16
+
+let note_closed name f = if Parse.closed_formula f then Hashtbl.replace closed name f
+
 (** The proof of the assertion [g], with itself and the assumptions and
     assertions its by names (no others); [steps], [timeout]: its budget
-    (--steps, --timeout). *)
+    (--proof-steps, --timeout). *)
 let prove_goal ?steps ?timeout (g : Parse.goal) =
+  let axioms = List.filter (Hashtbl.mem closed) (List.sort_uniq compare g.gusing) in
+  Smt.axiom_names := axioms;
+  Smt.axioms := List.map (Hashtbl.find closed) axioms;
   Hashtbl.reset Smt.hits;
   Hashtbl.reset Symex_prover.entered;
   Symex_prover.assertion := g.gname;
@@ -140,6 +210,118 @@ let prove_goal ?steps ?timeout (g : Parse.goal) =
         | exception Smt.Timeout -> Timed_out (progress ()))
   in
   (o, { time = Unix.gettimeofday () -. t0; steps = !Smt.steps_count - s0; rlimit = !Smt.rlimit_used - r0; hit = List.of_seq (Hashtbl.to_seq Smt.hits) })
+
+(* the hypotheses assumed so far by [proves_from] (each once) *)
+let hypotheses : (string, unit) Hashtbl.t = Hashtbl.create 16
+
+(** The cost of a proof in its line: the time, with --stats the steps and
+    solver units; for one not proved ([failed]), the limits it hit. *)
+let cost_text (c : cost) failed =
+  let units n = if n >= 1_000_000 then Printf.sprintf "%.1fM" (float_of_int n /. 1e6) else if n >= 1000 then Printf.sprintf "%dk" (n / 1000) else string_of_int n in
+  let base = took c.time ^ if !stats then Printf.sprintf ", %d steps, rlimit %s" c.steps (units c.rlimit) else "" in
+  let hits = List.sort compare (List.map fst c.hit) in
+  if failed && hits <> [] then base ^ "; " ^ String.concat " " hits else base
+
+(** --proofs: the derivation [d] of [name], after every lemma it depends
+    on. *)
+let derivation name d =
+  String.concat ""
+    (List.map
+       (fun (l : Lemmas.lemma) ->
+         match l.origin with
+         | Lemmas.Basic d' -> Printf.sprintf "\n-- lemma %s (basic dependent assertion, symbolic execution):\n%s" l.name (Deriv.to_string d')
+         | Lemmas.Cyclic d' -> Printf.sprintf "\n-- lemma %s (cyclic proof):\n%s" l.name (Deriv.to_string d')
+         | Lemmas.Assumed -> Printf.sprintf "\n-- lemma %s (assumed)\n" l.name)
+       (Lemmas.dependencies d))
+  ^ Printf.sprintf "\n-- %s:\n%s\n" name (Deriv.to_string d)
+
+(** The options of cyclist qda prove. cyclist qda link takes them too, for
+    its proofs and the runs of cyclist qda prove it starts, and cyclist qda
+    run for its linking. *)
+type opts = {
+  prove_recursive : bool;
+  proofs : bool;
+  stats_opt : bool;
+  fatal_warnings : bool;
+  quiet_opt : bool;
+  silent : bool;
+  proof_trace : bool;
+  smt_dump : string option;
+  proof_steps : int option;
+  timeout : float option;
+  rlimit : int option;
+  unroll : int option;
+  unroll_warn : int option;
+  jobs : int option;
+}
+
+let no_opts =
+  {
+    prove_recursive = false;
+    proofs = false;
+    stats_opt = false;
+    fatal_warnings = false;
+    quiet_opt = false;
+    silent = false;
+    proof_trace = false;
+    smt_dump = None;
+    proof_steps = None;
+    timeout = None;
+    rlimit = None;
+    unroll = None;
+    unroll_warn = None;
+    jobs = None;
+  }
+
+(** The options given in [o], as on a command line. *)
+let args_of o =
+  let flag b n = if b then [ "--" ^ n ] else [] in
+  let opt v n f = match v with Some x -> [ "--" ^ n; f x ] | None -> [] in
+  flag o.prove_recursive "prove-recursive" @ flag o.proofs "proofs" @ flag o.stats_opt "stats"
+  @ flag o.fatal_warnings "fatal-warnings" @ flag o.quiet_opt "quiet" @ flag o.silent "silent"
+  @ flag o.proof_trace "proof-trace" @ opt o.smt_dump "smt-dump" Fun.id
+  @ opt o.proof_steps "proof-steps" string_of_int @ opt o.timeout "timeout" Float.to_string
+  @ opt o.rlimit "rlimit" string_of_int @ opt o.unroll "unroll" string_of_int
+  @ opt o.unroll_warn "unroll-warn" string_of_int @ opt o.jobs "jobs" string_of_int
+
+(** The options [o] in effect for the proofs from now on (--silent is
+    applied by the command). *)
+let setup o =
+  quiet := o.quiet_opt;
+  stats := o.stats_opt;
+  Symex_prover.max_iterations := Option.value ~default:max_int o.unroll;
+  (* with a bound, the unrolling is intended: no warning unless asked *)
+  Symex_prover.warn_iterations :=
+    (match (o.unroll_warn, o.unroll) with Some n, _ -> n | None, Some _ -> 0 | None, None -> Symex_prover.warn_default);
+  Warn.fatal := o.fatal_warnings;
+  Symex_prover.trace := o.proof_trace;
+  Smt.trace_fail := o.proof_trace;
+  Proof_helpers.trace := o.proof_trace;
+  Smt.dump_dir := o.smt_dump;
+  Smt.rlimit := Option.value ~default:Smt.rlimit_default o.rlimit
+
+(** The formula [f] (named [name], a name not used before) proved from the
+    formulas [hyps] alone, each assumed under its name, with the program in
+    [Kernel.prog], as an assertion with the options [o]: the outcome, its
+    cost, the names of the hypotheses the proof uses, and with --proofs its
+    derivation, under the name [shown]. *)
+let proves_from o (hyps : (string * form) list) ~shown name (f : form) =
+  List.iter (fun (n, h) -> note_closed n h) hyps;
+  List.iter
+    (fun (n, h) ->
+      if not (Hashtbl.mem hypotheses n) then (
+        Hashtbl.replace hypotheses n ();
+        Assertion_prover.assume n h))
+    hyps;
+  let goal n f using = { Parse.gname = n; gform = f; gline = 0; gassume = using = []; gfile = None; gusing = using; ghelper = false } in
+  let g = goal name f (List.map fst hyps) in
+  Contract_prover.edges := Plan.rely_edges !Kernel.prog (g :: List.map (fun (n, h) -> goal n h []) hyps);
+  match prove_goal ?steps:o.proof_steps ?timeout:o.timeout g with
+  | Proved d, c ->
+      let used = List.filter_map (fun (l : Lemmas.lemma) -> if List.mem_assoc l.name hyps then Some l.name else None) (Lemmas.dependencies d) in
+      (`Proved, c, used, if o.proofs then derivation shown d else "")
+  | Failed, c -> (`Failed, c, [], "")
+  | Timed_out _, c -> (`Timed_out, c, [], "")
 
 (** The counters of --stats, of a job (to be added to those of the run). *)
 type tally = {
@@ -183,11 +365,92 @@ let add_tally t =
   List.iter (fun (k, n) -> Hashtbl.replace Smt.hits_total k (n + Option.value ~default:0 (Hashtbl.find_opt Smt.hits_total k))) t.hits_total;
   List.iter (fun (k, v) -> Smt.note_max k v) t.maxima
 
-let run file recursive trace print print_stats_opt smt_dump steps timeout solver_rlimit unroll unroll_warn fatal_warnings jobs =
-  Symex_prover.max_iterations := Option.value ~default:max_int unroll;
-  (* with a bound, the unrolling is intended: no warning unless asked *)
-  Symex_prover.warn_iterations := (match (unroll_warn, unroll) with Some n, _ -> n | None, Some _ -> 0 | None, None -> Symex_prover.warn_default);
-  stats := print_stats_opt;
+(** [f] on each item of [l], with --jobs up to [jobs] at a time, each in a
+    process of its own: the results in the order of [l], each after what it
+    printed. A job that ends without a result (a fatal warning) ends the run
+    with its exit status, and the others are stopped. *)
+let parallel_map jobs (f : 'a -> 'b) (l : 'a list) : 'b list =
+  if jobs <= 1 || List.length l <= 1 then List.map f l
+  else
+    let items = Array.of_list l in
+    let n = Array.length items in
+    let results = Array.make n None and finished = Array.make n None in
+    let running = Hashtbl.create 16 and next = ref 0 and shown = ref 0 in
+    let remove fs = List.iter (fun f -> try Sys.remove f with Sys_error _ -> ()) fs in
+    let stop_all () =
+      Hashtbl.iter (fun pid (_, out, res) -> (try Unix.kill pid Sys.sigterm with Unix.Unix_error _ -> ()); remove [ out; res ]) running;
+      Hashtbl.reset running;
+      Array.iter (Option.iter (fun (out, res, _) -> remove [ out; res ])) finished
+    in
+    let start i =
+      let out = Filename.temp_file "qda-job" ".out" and res = Filename.temp_file "qda-job" ".res" in
+      flush_all ();
+      match Unix.fork () with
+      | 0 ->
+          Sys.set_signal Sys.sigint Sys.Signal_default;
+          Sys.set_signal Sys.sigterm Sys.Signal_default;
+          let t0 = tally () in
+          let fd = Unix.openfile out [ Unix.O_WRONLY; Unix.O_TRUNC ] 0o600 in
+          Unix.dup2 fd Unix.stdout;
+          Unix.close fd;
+          let r = f items.(i) in
+          let oc = open_out_bin res in
+          Marshal.to_channel oc (r, since t0 (tally ())) [];
+          close_out oc;
+          flush_all ();
+          Unix._exit 0
+      | pid -> Hashtbl.replace running pid (i, out, res)
+    in
+    (* the results in order, as far as they are in *)
+    let show () =
+      while !shown < n && finished.(!shown) <> None do
+        let out, res, status = Option.get finished.(!shown) in
+        let ic = open_in_bin out in
+        print_string (In_channel.input_all ic);
+        close_in ic;
+        flush stdout;
+        (match
+           try
+             let ic = open_in_bin res in
+             Fun.protect ~finally:(fun () -> close_in ic) (fun () -> Some (Marshal.from_channel ic))
+           with _ -> None
+         with
+        | Some (r, t) ->
+            add_tally t;
+            results.(!shown) <- Some r
+        | None ->
+            stop_all ();
+            exit (match status with Unix.WEXITED k when k <> 0 -> k | _ -> 2));
+        remove [ out; res ];
+        finished.(!shown) <- None;
+        incr shown
+      done
+    in
+    let on_signal code = Sys.Signal_handle (fun _ -> stop_all (); exit code) in
+    let old_int = Sys.signal Sys.sigint (on_signal 130) and old_term = Sys.signal Sys.sigterm (on_signal 143) in
+    while !shown < n do
+      while !next < n && Hashtbl.length running < jobs do
+        start !next;
+        incr next
+      done;
+      (match Unix.wait () with
+      | pid, status -> (
+          match Hashtbl.find_opt running pid with
+          | Some (i, out, res) ->
+              Hashtbl.remove running pid;
+              finished.(i) <- Some (out, res, status)
+          | None -> ())
+      | exception Unix.Unix_error (Unix.EINTR, _, _) -> ());
+      show ()
+    done;
+    Sys.set_signal Sys.sigint old_int;
+    Sys.set_signal Sys.sigterm old_term;
+    Array.to_list (Array.map Option.get results)
+
+let run file o =
+  if o.silent then silence ();
+  setup o;
+  let print = o.proofs and steps = o.proof_steps and timeout = o.timeout and jobs = Option.value ~default:1 o.jobs in
   (* stopped from outside (Ctrl-C, kill, the timeout of a test suite) or by a
      warning (--fatal-warnings): where the proof was *)
   let started = ref false in
@@ -195,27 +458,27 @@ let run file recursive trace print print_stats_opt smt_dump steps timeout solver
   let untried = ref (fun () -> []) in
   (* --jobs: the jobs still running are stopped, and their files removed *)
   let stop_jobs = ref (fun () -> ()) in
+  (* the note of an assertion not proved: for a helper, the main
+     assertions that need it (empty for the others) *)
+  let helper_of = ref (fun (_ : string) -> "") in
+  let aborted n = status `Fail n "aborted" [ !helper_of n ] in
   let stop code =
     Option.iter (fun f -> try Sys.remove f with Sys_error _ -> ()) !Smt.query_file;
     !stop_jobs ();
     if !started then (
-      Printf.printf "%s: ABORTED\n" !Symex_prover.assertion;
+      aborted !Symex_prover.assertion;
       print_progress (progress ());
       (match !untried () with
       | [] | [ _ ] -> ()
       | _ :: rest ->
-          Printf.printf "not tried: %s\n(--steps N or --timeout SECONDS ends an assertion and goes on with the next)\n" (String.concat ", " rest));
+          status `Fail (String.concat ", " rest) "not tried" [];
+          Printf.printf "(--proof-steps N or --timeout SECONDS ends an assertion and goes on with the next)\n");
       print_stats ());
     exit code
   in
   Sys.set_signal Sys.sigint (Sys.Signal_handle (fun _ -> stop 130));
   Sys.set_signal Sys.sigterm (Sys.Signal_handle (fun _ -> stop 143));
-  Warn.fatal := fatal_warnings;
-  Warn.abort := (fun () -> stop 3);
-  Symex_prover.trace := trace;
-  Smt.trace_fail := trace;
-  Smt.dump_dir := smt_dump;
-  Proof_helpers.trace := trace;
+  Warn.abort := (fun () -> stop 2);
   (try ignore (Derived.check_fixed ())
    with Kernel.Inapplicable msg ->
      Printf.eprintf "a derived rule is not justified: %s\n" msg;
@@ -223,53 +486,79 @@ let run file recursive trace print print_stats_opt smt_dump steps timeout solver
   let inp =
     try Parse.parse_input_file file
     with Parse.Parse_error msg ->
-      Printf.eprintf "cyclist: %s\n" msg;
-      exit 124
+      error msg;
+      exit 2
   in
   Kernel.prog := inp.program;
+  (helper_of :=
+     fun n ->
+       match List.find_opt (fun (g : Parse.goal) -> g.gname = n) inp.goals with
+       | Some g when g.ghelper ->
+           (* the assertions that name n after by, directly or through
+              others; of them the main ones (not helpers) *)
+           let rec up seen = function
+             | [] -> seen
+             | m :: rest ->
+                 let users =
+                   List.filter_map
+                     (fun (g : Parse.goal) -> if List.mem m g.gusing && not (List.mem g.gname seen) then Some g.gname else None)
+                     inp.goals
+                 in
+                 up (users @ seen) (users @ rest)
+           in
+           let needed = up [] [ n ] in
+           let mains =
+             List.filter_map
+               (fun (g : Parse.goal) -> if List.mem g.gname needed && not g.ghelper && not g.gassume then Some g.gname else None)
+               inp.goals
+           in
+           if mains = [] then "helper of no main assertion" else "helper of " ^ String.concat ", " mains
+       | _ -> "");
+  (* a helper that no main assertion needs *)
+  List.iter
+    (fun (g : Parse.goal) ->
+      if g.ghelper && !helper_of g.gname = "helper of no main assertion" then
+        Warn.report "%s: helper of no main assertion: none names it after by, directly or through other helpers" g.gname)
+    inp.goals;
   Smt.relations := inp.relations;
-  Smt.axioms := List.map snd inp.axioms;
+  List.iter (fun (g : Parse.goal) -> note_closed g.gname g.gform) inp.goals;
   (* what the input file assumes itself, and the files it reads (not what
      they assume or read) *)
-  let axioms = List.filter_map (fun (n, _) -> if List.mem n inp.axioms_read then None else Some n) inp.axioms in
   let assumed = List.filter_map (fun (g : Parse.goal) -> if g.gassume && g.gfile = None then Some g.gname else None) inp.goals in
   (* also those of the files read that are not proved here (as in the
      verdict) *)
-  if !file_options_used <> [] then Printf.printf "options: %s\n%!" (String.concat " " !file_options_used);
-  List.iter (fun n -> Printf.printf "%s: AXIOM\n%!" n) (axioms @ inp.axioms_read);
-  List.iter (fun n -> Printf.printf "%s: ASSUMED\n%!" n) (assumed @ inp.assumptions_read);
+  if !file_options_used <> [] then say "options: %s\n%!" (String.concat " " !file_options_used);
+  List.iter (fun n -> status `Trust n "assumed" []) (assumed @ inp.assumptions_read);
   (* the files read, relative to the input file *)
   let rel g = if Filename.is_relative g then Filename.concat (Filename.dirname file) g else g in
   let read = List.map (fun g -> (g, rel g)) inp.files_read in
-  (* --recursive: the files read are proved first, each by a run of its own
-     with the same options *)
-  if recursive then
+  (* --prove-recursive: the files read whose proof is missing or outdated
+     are proved first, each by a run of its own with the same options (where
+     the files they read are proved first) *)
+  if o.prove_recursive then (
+    let ran = ref false in
     List.iter
       (fun (g, path) ->
-        Printf.printf "-- %s\n%!" g;
-        let args = Array.map (fun a -> if a = file then path else a) Sys.argv in
-        let pid = Unix.create_process Sys.executable_name args Unix.stdin Unix.stdout Unix.stderr in
-        ignore (Unix.waitpid [] pid);
-        Printf.printf "-- %s\n%!" file)
+        if Parse.not_verified path <> None then (
+          ran := true;
+          Printf.printf "...proving %s\n%!" (Filename.basename g);
+          let args = Array.map (fun a -> if a = file then path else a) Sys.argv in
+          let pid = Unix.create_process Sys.executable_name args Unix.stdin Unix.stdout Unix.stderr in
+          ignore (Unix.waitpid [] pid)))
       read;
-  (* the files read: proved, with the checksum of their present contents *)
+    if !ran then Printf.printf "...proving %s\n%!" (Filename.basename file));
+  (* the files read: proved, with the checksum of their present contents;
+     if they are about other programs than that of this file, this file is
+     fully verified only by linking with them *)
+  let linking = ref false in
   List.iter
     (fun (g, path) ->
-      Printf.printf "%s: %s\n%!" g
-        (match Parse.not_verified path with None -> "VERIFIED (checksum)" | Some why -> String.uppercase_ascii why))
+      let others = try Parse.other_programs ~own:inp.program_file path with Parse.Parse_error _ | Sys_error _ -> [] in
+      if others <> [] then linking := true;
+      proof_line (Filename.basename g) (Parse.not_verified path))
     read;
-  Smt.rlimit := solver_rlimit;
   let n_proved = ref 0 and n_failed = ref 0 and n_timed_out = ref 0 in
-  (* the time of an assertion: milliseconds, or seconds from 10 s on *)
-  let took t = if t < 10. then Printf.sprintf "%.0f ms" (t *. 1000.) else Printf.sprintf "%.1f s" t in
-  (* the cost: the time, with --stats the steps and solver units; for an
-     assertion not proved, the limits it hit *)
-  let units n = if n >= 1_000_000 then Printf.sprintf "%.1fM" (float_of_int n /. 1e6) else if n >= 1000 then Printf.sprintf "%dk" (n / 1000) else string_of_int n in
-  let cost (c : cost) failed =
-    let base = took c.time ^ if !stats then Printf.sprintf ", %d steps, rlimit %s" c.steps (units c.rlimit) else "" in
-    let hits = List.sort compare (List.map fst c.hit) in
-    if failed && hits <> [] then base ^ "; " ^ String.concat " " hits else base
-  in
+  let cost = cost_text in
   let reported = ref [] in
   (untried :=
      fun () ->
@@ -278,23 +567,16 @@ let run file recursive trace print print_stats_opt smt_dump steps timeout solver
        now :: List.filter (( <> ) now) left);
   (* the result of an assertion: its line, then (--proofs) its derivation
      with the lemmas it uses, or where it was stopped *)
+  let note (g : Parse.goal) = match !helper_of g.gname with "" -> "" | h -> "; " ^ h in
   let line (g : Parse.goal) kind c why =
     reported := g.gname :: !reported;
     match kind with
-    | `Proved -> incr n_proved; Printf.printf "%s: PROVED (%s)\n%!" g.gname (cost c false)
-    | `Failed -> incr n_failed; Printf.printf "%s: FAILED (%s%s)\n%!" g.gname (cost c true) why
-    | `Timed_out -> incr n_timed_out; Printf.printf "%s: TIMEOUT (%s)\n%!" g.gname (cost c false)
+    | `Proved -> incr n_proved; status `Ok g.gname "proved" [ cost c false ]
+    | `Failed -> incr n_failed; status `Fail g.gname "not proved" [ cost c true ^ why ^ note g ]
+    | `Timed_out -> incr n_timed_out; status `Fail g.gname "timeout" [ cost c false ^ note g ]
   in
   let details (g : Parse.goal) = function
-    | Proved d when print ->
-        List.iter
-          (fun (l : Lemmas.lemma) ->
-            match l.origin with
-            | Lemmas.Basic d' -> Printf.printf "\n-- lemma %s (basic dependent assertion, symbolic execution):\n%s" l.name (Deriv.to_string d')
-            | Lemmas.Cyclic d' -> Printf.printf "\n-- lemma %s (cyclic proof):\n%s" l.name (Deriv.to_string d')
-            | Lemmas.Assumed -> Printf.printf "\n-- lemma %s (assumed)\n" l.name)
-          (Lemmas.dependencies d);
-        Printf.printf "\n-- %s:\n%s\n%!" g.gname (Deriv.to_string d)
+    | Proved d when print -> Printf.printf "%s%!" (derivation g.gname d)
     | Timed_out where -> print_progress where
     | _ -> ()
   in
@@ -393,9 +675,9 @@ let run file recursive trace print print_stats_opt smt_dump steps timeout solver
          List.iter
            (fun i ->
              if Hashtbl.mem finished i then ignore (report_one i)
-             else if Hashtbl.fold (fun _ (k, _, _) b -> b || k = i) running false then Printf.printf "%s: ABORTED\n" goals.(i).Parse.gname)
+             else if Hashtbl.fold (fun _ (k, _, _) b -> b || k = i) running false then aborted goals.(i).Parse.gname)
            asserts;
-         if !rest <> [] then Printf.printf "not tried: %s\n" (String.concat ", " (List.map (fun i -> goals.(i).Parse.gname) !rest));
+         if !rest <> [] then status `Fail (String.concat ", " (List.map (fun i -> goals.(i).Parse.gname) !rest)) "not tried" [];
          flush stdout;
          Hashtbl.iter (fun pid (_, out, res) -> (try Unix.kill pid Sys.sigterm with Unix.Unix_error _ -> ()); remove [ out; res ]) running;
          Hashtbl.reset running);
@@ -433,169 +715,187 @@ let run file recursive trace print print_stats_opt smt_dump steps timeout solver
       | exception Unix.Unix_error (Unix.EINTR, _, _) -> ()
     done);
   (* the verdict: every assertion proved, and every file read proved (with
-     the checksum of its present contents); the assumptions that are not
-     proved: those of the file and of the files read, without the proof
-     obligations proved here *)
-  let not_verified = List.filter_map (fun (g, path) -> Option.map (fun why -> g ^ ": " ^ why) (Parse.not_verified path)) read in
-  (* the counts that are not 0, and what follows them *)
-  let counts = List.filter_map (fun (n, w) -> if n > 0 then Some (Printf.sprintf "%d %s" n w) else None)
-      [ (!n_proved, "proved"); (!n_failed, "failed"); (!n_timed_out, "timeout") ] in
-  let verdict word extra =
-    match String.concat ", " counts :: extra |> List.filter (( <> ) "") with
-    | [] -> Printf.printf "%s\n%!" word
-    | parts -> Printf.printf "%s (%s)\n%!" word (String.concat " | " parts)
+     the checksum of its present contents); the axioms and assumptions not
+     proved make it conditional: those of the file and of the files read,
+     without the proof obligations proved here; and so do files read about
+     other programs (fully verified after linking with them, cyclist qda
+     link) *)
+  let not_verified = List.filter_map (fun (g, path) -> Option.map (fun why -> Filename.basename g ^ ": " ^ why) (Parse.not_verified path)) read in
+  (* the counts that are not 0 *)
+  let counts =
+    String.concat ", "
+      (List.filter_map
+         (fun (n, w) -> if n > 0 then Some (Printf.sprintf "%d %s" n w) else None)
+         [ (!n_proved, "proved"); (!n_failed, "not proved"); (!n_timed_out, "timeout") ])
   in
-  Printf.printf "%s\n" (String.make 20 '-');
-  (if not_verified <> [] then verdict "FAILURE" [ String.concat ", " not_verified ]
-   else if !n_failed = 0 && !n_timed_out = 0 then (
-     (* the assumptions not proved make the result conditional; the axioms
-        about uninterpreted relations only say for which relations it
-        holds (each list: the first two, the others are listed above) *)
-     let open_ax = axioms @ inp.axioms_read and open_as = assumed @ inp.assumptions_read in
-     let first2 l = String.concat ", " (if List.length l > 2 then List.filteri (fun i _ -> i < 2) l @ [ "..." ] else l) in
-     let extra = (if open_as = [] then [] else [ "assuming: " ^ first2 open_as ]) @ if open_ax = [] then [] else [ "for: " ^ first2 open_ax ] in
-     verdict (if open_as = [] then "VERIFIED" else "VERIFIED CONDITIONALLY") extra;
+  let failed = not_verified <> [] || !n_failed > 0 || !n_timed_out > 0 in
+  (if failed then verdict "FAILURE" (counts :: not_verified)
+   else
+     let open_ = assumed @ inp.assumptions_read in
+     let extra =
+       (if open_ = [] then [] else [ "assuming: " ^ some_names open_ ])
+       @ if !linking then [ "link to verify" ] else []
+     in
+     verdict (if open_ = [] && not !linking then "VERIFIED" else "CONDITIONALLY VERIFIED") (counts :: extra);
      (* the record that the file is proved *)
      try
        let oc = open_out (Parse.verified_file file) in
        Fun.protect ~finally:(fun () -> close_out oc) (fun () -> output_string oc (Parse.file_sum file ^ "\n"))
-     with Sys_error msg -> Warn.report "the proof is not recorded: %s" msg)
-   else verdict "FAILURE" []);
-  print_stats ()
+     with Sys_error msg -> Warn.report "the proof is not recorded: %s" msg);
+  print_stats ();
+  if failed then exit 1
 
-let cmd =
-  let recursive =
-    Arg.(
-      value & flag
-      & info [ "recursive" ]
-          ~doc:
-            "Prove the files read by $(b,use_proved) first, each by a run of its own with the same options. Without \
-             it, a file read must be proved already: its record $(i,FILE).verified, written by a run that verifies \
-             it, must have the checksum of its present contents (with its program and the files it reads); \
-             otherwise the verdict is $(b,FAILURE).")
+(** The exit statuses of the commands of cyclist qda for their help:
+    [ok] (0) and [failure] (1) as described, 2 for an error, 130 and 143
+    for a run stopped (cmdliner's 123 to 125 do not occur: cyclist maps
+    them to 2). *)
+let exits ~ok ~failure =
+  let on_ok = ok and on_failure = failure in
+  Cmd.Exit.
+    [
+      info 0 ~doc:on_ok;
+      info 1 ~doc:on_failure;
+      info 2 ~doc:"on an error: a file not accepted, an error of the command line, a warning with \
+                   $(b,--fatal-warnings), or an internal error.";
+      info 130 ~doc:"when stopped by Ctrl-C (SIGINT).";
+      info 143 ~doc:"when stopped by SIGTERM.";
+    ]
+
+(** The options of cyclist qda prove as a term; [hidden]: not in the help
+    (of a command that passes them on, whose help refers to this one). *)
+let opts_term ~hidden =
+  let sec s = if hidden then Manpage.s_none else s in
+  let output = sec "OUTPUT OPTIONS" and debug = sec "DEBUGGING OPTIONS" and limits = sec "LIMITS" and other = sec Manpage.s_options in
+  let flag name docs doc = Arg.(value & flag & info [ name ] ~docs ~doc) in
+  let some c name docv docs doc = Arg.(value & opt (some c) None & info [ name ] ~docv ~docs ~doc) in
+  let prove_recursive =
+    flag "prove-recursive" other
+      "Prove the files read by $(b,use_proved) whose proof is missing or outdated first, each by a run of its own \
+       with the same options, the files they read first. Without it, a file read must be proved already: its record \
+       $(i,FILE).verified, written by a run that verifies it, must have the checksum of its present contents (with \
+       its program and the files it reads); otherwise the verdict is $(b,FAILURE)."
   in
-  let output = "OUTPUT OPTIONS" and debug = "DEBUGGING OPTIONS" and limits = "LIMITS" in
-  let file = Arg.(required & pos 0 (some file) None & info [] ~docv:"FILE" ~doc:"A QDA input file (.qda.md), with the program it names.") in
-  let trace = Arg.(value & flag & info [ "trace" ] ~docs:debug ~doc:"Print the search on stderr, also where it fails.") in
-  let print_stats_opt =
-    Arg.(
-      value & flag
-      & info [ "stats" ] ~docs:output
-          ~doc:
-            "Print the steps and solver units of each assertion, and statistics after the results: basic dependent \
-             assertions, solver calls, the limits hit and the largest values reached.")
+  let proof_trace = flag "proof-trace" debug "Print the search on stderr, also where it fails." in
+  let stats_opt =
+    flag "stats" output
+      "Print the steps and solver units of each proof, and statistics after the results: basic dependent \
+       assertions, solver calls, the limits hit and the largest values reached."
   in
-  let fatal_warnings =
-    Arg.(
-      value & flag
-      & info [ "fatal-warnings" ] ~docs:output
-          ~doc:
-            "Stop at the first warning. The test suite uses it.")
+  let fatal_warnings = flag "fatal-warnings" output "Stop at the first warning. The test suite uses it." in
+  let smt_dump = some Arg.string "smt-dump" "DIR" debug "Write every query of the arithmetic oracle to the directory $(docv)." in
+  let quiet_opt =
+    flag "quiet" output
+      "Print only the problems (the $(b,FAIL) lines, a warning or an error) and the verdict."
   in
-  let smt_dump =
-    Arg.(value & opt (some string) None & info [ "smt-dump" ] ~docv:"DIR" ~docs:debug ~doc:"Write every query of the arithmetic oracle to the directory $(docv).")
+  let silent =
+    flag "silent" output
+      "Print nothing: the exit status gives the verdict (0 VERIFIED or CONDITIONALLY VERIFIED, 1 FAILURE, 2 an \
+       error)."
   in
-  let print =
-    Arg.(
-      value & flag
-      & info [ "proofs" ] ~docs:output
-          ~doc:"Print the derivation of each proved assertion and every lemma it depends on.")
-  in
-  let steps =
-    Arg.(
-      value
-      & opt (some int) None
-      & info [ "steps" ] ~docv:"N" ~docs:limits
-          ~doc:
-            "The budget of each assertion in steps of \
-             the proof search (a search step, a rule application of the tableau, a step of symbolic execution \
-             or of the matching of a member, a solver query): an assertion not proved within it is $(b,TIMEOUT), one whose search \
-             ends without a proof $(b,FAILED). Without it, there is no limit.")
+  let proofs = flag "proofs" output "Print the derivation of each proof and every lemma it depends on." in
+  let proof_steps =
+    some Arg.int "proof-steps" "N" limits
+      "The budget of each proof in steps of the proof search (a search step, a rule application of the tableau, a \
+       step of symbolic execution or of the matching of a member, a solver query): one not found within it is a \
+       $(b,timeout), a search that ends without a proof is $(b,not proved). Without it, there is no limit."
   in
   let timeout =
-    Arg.(
-      value
-      & opt (some float) None
-      & info [ "timeout" ] ~docv:"SECONDS" ~docs:limits
-          ~doc:
-            "The time of each assertion, as with $(b,--steps): $(b,TIMEOUT) \
-             if not proved within it. Unlike the steps, it depends on the speed of the machine.")
+    some Arg.float "timeout" "SECONDS" limits
+      "The time of each proof, as with $(b,--proof-steps): $(b,timeout) if not found within it. Unlike the steps, \
+       it depends on the speed of the machine."
   in
-  let solver_rlimit =
-    Arg.(
-      value
-      & opt int Smt.rlimit_default
-      & info [ "rlimit" ] ~docv:"N" ~docs:limits
-          ~doc:
-            "The resource limit of each solver query (Z3's rlimit). Z3 may not end on a query without it; a query that \
-             reaches it counts as not proved.")
+  let rlimit =
+    some Arg.int "rlimit" "N" limits
+      (Printf.sprintf
+         "The resource limit of each solver query (Z3's rlimit; default: %d). Z3 may not end on a query without it; \
+          a query that reaches it counts as not proved." Smt.rlimit_default)
   in
   let unroll =
-    Arg.(
-      value
-      & opt (some int) None
-      & info [ "unroll" ] ~docv:"N" ~docs:limits
-          ~doc:
-            "The frames that symbolic execution enters again at most (loop iterations and recursive calls), per \
-             procedure: an assertion that needs more is $(b,FAILED). Without it, there is no limit, and the proof \
-             of an assertion about a loop without a fitting invariant may not end.")
+    some Arg.int "unroll" "N" limits
+      "The frames that symbolic execution enters again at most (loop iterations and recursive calls), per \
+       procedure: a proof that needs more is $(b,not proved). Without it, there is no limit, and the proof of an \
+       assertion about a loop without a fitting invariant may not end."
   in
   let unroll_warn =
-    Arg.(
-      value
-      & opt (some int) None
-      & info [ "unroll-warn" ] ~docv:"N" ~docs:limits
-          ~doc:
-            (Printf.sprintf
-               "Print a warning on stderr when symbolic execution enters a procedure again for the $(docv)th time, \
-                once per assertion and procedure (0: never; default: %d, and 0 with $(b,--unroll)). It does not limit \
-                the search." Symex_prover.warn_default))
+    some Arg.int "unroll-warn" "N" limits
+      (Printf.sprintf
+         "Print a warning on stderr when symbolic execution enters a procedure again for the $(docv)th time, once \
+          per proof and procedure (0: never; default: %d, and 0 with $(b,--unroll)). It does not limit the search."
+         Symex_prover.warn_default)
   in
   let jobs =
     Arg.(
       value
-      & opt int 1
-      & info [ "jobs"; "j" ] ~docv:"N"
+      & opt (some int) None
+      & info [ "jobs"; "j" ] ~docv:"N" ~docs:other
           ~doc:
-            "Prove up to $(docv) assertions at a time, each in a process of its own (default: 1). An assertion uses \
-             only what it names after $(b,by), by its statement, so no proof waits for another; one counts as proved \
-             if what it names does. An input file may give it, also by an environment variable.")
+            "Make up to $(docv) proofs at a time, each in a process of its own (default: 1). An assertion uses only \
+             what it names after $(b,by), by its statement, so no proof waits for another; one counts as proved if \
+             what it names does. An input file may give it, also by an environment variable.")
   in
+  Term.(
+    const
+      (fun prove_recursive proofs stats_opt fatal_warnings quiet_opt silent proof_trace smt_dump proof_steps timeout rlimit
+           unroll unroll_warn jobs ->
+        {
+          prove_recursive;
+          proofs;
+          stats_opt;
+          fatal_warnings;
+          quiet_opt;
+          silent;
+          proof_trace;
+          smt_dump;
+          proof_steps;
+          timeout;
+          rlimit;
+          unroll;
+          unroll_warn;
+          jobs;
+        })
+    $ prove_recursive $ proofs $ stats_opt $ fatal_warnings $ quiet_opt $ silent $ proof_trace $ smt_dump $ proof_steps
+    $ timeout $ rlimit $ unroll $ unroll_warn $ jobs)
+
+let cmd =
+  let file = Arg.(required & pos 0 (some file) None & info [] ~docv:"FILE" ~doc:"A QDA input file (.qda.md), with the program it names.") in
   let man =
     [
       `S Manpage.s_arguments;
       `S Manpage.s_options;
-      `S output;
+      `S "OUTPUT OPTIONS";
       `P "What is printed besides the results.";
-      `S debug;
+      `S "DEBUGGING OPTIONS";
       `P "The inside of the search, for debugging the prover.";
-      `S limits;
+      `S "LIMITS";
       `P "By default only the solver queries are limited: the search for a proof goes on until it finds one, has tried \
           everything, or is stopped (Ctrl-C). A proof that is stopped reports where it was.";
     ]
   in
   Cmd.v
     (Cmd.info "prove"
-       ~doc:"Prove the assertions of a QDA input file and print each as PROVED, FAILED or TIMEOUT."
+       ~exits:(exits ~ok:"with the verdict VERIFIED or CONDITIONALLY VERIFIED." ~failure:"with the verdict FAILURE.")
+       ~doc:"Prove the assertions of a QDA input file and print for each whether it is proved."
        ~man:
          ([
             `S Manpage.s_description;
             `P "Proves the assertions of $(i,FILE), a QDA input file (.qda.md) with the program it names, by the cyclic \
-                proof search with symbolic execution (doc/qda/strategy.md). It lists the axioms and assumptions \
-                of the file ($(b,AXIOM), $(b,ASSUMED)), then every assertion: $(b,PROVED), $(b,FAILED) (the search \
-                ended without a proof; with the limits it hit) or $(b,TIMEOUT) (not proved \
-                within the budget). The options of the group LIMITS can also be given \
-                in $(i,FILE) (as $(b,options --steps 220000 --rlimit 1000000;)), and an option given on the \
-                command line wins.";
+                proof search with symbolic execution (doc/qda/strategy.md). Each line starts with $(b,ok), $(b,FAIL) \
+                or $(b,trust). It lists the axioms and assumptions of the file ($(b,trust)), then every assertion: \
+                $(b,proved), $(b,not proved) (the search ended without a proof; with the limits it hit) or \
+                $(b,timeout) (not proved within the budget). The options of the group LIMITS and $(b,--jobs) can \
+                also be given in $(i,FILE) (as $(b,options --proof-steps 220000 --rlimit 1000000;)), and an option \
+                given on the command line wins.";
+            `P "$(b,cyclist qda link) and $(b,cyclist qda run) take these options too, for their proofs.";
           ]
          @ man))
-    Term.(
-      const run $ file $ recursive $ trace $ print $ print_stats_opt $ smt_dump $ steps $ timeout $ solver_rlimit $ unroll $ unroll_warn $ fatal_warnings $ jobs)
+    Term.(const run $ file $ opts_term ~hidden:false)
 
 let rules () =
   List.iter (fun sc -> print_endline (Kernel.string_of_schema sc)) (Derived.check_fixed ())
 
 let rules_cmd =
   Cmd.v
-    (Cmd.info "rules" ~doc:"Print the schemas of the derived rules and their derivations from primitive rules.")
+    (Cmd.info "rules"
+       ~exits:Cmd.Exit.[ info 0 ~doc:"on success."; info 2 ~doc:"on an error (a derived rule not justified, an error of the command line)." ]
+       ~doc:"Print the schemas of the derived rules and their derivations from primitive rules.")
     Term.(const rules $ const ())

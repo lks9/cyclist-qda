@@ -12,7 +12,7 @@ program "count_compositions_noprogress.repeat";
 The cyclic search goes deeper and deeper: without this limit, it does not end.
 
 ```qda
-options --steps 30000;
+options --proof-steps 30000;
 
 use_proved "../fold_range.qda.md";
 

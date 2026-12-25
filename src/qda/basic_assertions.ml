@@ -228,8 +228,11 @@ let rec prove ?focus ?(label = "") ?hyps ?(no_reentry = []) (s : Seq.t) : D.t op
   wk_step (fun s1 ->
       with_qs (missing_qs s1) s1 @@ fun s1 ->
       Lemmas.add_hypotheses s1 hyps (fun s2 ->
+          (* with the axioms in effect: a lemma proved with one is not
+             used by a proof that does not name it *)
           let key =
             (match no_reentry with [] -> "" | ids -> "[no re-entry " ^ String.concat "," (List.map string_of_int ids) ^ "] ")
+            ^ (match !Smt.axiom_names with [] -> "" | ns -> "[axioms " ^ String.concat "," ns ^ "] ")
             ^ Seq.to_string s2
           in
           let name =

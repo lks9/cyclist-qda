@@ -20,18 +20,20 @@ arith/gcd_helper.qda.md: gcdVar gcdRet
 arith/gcd_mod.qda.md: euclidRet gcdRet
 arith/isqrt.qda.md: bisectRet isqrtRet
 libraries/tree_count.qda.md: countPost childrenPost
-libraries/tree_count_impl.qda.md: childrenBody countPost childrenPost
+libraries/tree_count_impl.qda.md: childrenBody
 libraries/tree_count_siblings.qda.md: countPost
-libraries/tree_count_siblings_impl.qda.md: childrenBody countPost childrenPost
+libraries/tree_count_siblings_impl.qda.md: childrenBody
 libraries/tree_count_visitors.qda.md: countPost
-libraries/tree_count_visitors_impl.qda.md: childrenBody siblingBody countPost childrenPost siblingPost
+libraries/tree_count_visitors_impl.qda.md: childrenBody siblingBody
 libraries/sum.qda.md: stepMono foldMono sumPost
 libraries/fold.qda.md: foldBody
 libraries/fold_range.qda.md: loopPost loopKeep loopBound rangePost rangeBound
 libraries/count_compositions.qda.md: stepPost countPost
 libraries/sum_twice.qda.md: twicePost
 sorting/cmp_sort.qda.md: cmpSpec insertSort insertKeep loopSort loopPerm cSortPost
-libraries/adt_sort.qda.md: insertSort insertKeep loopSort loopPerm adtSortBody
+libraries/adt_sort_api.qda.md:
+libraries/adt_sort.qda.md: insertSort insertKeep loopSort loopPerm insertionBody adtSortBody
+libraries/adt_qsort.qda.md: ploopSplit ploopKeep partBounds partFrame partPerm partSplit qsKept qsSort qsortBody adtSortBody
 libraries/adt_sort_asc.qda.md: ordTrans ordTotal cmpPost adtSortPost
 libraries/adt_sort_desc.qda.md: ordTrans ordTotal cmpPost adtSortPost
 basics/mutual.qda.md: fDouble gDouble
@@ -87,6 +89,9 @@ libraries/negative/tree_count_visitors_nodec.qda.md:
 libraries/negative/sum_wrongstep.qda.md:
 libraries/negative/fold_nodec.qda.md:
 libraries/negative/count_compositions_noprogress.qda.md:
+libraries/negative/two_bodies_one.qda.md: setOne
+libraries/negative/two_bodies_two.qda.md: setTwo
+libraries/negative/two_bodies.qda.md: setThree
 interactive/negative/phone_skip.qda.md:
 interactive/negative/phone_wrongnum.qda.md:
 interactive/negative/dice_wrongidx.qda.md:

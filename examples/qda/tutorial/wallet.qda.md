@@ -27,7 +27,7 @@ The contract of the loop, for the start of any iteration: if the bills are
 positive, the balance is not higher at the end.
 
 ```qda
-assert balPost by payContract, payWhenCovered:
+assert_helper balPost by payContract, payWhenCovered:
   &tar == PAY_BILLS && <0>(0 <= i && PosBills)
     -> exists<0> old. <#>(bal <= @old bal);
 ```

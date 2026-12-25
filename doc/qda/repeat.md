@@ -14,6 +14,7 @@ References refer to [README.md](README.md#references).
 * [Unknown Code (`extern`)](#unknown-code-extern)
 * [Including Other Programs (`include`)](#including-other-programs-include)
 * [Running Programs (`cyclist qda run`)](#running-programs-cyclist-qda-run)
+* [Linking Programs (`cyclist qda link`)](#linking-programs-cyclist-qda-link)
 
 ---
 
@@ -126,32 +127,79 @@ include "wallet.repeat";
 
 * Paths are relative to the including file.
 * Procedure names must be unique.
-* Cyclic includes are an error.
+* Cyclic includes are an error. A file included twice, as when two included files include the same third one, counts once.
 
 ---
 
 ## Running Programs (`cyclist qda run`)
 
 ```bash
-cyclist qda run FILE... PROC [INPUT...] [--steps N] [--trace] [--seed N]
+cyclist qda run FILE... PROC [INPUT...] [--steps N] [--run-trace] [--seed N] [--unsafe] [OPTION]...
 ```
 
-`cyclist qda run` executes procedure `PROC` on concrete inputs under the operational semantics of `Exec` (Table 1 of Grätz 2027) and prints the memory of its frame upon return:
+`cyclist qda run` links the files and verifies the program as [`cyclist qda link`](#linking-programs-cyclist-qda-link) does, then executes procedure `PROC` on concrete inputs under the operational semantics of `Exec` (Table 1 of Grätz 2027) and prints the memory of its frame upon return:
 
-* **Linking multiple `.repeat` files:** Pass several `.repeat` files before `PROC` to link programs together. An `extern` procedure in one file resolves to a matching `fn` body in another (such as linking a library or main program with an implementation file).
+* **Files:** `.repeat` files, and `.qda.md` files for the programs they name. Only a program that is `VERIFIED` runs; otherwise the run ends after the report of the linking, with its exit status (1, or 2 after an error). The line of dashes below the verdict separates the report from the run. The other options are those of `cyclist qda link` (see `cyclist qda link --help`), passed to its linking; with `--unsafe`, one given is a usage error. With `--quiet` or `--silent`, the report shows only the problems and the verdict, or nothing (then a program that is not verified is not run, without a message).
+* **Without verification (`--unsafe`):** The files are only linked, without the report of the linking and without verification, and the program runs. An error of the linking (as a body in two files) is reported as `error: …`, with exit status 2.
 * **Concrete inputs:** Pass scalar values (`bal=30`), single array elements (`bills[0]=10`), or full arrays starting at index `0` (`'bills=[10,25,5]'`). Every unspecified entry value at the entry of `PROC` defaults to `0`.
 * **Nondeterminism & seeds:** Uninitialized local variables at the entry of a called frame—and `ref` parameters of `extern` procedures upon return—receive arbitrary values (between `-100` and `100`) drawn from a seed printed at startup. Pass `--seed N` to replay a run deterministically.
-* **Tracing & step bounds:** Pass `--trace` to print every execution state word (`eps`, `0`, `2.0`, etc.) along with its line, or `--steps N` (default `100000`) to limit execution steps.
+* **Tracing & step bounds:** Pass `--run-trace` to print every execution state word (`eps`, `0`, `2.0`, etc.) along with its line, or `--steps N` (default `100000`) to limit execution steps.
 
 ### Examples
 
 ```bash
-# Run PAY_BILLS on an array of 3 bills with initial balance 30 and trace every step
+# Verify count_compositions with the library fold_range that it reads, then
+# run it: count = 8
+cyclist qda run examples/qda/libraries/count_compositions.qda.md \
+  COUNT_COMPOSITIONS n=4
+
+# Run PAY_BILLS on an array of 3 bills with initial balance 30 and trace every
+# step (not verified: wallet.qda.md assumes a contract of PAY, extern there)
 cyclist qda run examples/qda/tutorial/wallet.repeat \
-  PAY_BILLS 'bills=[10,25,5]' n=3 i=0 bal=30 --trace
+  PAY_BILLS 'bills=[10,25,5]' n=3 i=0 bal=30 --run-trace --unsafe
 
 # Link wallet.repeat with an implementation of PAY(amt, bal): returns with bal = 15
 cyclist qda run examples/qda/tutorial/wallet.repeat \
   examples/qda/tutorial/pay_impl.repeat \
-  PAY_BILLS 'bills=[10,25,5]' n=3 i=0 bal=30
+  PAY_BILLS 'bills=[10,25,5]' n=3 i=0 bal=30 --unsafe
+```
+
+---
+
+## Linking Programs (`cyclist qda link`)
+
+```bash
+cyclist qda link FILE... [--prove-recursive] [OPTION]...
+```
+
+`cyclist qda link` links the programs of the files: `.repeat` files, and `.qda.md` files for the programs they name and the programs of the files they read by `use_proved`, directly or not. An `extern` procedure in one program resolves to the `fn` body of another. A file that reads a file about another program by `use_proved` is verified by `cyclist qda prove` only conditionally (`link to verify`); the linker completes it. It checks:
+
+1. **Signatures:** Every declaration of a procedure has the same parameters.
+2. **Bodies:** Every procedure has a body (an `extern` procedure implemented nowhere is reported as `no code`), and in one file only, the file where its `fn` is written: a file included, linked or given twice counts once, but the same body written in two files is an error. Likewise a relation of a file read is defined (by `define`) in one file only, so that its assumptions are about one interpretation in every file: two files that define `Ord` of `adt_sort_api.qda.md` give `error: Ord is defined in two files: …`.
+3. **Proofs:** Every code file is the program of a `.qda.md` file given or read: a `.repeat` file given that no such file names lacks specs. The `.qda.md` files given and the files they read by `use_proved` are proved, with the checksum of their present contents (their `.verified` files), and the code of their programs is the code of the linked program.
+4. **Assumptions:** Every assumption of these files is discharged, only by main assertions (a helper counts only through the main assertions that name it). First by an assertion of the same name in a proved file that reads it, which proves it by `assert NAME;` (as `ordTrans` and `ordTotal` of `adt_sort_api.qda.md` in `adt_sort_asc.qda.md`, where `Ord` is defined, and `adtSortBody` in `adt_qsort.qda.md`, which implements `SORT`), once the assumptions that this assertion rests on are discharged. Otherwise it is proved from the main assertions of these files by a proof that does not depend on the program (every procedure is unknown code there). An assumption is discharged only by assertions that do not rest on it, directly or through others, so the discharges cannot go in a circle; an assertion of a file that reads an assumption by `use_proved` rests on it too.
+
+Each line of the report starts with `ok` or `FAIL`, as in `cyclist qda prove`, then the subject, what holds of it, and the details in brackets. The report lists the code files first, each `specified by` its `.qda.md` file or with `no specs (provide .qda.md file)`, then the procedures without a body (`FAIL  DISPENSE: no code (declared in withdraw.repeat)`), then the `.qda.md` files with their proofs, `proof up to date (used checksum)`, `no proof (checksum missing)` or `outdated proof (checksum wrong)` (a file read is marked `read by` the first file that reads it), then the assumptions. Each is `discharged`, with the assertions used, by name and file (`ok    fPost of api.qda.md: discharged (by fPost of lib_ok.qda.md)`; `valid` if none), or `not discharged`. A violation of 1 or 2, or of the code in 3, ends the linking: it is reported as an error, for example `error: A has a body in two files: two_bodies_one.repeat and two_bodies_two.repeat` for `examples/qda/libraries/negative/two_bodies.qda.md`, and the verdict is `FAILURE (1 error)`; every report ends with a verdict, which sums up what is reported above it.
+
+The verdict has the words and the form of `cyclist qda prove`: the counts (the assertions proved, the assumptions discharged), then the reasons, each after ` | `. Files are named without their directories. It is `VERIFIED` when no source lacks specs, no implementation is missing, every `.qda.md` file is proved and every assumption is discharged, as every assertion of these files then holds for the linked program. Otherwise it is `FAILURE`, for example `FAILURE (2 without specs)`, or `FAILURE (2 proved | 1 without code | not discharged: dispenseRet)` for a procedure that stays unknown in the linked program (an environment, as the bank in `examples/qda/interactive/atm.qda.md`, until its implementation is linked); `cyclist qda run --unsafe` runs such a program without verification. The exit status is 0 with `VERIFIED`, 1 with `FAILURE`, and 2 after an error. With `--quiet`, the report shows only the problems (the `FAIL` lines and an error) and the verdict; with `--silent`, nothing (only the exit status). With `--prove-recursive`, the `.qda.md` files given and the files they read whose proof is missing or outdated are proved first, the files read first, each by a run of `cyclist qda prove` of its own with the options given, after a line `...proving FILE`; the line `...linking` starts the report of the linking. All options are those of `cyclist qda prove` (see `cyclist qda prove --help`): the proofs that discharge the assumptions are made with them, as those of assertions (without a program).
+
+```text
+$ cyclist qda link examples/qda/libraries/count_compositions.qda.md
+ok    count_compositions.repeat: specified by count_compositions.qda.md
+ok    fold_range.repeat: specified by fold_range.qda.md
+ok    count_compositions.qda.md: proof up to date (used checksum)
+ok    fold_range.qda.md: proof up to date (used checksum; read by count_compositions.qda.md)
+--------------------
+VERIFIED (7 proved)
+--------------------
+
+$ cyclist qda link examples/qda/tutorial/wallet.qda.md \
+    examples/qda/tutorial/pay_impl.repeat
+ok    wallet.repeat: specified by wallet.qda.md
+FAIL  pay_impl.repeat: no specs (provide .qda.md file)
+ok    wallet.qda.md: proof up to date (used checksum)
+FAIL  payContract of wallet.qda.md: not discharged
+--------------------
+FAILURE (3 proved | 1 without specs | not discharged: payContract)
+--------------------
 ```

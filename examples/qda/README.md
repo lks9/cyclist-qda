@@ -5,7 +5,8 @@ negative tests in `negative/`, and the examples of Grätz, Hähnle and Bubel
 2022 (references as in `doc/qda/README.md`; for the use of generative AI, see
 `doc/qda/AI-DECLARATION.md`). An assertion uses the earlier assumptions and
 assertions it names after `by`, and a file that reads an example by
-`use_proved` gets those it names. The input files are Markdown
+`use_proved` gets those it names. `assert_helper` marks an assertion that
+is there only for the proof of the main ones. The input files are Markdown
 texts with the formulas in code blocks (`doc/qda/specification.md`). A `repeat` runs in the state
 `$` of its frame.
 
@@ -117,30 +118,37 @@ Three small programs about a bank account, each with a new concept:
 
 ## Libraries: use_proved, callbacks, body specifications (`libraries/`)
 
-* `adt_sort.qda.md` (`adt_sort.repeat`): a library procedure SORT,
-  insertion sort by a comparison `extern CMP(a, i, j, c)` of the caller
-  (unknown code), for an uninterpreted order `Ord` between integers
-  (axioms: transitivity and totality), so the elements may be of any type.
-  The contract `adtSortBody` is proved from the code of SORT under the
-  hypothesis that its calls of CMP (the path `1.$*.1.$*.1`) satisfy
-  `cmpSpec`, a comparison in `Ord`. The contracts of a comparison and a sort
-  are abbreviations (`CmpSpec`, `SortSpec`)
+* `adt_sort_api.qda.md` (`adt_sort_api.repeat`): the interface of a sort
+  SORT by a comparison CMP of the caller (both extern), for an
+  uninterpreted order `Ord` between integers (assumed: transitivity and
+  totality), so the elements may be of any type. Nothing is proved: it
+  assumes `adtSortBody`, that SORT sorts if the frames of CMP below satisfy
+  `cmpSpec`, a comparison in `Ord`
+* `adt_sort.qda.md` (`adt_sort.repeat`), `adt_qsort.qda.md`
+  (`adt_qsort.repeat`): libraries that implement SORT for the interface,
+  insertion sort and quicksort, with CMP unknown code; they prove
+  `adtSortBody` from the code of SORT (`assert adtSortBody by ...;`), by
+  contracts with the hypothesis that the calls of CMP on their paths
+  (`1.$*.1.$*.1`, `(2 | 4)*.1.4.$*.1.0` through the recursion of QSORT)
+  satisfy `cmpSpec`. Insertion sort needs only the totality of `Ord`
 * `adt_sort_asc.qda.md`, `adt_sort_desc.qda.md` (`adt_sort_asc.repeat`,
-  `adt_sort_desc.repeat`): clients of adt_sort with SORT unknown and an
-  implementation of CMP each, for sorting in ascending and in descending
-  order: they read `adtSortBody` by `use_proved "adt_sort.qda.md"`, define
-  `Ord` (then the axioms are proof obligations), prove `cmpSpec` for their
-  CMP (`cmpPost`), and from both the result of SORT
+  `adt_sort_desc.repeat`): clients of the interface with SORT unknown and
+  an implementation of CMP each, for sorting in ascending and in
+  descending order: they define `Ord`, prove the assumptions about it
+  (`assert ordTrans;`) and `cmpSpec` for their CMP (`cmpPost`), and from
+  them and `adtSortBody` the result of SORT. `cyclist qda link` of a client
+  and a library gives `VERIFIED`
 * `tree_count.qda.md` (`tree_count.repeat`): counting the nodes of a tree, a
   recursion through unknown code: the extern procedure CHILDREN may call
   COUNT back for the children of a node, as its body specification says
   (with a smaller height); the contract of CHILDREN then follows from it
   and the contract of COUNT
 * `tree_count_impl.qda.md` (`tree_count_impl.repeat`): the body specification
-  proved for an implementation of CHILDREN, and the recursion from it;
-  `tree_count.qda.md` reads the body specification by
+  proved for an implementation of CHILDREN; `tree_count.qda.md` reads it by
   `use_proved`, as `tree_count_siblings.qda.md` and
-  `tree_count_visitors.qda.md` read theirs
+  `tree_count_visitors.qda.md` read theirs. COUNT is unknown code in the
+  implementations; `cyclist qda link tree_count.qda.md` links each with the
+  COUNT of its client
 * `tree_count_siblings.qda.md`, `tree_count_siblings_impl.qda.md`
   (`tree_count_siblings_impl.repeat`): the same where CHILDREN also calls
   itself back (for the remaining siblings)

@@ -8,7 +8,7 @@ loop keeps `lo * lo <= n < hi * hi` and `lo < hi`, and ends with
 ```qda
 program "isqrt.repeat";
 
-assert bisectRet:
+assert_helper bisectRet:
   &tar == BISECT && <0>(lo < hi && lo * lo <= n && n < hi * hi)
     -> exists<0> e. <#>(n == @e n && lo * lo <= n && n < (lo + 1) * (lo + 1));
 

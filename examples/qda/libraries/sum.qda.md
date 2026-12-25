@@ -14,9 +14,9 @@ program "sum.repeat";
 
 use_proved "fold.qda.md";
 
-assert stepMono:
+assert_helper stepMono:
   &tar == STEP -> exists<0> old. <#>(@old acc <= res);
-assert foldMono by foldBody, stepMono:
+assert_helper foldMono by foldBody, stepMono:
   &tar == FOLD -> exists<0> old. <#>(@old acc <= acc);
 assert sumPost by foldMono:
   &tar == SUM -> <#>(0 <= acc);

@@ -27,9 +27,9 @@ One iteration: found reports a hit, and on a hit `CONNECT` is called with `n`
 in line 2.
 
 ```qda
-assert ifFound by connectRet:
+assert_helper ifFound by connectRet:
   &tar == DIAL_IF -> exists<0> e. <#>(found == 1 <-> @e (n == nums[i]));
-assert ifConnect by connectRet:
+assert_helper ifConnect by connectRet:
   &tar == DIAL_IF -> exists<0> e.
     (@e (n == nums[i]) -> <2>(&tar == CONNECT && <0>(x == @e n)));
 ```
@@ -38,7 +38,7 @@ The loop: if `n` is among `nums[i..len-1]`, some iteration (`$*`) calls
 `CONNECT` with `n` (in line `1.2` of the iteration).
 
 ```qda
-assert loopConnect by connectRet, ifFound, ifConnect:
+assert_helper loopConnect by connectRet, ifFound, ifConnect:
   &tar == DIAL_LOOP && <0>(exists k. (i <= k && k < len && nums[k] == n))
     -> exists<0> e. <$*.1.2>(&tar == CONNECT && <0>(x == @e n));
 ```

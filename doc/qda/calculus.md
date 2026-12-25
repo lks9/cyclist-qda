@@ -172,16 +172,20 @@ Gamma, tau' in tau.alpha, sigma in tau'.(any*) => Delta
 
 When an input file reads another file via `use_proved`:
 
-* An assumption `A := &tar == G && ... -> ...` of the read file about a
-  procedure `G` that is `extern` in its program and has a body in the program
-  of the input file becomes an **assertion** (proof obligation) of the input
-  file.
-* Each assertion `B -> psi` (or `psi`) of the read file becomes an
-  assumption `B && R -> psi` with `R := exists<0> e. [any*] A` (`e` not free
-  in `A`).
+* An assumption `A` of the read file that the input file proves by
+  `assert A;` is an **assertion** (proof obligation) of the input file, as
+  an assumption `A := &tar == G && ... -> ...` about a procedure `G` that is
+  `extern` in its program and has a body in the program of the input file,
+  or an assumption about a relation that the input file defines.
+* Each assertion `B -> psi` (or `psi`) of the read file that is read becomes
+  an assumption `B && R -> psi`, with `R := exists<0> e. [any*] A` (`e` not
+  free in `A`), or `R := <0> A` for a closed `A` (about numbers and
+  relations only: it holds at a frame iff `A` holds), for each such `A`.
 * **Soundness:** The read file proves `B -> psi` at every state of every
   execution in which `A` holds at every state, for every program that agrees
-  with its own on the procedures with a body there. Let `B && R` hold at `w`
+  with its own on the procedures with a body there (for a closed `A`: for
+  every interpretation of the relations that satisfies `A`, in particular
+  that of the definitions of the input file if `A` holds). Let `B && R` hold at `w`
   in an execution of the input file's program. By `R`, `w` is a frame, of
   `F` say, and `A` holds at `w` and at every state below it. The main
   statement `call F(...)` with the values at the entry of `w` as input
@@ -483,10 +487,10 @@ derivations only through `Kernel`.
 Beyond the implementation, the input may add trusted premises, and a result
 is relative to them:
 
-* the axioms of its relations (asserted in every query of the oracle that
-  mentions a relation);
 * its assumptions (registered as lemmas without proof,
-  `Kernel.assume_lemma`, listed in `Kernel.assumptions` and in the output).
+  `Kernel.assume_lemma`, listed in `Kernel.assumptions` and in the output);
+  a closed assumption (about numbers and relations only) is asserted instead
+  in every query of the oracle for an assertion that names it after `by`.
 
 `dune test src/qda` runs tests of the kernel: the schemas are checked, and
 unsound schemas, derivations, and instances (among them the lemma rule

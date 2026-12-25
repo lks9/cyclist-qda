@@ -71,18 +71,22 @@ one() {
   { time ( cd "$root/examples/qda" && timeout "$TIMEOUT" "$CYCLIST" qda prove --fatal-warnings ${PROVE_OPTS:-} "$file" > "$log" 2>&1 ) ; } 2> "$log.time"
   status=$?
   # an error, also where nothing is expected to be proved: a run without a
-  # verdict (e.g. an error of the parser, or stopped by TIMEOUT), that reads a
-  # file which is not proved, stopped by a warning (exit status 3), or with an
+  # verdict (e.g. stopped by TIMEOUT), one with an error (e.g. of the parser,
+  # reported above the verdict; a file without assertions, as an interface
+  # of assumptions, has no result and no error), that reads a file which is not
+  # proved, stopped by a warning (its line "warning: ..."), or with an
   # assertion stopped by --timeout
-  error=$(sed -n 's/^FAILURE (.*| \(.* \(missing proof\|outdated proof\)\))$/\1/p' "$log")
-  if [ "$status" = 3 ]; then error=$(grep -m 1 '^warning: ' "$log"); error=${error:-exit status 3}
-  elif ! grep -qE '^(VERIFIED|FAILURE)' "$log"; then
+  error=$(grep '^FAILURE (' "$log" | grep -m 1 -oE '[^ (|][^|]*: (no|outdated) proof')
+  if grep -q '^warning: ' "$log"; then error=$(grep -m 1 '^warning: ' "$log")
+  elif ! grep -qE '^(VERIFIED|CONDITIONALLY VERIFIED|FAILURE)' "$log"; then
     error=$(grep -m 1 '^cyclist: ' "$log")
     if [ -z "$error" ] && [ "$status" = 124 ] && [ "${TIMEOUT:-0}" != 0 ]; then error="stopped by TIMEOUT"
     else error=${error:-no verdict, exit status $status}; fi
+  elif grep -q '^error: ' "$log"; then
+    error=$(grep -m 1 '^error: ' "$log")
   fi
-  [ -z "$error" ] && error=$(grep -m 1 '^[A-Za-z_0-9]*: TIMEOUT' "$log")
-  got=$(sed -n 's/^\([A-Za-z_0-9]*\): PROVED\( (.*)\)\{0,1\}$/\1/p' "$log" | sort | tr '\n' ' ' | sed 's/ $//')
+  [ -z "$error" ] && error=$(grep -m 1 -E '^FAIL +[A-Za-z_0-9]+: timeout' "$log")
+  got=$(sed -n 's/^ok *\([A-Za-z_0-9]*\): proved\( (.*)\)\{0,1\}$/\1/p' "$log" | sort | tr '\n' ' ' | sed 's/ $//')
   exp=$(echo "$expected" | tr ' ' '\n' | sed '/^$/d' | sort | tr '\n' ' ' | sed 's/ $//')
   res="$log.result"
   if [ -n "$error" ]; then printf 'FAIL  %s (error)\n      %s\n' "$file" "$error" > "$res"

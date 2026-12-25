@@ -101,7 +101,7 @@ assert checkInsertedCard by debitPositive, dispenseCash, errorNoDispense, noCall
 `noCallback`, nothing below the calls of an attempt is an API call.
 
 ```qda
-assert attemptNoCallback by noCallback:
+assert_helper attemptNoCallback by noCallback:
   &tar == AUTHENTICATE -> [inner.any.any*]!ApiCall;
 
 assert checkEnteredPin by noCallback, attemptNoCallback:
@@ -116,15 +116,15 @@ if the bank accepted one, and `WITHDRAW_CHECKED` withdraws nothing after a
 wrong PIN.
 
 ```qda
-define Withdrawal := &tar == READ_CARD || &tar == READ_AMOUNT || &tar == DEBIT
-  || &tar == DISPENSE || &tar == CANCEL_DEBIT || &tar == EJECT_CARD;
+define Withdrawal := &tar == READ_CARD || &tar == READ_AMOUNT  || &tar == DEBIT
+                  || &tar == DISPENSE  || &tar == CANCEL_DEBIT || &tar == EJECT_CARD;
 
-assert authNoWithdrawal by noCallback:
+assert_helper authNoWithdrawal by noCallback:
   &tar == AUTHENTICATE -> [any*]!Withdrawal;
-assert validByBank by noCallback:
+assert_helper validByBank by noCallback:
   &tar == AUTHENTICATE
     -> (<#>!error -> <any*>(&tar == CHECK_PIN && <#>!error));
-assert withdrawNeedsPin by debitPositive, dispenseCash, errorNoDispense, noCallback:
+assert_helper withdrawNeedsPin by debitPositive, dispenseCash, errorNoDispense, noCallback:
   &tar == WITHDRAW_CHECKED && <0>pin_error
     -> [inner.any*]!Withdrawal;
 
@@ -243,9 +243,9 @@ do each of these at most once (and `AUTHENTICATE` none, see (1c)).
 ```qda
 define PinCall := &tar == READ_CARD || &tar == READ_PIN || &tar == CHECK_PIN;
 
-assert withdrawNoPin by debitPositive, dispenseCash, errorNoDispense, noCallback:
+assert_helper withdrawNoPin by debitPositive, dispenseCash, errorNoDispense, noCallback:
   &tar == WITHDRAW_CHECKED -> [any*]!PinCall;
-assert withdrawOnce by debitPositive, dispenseCash, errorNoDispense, noCallback:
+assert_helper withdrawOnce by debitPositive, dispenseCash, errorNoDispense, noCallback:
   &tar == WITHDRAW_CHECKED
     -> AtMostOnce(any*, &tar == READ_AMOUNT) && AtMostOnce(any*, &tar == DEBIT)
     && AtMostOnce(any*, &tar == DISPENSE) && AtMostOnce(any*, &tar == CANCEL_DEBIT)
@@ -276,16 +276,16 @@ session, a payout comes only with a standing debit, and a debit is paid out
 or cancelled, unless `WITHDRAW_CHECKED` does not return (`[#]FALSE`).
 
 ```qda
-assert withdrawPaidBooked by noCallback:
+assert_helper withdrawPaidBooked by noCallback:
   &tar == WITHDRAW_CHECKED
     -> (Paid -> Booked && !Cancelled);
-assert withdrawBookedSettled by noCallback:
+assert_helper withdrawBookedSettled by noCallback:
   &tar == WITHDRAW_CHECKED
     -> (Booked -> Paid || Cancelled || [#]FALSE);
 
-assert paidBooked by noCallback, authNoWithdrawal, withdrawPaidBooked:
+assert_helper paidBooked by noCallback, authNoWithdrawal, withdrawPaidBooked:
   &tar == ATM -> (Paid -> Booked && !Cancelled);
-assert bookedSettled by noCallback, authNoWithdrawal, withdrawBookedSettled:
+assert_helper bookedSettled by noCallback, authNoWithdrawal, withdrawBookedSettled:
   &tar == ATM
     -> (<$>TRUE -> (Booked && !Cancelled -> Paid));
 
@@ -334,15 +334,15 @@ cash never rises, and in every session the payout is at most the cash at
 its start.
 
 ```qda
-assert cashNotIncreasing by debitPositive, dispenseCash, errorNoDispense, noCallback:
+assert_helper cashNotIncreasing by debitPositive, dispenseCash, errorNoDispense, noCallback:
   &tar == ATM
     -> exists<0> start. [$*](<0>(cash <= @start cash));
-assert sessionPayoutLimit by debitPositive, dispenseCash, errorNoDispense, noCallback:
+assert_helper sessionPayoutLimit by debitPositive, dispenseCash, errorNoDispense, noCallback:
   &tar == ATM -> exists<0> sessionStart.
     [inner.any*](&tar == DISPENSE && <#>!error -> <0>(amount <= @sessionStart cash));
-assert iterationsAtm by noCallback:
+assert_helper iterationsAtm by noCallback:
   &tar == ATM -> [$*]&tar == ATM;
-assert sessionsPayoutLimit by sessionPayoutLimit, iterationsAtm:
+assert_helper sessionsPayoutLimit by sessionPayoutLimit, iterationsAtm:
   &tar == ATM -> [$*](exists<0> sessionStart.
     [inner.any*](&tar == DISPENSE && <#>!error -> <0>(amount <= @sessionStart cash)));
 

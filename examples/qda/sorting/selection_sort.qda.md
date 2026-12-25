@@ -17,7 +17,7 @@ define Part(A, i, h) := forall k. forall l. (0 <= k && k < i && i <= l && l < h 
 The inner loop: `m` is a minimum, the array is not changed.
 
 ```qda
-assert minPost:
+assert_helper minPost:
   &tar == MIN && <0>(i <= m && m < j && j <= len && MinAt(a, m, i, j))
     -> exists<0> e. <#>(@e i <= m && m < @e len && MinAt(a, m, @e i, @e len)
                       && (forall k. a[k] == @e (a[k])));
@@ -26,7 +26,7 @@ assert minPost:
 The outer loop: a sorted prefix of minimal elements.
 
 ```qda
-assert selSort by minPost:
+assert_helper selSort by minPost:
   &tar == SEL && <0>(0 <= i && Sorted(a, 0, i) && Part(a, i, len))
     -> exists<0> e. <#>Sorted(a, 0, @e len);
 ```
@@ -34,7 +34,7 @@ assert selSort by minPost:
 The outer loop permutes the array.
 
 ```qda
-assert selPerm by minPost, selSort:
+assert_helper selPerm by minPost, selSort:
   &tar == SEL && <0>(0 <= i)
     -> exists<0> e. <#>Perm(a, @e a, 0, @e len);
 

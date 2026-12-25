@@ -12,9 +12,9 @@ program "lex_loops.repeat";
 The variants.
 
 ```qda
-assert first:
+assert_helper first:
   &tar == A -> exists<0> e. [2.2.0](m <= @e m && n < @e n);
-assert later by first:
+assert_helper later by first:
   &tar == A -> exists<0> e. [2.$.$*.2.0](m < @e m);
 
 assert ends by first, later:

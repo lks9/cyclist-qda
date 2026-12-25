@@ -7,7 +7,7 @@ decreases (`0 <= a % b < b`); no variant is given.
 ```qda
 program "gcd_mod.repeat";
 
-assert euclidRet:
+assert_helper euclidRet:
   &tar == EUCLID && <0>(0 <= a && 0 <= b) -> <#>(0 <= a && b == 0);
 
 assert gcdRet by euclidRet:

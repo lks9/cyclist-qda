@@ -315,6 +315,47 @@ let () =
   report
     (match Parse.parse_input_file (Filename.concat dir "d.qda.md") with i -> List.exists (fun (g : Parse.goal) -> g.gname = "t" && g.gassume) i.goals | exception _ -> false)
     "use_proved: a chain" "";
+  (* linking (cyclist qda run, cyclist qda link): a body in one file only
+     (where its fn is written: a file included or given twice counts once),
+     the same parameters in every declaration *)
+  write "l1.repeat" "fn A(x)\n  0 x = 1\n";
+  write "l2.repeat" "fn A(x)\n  0 x = 2\n";
+  write "lc.repeat" "extern A(x)\n\nfn M(y)\n  0 call A(ref y)\n";
+  write "lw.repeat" "extern A(x, y)\n";
+  write "ld.repeat" "fn D(x)\n  0 x = 0\n";
+  write "lp.repeat" "include \"ld.repeat\"\n\nfn P(x)\n  0 call D(ref x)\n";
+  write "lq.repeat" "include \"ld.repeat\"\n\nfn Q(x)\n  0 call D(ref x)\n";
+  write "lr.repeat" "include \"lp.repeat\"\ninclude \"lq.repeat\"\n";
+  write "l3.repeat" "fn A(x)\n  0 x = 1\n";
+  let in_dir = List.map (Filename.concat dir) in
+  let link_fails what fs =
+    match Parse.parse_program_files (in_dir fs) with
+    | _ -> report false what "accepted"
+    | exception Parse.Parse_error m -> report true what ("rejected (" ^ m ^ ")")
+  in
+  report
+    (match Parse.parse_program_files (in_dir [ "lc.repeat"; "l1.repeat" ]) with
+    | p -> Program.find_proc_by_name p "A" <> None
+    | exception Parse.Parse_error _ -> false)
+    "link: an extern gets the body of another file" "";
+  link_fails "link: a body in two files" [ "lc.repeat"; "l1.repeat"; "l2.repeat" ];
+  link_fails "link: the same body text in two files" [ "lc.repeat"; "l1.repeat"; "l3.repeat" ];
+  List.iter
+    (fun (what, fs) ->
+      report
+        (match Parse.parse_program_files (in_dir fs) with
+        | p -> List.length (List.filter (fun (q : Program.proc) -> q.name = "D") p.procs) = 1
+        | exception Parse.Parse_error _ -> false)
+        what "")
+    [ ("link: a file included by two files counts once", [ "lp.repeat"; "lq.repeat" ]);
+      ("link: a diamond of includes in one program", [ "lr.repeat" ]);
+      ("link: a file given and included counts once", [ "lp.repeat"; "ld.repeat" ]) ];
+  link_fails "link: other parameters" [ "lc.repeat"; "lw.repeat"; "l1.repeat" ];
+  report
+    (match Parse.parse_program_files (in_dir [ "lc.repeat"; "l1.repeat"; "l1.repeat" ]) with
+    | p -> Program.find_proc_by_name p "A" <> None
+    | exception Parse.Parse_error _ -> false)
+    "link: a file given twice counts once" "";
   (* the text around the code blocks is ignored, but counts for the lines *)
   let names n = List.map (fun (g : Parse.goal) -> g.gname) (Parse.parse_input_file (Filename.concat dir n)).goals in
   let program = "```qda\nprogram \"p.repeat\";\n```\n" in
@@ -342,7 +383,10 @@ let () =
   fails_with "a by clause of an assumption" "5:10: an assumption has no by clause" (program ^ "```qda\nassume a by b: TRUE;\n```\n");
   fails_with "by a later name" " by b: no assumption or assertion before" (program ^ "```qda\nassert a by b: TRUE;\nassert b: TRUE;\n```\n");
   fails_with "by and nothing" "5:12: expected a name" (program ^ "```qda\nassert a by: TRUE;\n```\n");
-  fails_with "assert_helper is no keyword" "5:1: expected 'program'" (program ^ "```qda\nassert_helper a: TRUE;\n```\n");
+  write_text "t.qda.md" (program ^ "```qda\nassert_helper a: TRUE;\nassert b by a: TRUE;\n```\n");
+  report
+    (List.map (fun (g : Parse.goal) -> (g.gname, g.ghelper)) (Parse.parse_input_file file).goals |> List.sort compare = [ ("a", true); ("b", false) ])
+    "assert_helper marks a helper" "";
   write_text "t.qda.md" (program ^ "```qda\nassume a: TRUE;\nassert b: TRUE;\nassert c by a, b: TRUE;\nassert d: TRUE;\n```\n");
   let bys = List.map (fun (g : Parse.goal) -> (g.gname, g.gusing)) (Parse.parse_input_file file).goals in
   report (List.sort compare bys = [ ("a", []); ("b", []); ("c", [ "a"; "b" ]); ("d", []) ]) "a by clause names assumptions and assertions" "";
@@ -447,7 +491,111 @@ let () =
     Parse.keywords;
   qda "define D(alpha, phi) := <alpha>phi;\nassert a: D(any, x == 1) && D(inner, x == abs(y)) && D((eps), x == 1) && D(empty, TRUE);\n" ();
   report true "keywords in their own meaning" "";
-  List.iter (fun n -> Sys.remove (Filename.concat dir n)) [ "s.qda.md"; "p.repeat"; "a.qda.md"; "b.qda.md"; "c.qda.md"; "d.qda.md"; "e.qda.md"; "q.repeat"; "q.qda.md"; "r.qda.md" ];
+  (* cyclist qda link: verified when every assumption is discharged, from
+     assertions that do not rest on it, of files proved about the code
+     linked (the proofs of the files are recorded here, not made) *)
+  write "ka.repeat" "extern F(x)\n";
+  write "ka.qda.md" "program \"ka.repeat\";\nassume fPost:\n  &tar == F -> <#>(x == 1);\n";
+  write "kl.repeat" "fn F(x)\n  0 x = 1\n";
+  write "kl.qda.md" "program \"kl.repeat\";\nuse_proved \"ka.qda.md\";\nassert fPost;\n";
+  (* an assumption of a file read is proved here only by assert NAME; (with
+     its formula), not because its procedure has a body here *)
+  let goal_of file n =
+    List.find_opt (fun (g : Parse.goal) -> g.gname = n) (Parse.parse_input_file (Filename.concat dir file)).goals
+  in
+  report
+    (match goal_of "kl.qda.md" "fPost" with Some g -> not g.gassume && g.gfile = None | None -> false)
+    "assert NAME; proves the assumption NAME of a file read" "";
+  write "km.qda.md" "program \"kl.repeat\";\nuse_proved \"ka.qda.md\";\nassert t:\n  TRUE;\n";
+  report (goal_of "km.qda.md" "fPost" = None) "an assumption of a file read about a procedure with a body here is no obligation" "";
+  write "km.qda.md" "program \"kl.repeat\";\nassert fPost;\n";
+  report
+    (match Parse.parse_input_file (Filename.concat dir "km.qda.md") with
+    | _ -> false
+    | exception Parse.Parse_error _ -> true)
+    "assert NAME; without an assumption NAME of a file read is rejected" "";
+  Sys.remove (Filename.concat dir "km.qda.md");
+  write "kc.repeat" "extern F(x)\n\nfn M(y)\n  0 call F(ref y)\n";
+  write "kc.qda.md" "program \"kc.repeat\";\nuse_proved \"ka.qda.md\";\nassert mPost by fPost:\n  &tar == M -> <#>(y == 1);\n";
+  write "kp.repeat" "fn A(x)\n  0 x = 1\n";
+  write "kp.qda.md" "program \"kp.repeat\";\nassume p:\n  &tar == A -> <#>(x == 2);\nassert q by p:\n  &tar == A -> <#>(x == 2);\n";
+  write "k1.repeat" "fn A(x)\n  0 x = 1\n";
+  write "k1.qda.md" "program \"k1.repeat\";\nassert a1:\n  &tar == A -> <#>(x == 1);\n";
+  write "k2.repeat" "fn A(x)\n  0 x = 2\n";
+  write "k2.qda.md" "program \"k2.repeat\";\nassert a2:\n  &tar == A -> <#>(x == 2);\n";
+  write "k3.repeat" "extern A(x)\n\nfn M(y)\n  0 call A(ref y)\n";
+  write "k3.qda.md" "program \"k3.repeat\";\nuse_proved \"k1.qda.md\";\nuse_proved \"k2.qda.md\";\nassert bad by a1, a2:\n  &tar == A -> <#>(x == 3);\n";
+  write "kd.qda.md" "program \"kc.repeat\";\nuse_proved \"kl.qda.md\";\nassert mPost by fPost:\n  &tar == M -> <#>(y == 1);\n";
+  write "kn.repeat" "extern F(x)\n\nfn N(y)\n  0 call F(ref y)\n";
+  write "kn.qda.md" "program \"kn.repeat\";\nassert t:\n  TRUE;\n";
+  let proved = [ "kn.qda.md"; "ka.qda.md"; "kl.qda.md"; "kc.qda.md"; "kd.qda.md"; "kp.qda.md"; "k1.qda.md"; "k2.qda.md"; "k3.qda.md" ] in
+  List.iter (fun n -> write_text (n ^ ".verified") (Parse.file_sum (Filename.concat dir n) ^ "\n")) proved;
+  (* the report of the linker is not shown here *)
+  let quiet f =
+    flush stdout;
+    let saved = Unix.dup Unix.stdout and null = Unix.openfile "/dev/null" [ Unix.O_WRONLY ] 0 in
+    Unix.dup2 null Unix.stdout;
+    Fun.protect
+      ~finally:(fun () -> flush stdout; Unix.dup2 saved Unix.stdout; Unix.close saved; Unix.close null)
+      f
+  in
+  let linked fs = quiet (fun () -> Link.link (in_dir fs)) in
+  let verified what fs expected =
+    match linked fs with
+    | Ok (_, c) -> report (c = expected) what (if c then "verified" else "not verified")
+    | Error m -> report false what ("error (" ^ m ^ ")")
+  in
+  verified "link: an assumption discharged by the library" [ "kc.qda.md"; "kl.qda.md" ] true;
+  verified "link: an assumption without the library" [ "kc.qda.md" ] false;
+  verified "link: the code of a file read linked with it" [ "kd.qda.md" ] true;
+  verified "link: an extern without implementation, no assumption" [ "kn.qda.md" ] false;
+  verified "link: an assumption discharged by an assertion that rests on it" [ "kp.qda.md" ] false;
+  (match linked [ "k3.qda.md"; "k1.qda.md" ] with
+  | Error m -> report true "link: a file read about other code" ("rejected (" ^ m ^ ")")
+  | Ok _ -> report false "link: a file read about other code" "accepted");
+  verified "link: a code file given" [ "kc.qda.md"; "kl.repeat" ] false;
+  (* two files read about two bodies of A (examples/qda/libraries/negative/two_bodies.qda.md):
+     the client is proved conditionally, but not linked *)
+  write "ku1.repeat" "fn A(x)\n  0 x = 1\n";
+  write "ku2.repeat" "fn A(x)\n  0 x = 2\n";
+  write "kuc.repeat" "extern A(x)\n\nfn M(y)\n  0 call A(ref y)\n";
+  write "ku1.qda.md" "program \"ku1.repeat\";\nassert setOne:\n  &tar == A -> <#>(x == 1);\n";
+  write "ku2.qda.md" "program \"ku2.repeat\";\nassert setTwo:\n  &tar == A -> <#>(x == 2);\n";
+  write "kuc.qda.md"
+    "program \"kuc.repeat\";\nuse_proved \"ku1.qda.md\";\nuse_proved \"ku2.qda.md\";\nassert setThree by setOne, setTwo:\n  &tar == A -> <#>(x == 3);\n";
+  let two_bodies = [ "ku1.qda.md"; "ku2.qda.md"; "kuc.qda.md" ] in
+  List.iter (fun n -> write_text (n ^ ".verified") (Parse.file_sum (Filename.concat dir n) ^ "\n")) two_bodies;
+  (match linked [ "kuc.qda.md" ] with
+  | Error m -> report true "link: files read about two bodies of a procedure" ("rejected (" ^ m ^ ")")
+  | Ok _ -> report false "link: files read about two bodies of a procedure" "accepted");
+  List.iter (fun n -> Sys.remove (Filename.concat dir n))
+    ([ "ku1.repeat"; "ku2.repeat"; "kuc.repeat" ] @ two_bodies @ List.map (fun n -> n ^ ".verified") two_bodies);
+  (* a closed assumption: discharged by a file that defines its
+     relation and proves it *)
+  write "kr.repeat" "extern F(x)\n";
+  write "kr.qda.md" "program \"kr.repeat\";\nrelation R/1;\nassume r1: R(1);\nassume fPost:\n  &tar == F -> <#>R(x);\n";
+  write "ks.qda.md" "program \"kl.repeat\";\nuse_proved \"kr.qda.md\";\nassert fPost by r1;\n";
+  write "kt.qda.md" "program \"kc.repeat\";\nuse_proved \"kr.qda.md\";\ndefine R(v) := v == 1;\nassert r1;\nassert mPost by fPost:\n  &tar == M -> <#>(y == 1);\n";
+  let with_axiom = [ "kr.qda.md"; "ks.qda.md"; "kt.qda.md" ] in
+  List.iter (fun n -> write_text (n ^ ".verified") (Parse.file_sum (Filename.concat dir n) ^ "\n")) with_axiom;
+  verified "link: a closed assumption discharged by a file that defines its relation" [ "kt.qda.md"; "ks.qda.md" ] true;
+  verified "link: a closed assumption left" [ "ks.qda.md" ] false;
+  (* another definition of R, under which r1 is false, used with the r1
+     that kt proves for its definition *)
+  write "kw.qda.md" "program \"kc.repeat\";\nuse_proved \"kr.qda.md\";\ndefine R(v) := v == 2;\nassert wrong by r1:\n  1 == 2;\n";
+  write_text "kw.qda.md.verified" (Parse.file_sum (Filename.concat dir "kw.qda.md") ^ "\n");
+  (match linked [ "kt.qda.md"; "kw.qda.md"; "ks.qda.md" ] with
+  | Error m -> report true "link: a relation defined in two files" ("rejected (" ^ m ^ ")")
+  | Ok _ -> report false "link: a relation defined in two files" "accepted");
+  List.iter (fun n -> Sys.remove (Filename.concat dir n)) [ "kw.qda.md"; "kw.qda.md.verified" ];
+  List.iter (fun n -> Sys.remove (Filename.concat dir n)) ("kr.repeat" :: with_axiom @ List.map (fun n -> n ^ ".verified") with_axiom);
+  Sys.remove (Filename.concat dir "kl.qda.md.verified");
+  verified "link: a file not proved" [ "kc.qda.md"; "kl.qda.md" ] false;
+  List.iter (fun n -> Sys.remove (Filename.concat dir n))
+    ([ "kn.repeat"; "ka.repeat"; "kl.repeat"; "kc.repeat"; "kp.repeat"; "k1.repeat"; "k2.repeat"; "k3.repeat" ] @ proved
+    @ List.filter_map (fun n -> if n = "kl.qda.md" then None else Some (n ^ ".verified")) proved);
+  List.iter (fun n -> Sys.remove (Filename.concat dir n)) [ "s.qda.md"; "p.repeat"; "a.qda.md"; "b.qda.md"; "c.qda.md"; "d.qda.md"; "e.qda.md"; "q.repeat"; "q.qda.md"; "r.qda.md";
+      "l1.repeat"; "l2.repeat"; "l3.repeat"; "lc.repeat"; "lw.repeat"; "ld.repeat"; "lp.repeat"; "lq.repeat"; "lr.repeat" ];
   Unix.rmdir dir;
 
   (* constants are folded only where OCaml's integers compute exactly:

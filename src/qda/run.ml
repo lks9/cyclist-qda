@@ -35,15 +35,51 @@ let parse_input (s : string) : (string * (int * int) list, string) result =
             | None -> Error (s ^ ": expected an integer"))
       )
 
-let run args max_steps trace seed_opt =
-  (* FILE... PROC [INPUT...]: the files are the leading .repeat arguments *)
-  let rec span = function a :: rest when Filename.check_suffix a ".repeat" -> let fs, r = span rest in (a :: fs, r) | r -> ([], r) in
+let run args max_steps trace seed_opt unsafe (opts : Prove.opts) =
+  (* FILE... PROC [INPUT...]: the files are the leading .repeat and .qda.md
+     arguments *)
+  let is_file a = Filename.check_suffix a ".repeat" || Parse.is_input_file a in
+  let rec span = function a :: rest when is_file a -> let fs, r = span rest in (a :: fs, r) | r -> ([], r) in
   match span args with
-  | [], _ -> `Error (true, "no program (.repeat) given")
+  | _ when unsafe && opts <> Prove.no_opts ->
+      `Error (true, "with --unsafe nothing is verified: " ^ List.hd (Prove.args_of opts) ^ " is not used")
+  | [], _ -> `Error (true, "no program (.repeat or .qda.md) given")
   | _, [] -> `Error (true, "no procedure given")
   | files, proc :: inputs ->
-  match Parse.parse_program_files files with
-  | exception Parse.Parse_error msg -> `Error (false, msg)
+  (* linked and verified first (cyclist qda link): only a program VERIFIED
+     runs (the verdict FAILURE ends the run with the exit status of cyclist
+     qda link: 1, or 2 after an error); with --unsafe only linked, without
+     a report *)
+  match
+    if unsafe then (
+      try Link.linked_program files
+      with Link.Link_error m | Parse.Parse_error m ->
+        prerr_endline ("error: " ^ m);
+        exit 2)
+    else (
+      (* the options of cyclist qda prove are those of the linking *)
+      let silent = opts.silent in
+      Prove.setup opts;
+      let saved = if silent then (flush_all (); Some (Unix.dup Unix.stdout, Unix.dup Unix.stderr)) else None in
+      if silent then Prove.silence ();
+      let result = Link.link ~opts files in
+      Option.iter
+        (fun (o, e) ->
+          flush_all ();
+          Unix.dup2 o Unix.stdout;
+          Unix.dup2 e Unix.stderr;
+          Unix.close o;
+          Unix.close e)
+        saved;
+      match result with
+      | Ok (prog, true) -> prog
+      | Ok (_, false) ->
+          if not silent then prerr_endline "cyclist: not run (--unsafe runs it without verification)";
+          exit 1
+      | Error _ ->
+          if not silent then prerr_endline "cyclist: not run";
+          exit 2)
+  with
   | prog -> (
       match Program.find_proc_by_name prog proc with
       | None -> `Error (false, Printf.sprintf "%s: no procedure %s with a body" (String.concat ", " files) proc)
@@ -119,23 +155,35 @@ let run args max_steps trace seed_opt =
                 `Ok ())))
 
 let cmd =
-  let file = Arg.(required & pos 0 (some file) None & info [] ~docv:"FILE" ~doc:"A Repeat_arr program (.repeat).") in
+  let file =
+    Arg.(required & pos 0 (some file) None & info [] ~docv:"FILE" ~doc:"A Repeat_arr program (.repeat), or an input file (.qda.md) for its program.")
+  in
   let args =
     Arg.(
       value & pos_right 0 string []
       & info [] ~docv:"ARG"
           ~doc:
-            "More programs (.repeat), linked with $(i,FILE) (a procedure extern in one has the body of another), then \
+            "More programs (.repeat) or input files (.qda.md), linked with $(i,FILE) as by $(b,cyclist qda link), then \
              the procedure $(i,PROC) to run and its input at the entry, each $(b,x=5), $(b,a[3]=7) or $(b,a=[3,1,2]); \
              every other value of $(i,PROC) is 0.")
   in
-  let steps = Arg.(value & opt int 100000 & info [ "steps" ] ~docv:"N" ~doc:"The maximal number of steps.") in
-  let trace = Arg.(value & flag & info [ "trace" ] ~doc:"Print every state of the execution with its line.") in
+  let steps = Arg.(value & opt int 100000 & info [ "steps" ] ~docv:"N" ~doc:"The maximal number of steps of the execution.") in
+  let trace = Arg.(value & flag & info [ "run-trace" ] ~doc:"Print every state of the execution with its line.") in
   let seed =
     Arg.(value & opt (some int) None & info [ "seed" ] ~docv:"N" ~doc:"The seed of the arbitrary values (printed at the start), to repeat a run.")
   in
+  let unsafe =
+    Arg.(
+      value & flag
+      & info [ "unsafe" ]
+          ~doc:"Only link the files, without verification and without the report of $(b,cyclist qda link), and run the program.")
+  in
   Cmd.v
-    (Cmd.info "run" ~doc:"Run a procedure of a Repeat_arr program on a concrete input and print its memory at the return."
+    (Cmd.info "run"
+       ~exits:
+         (Prove.exits ~ok:"when the program was verified and run (also if it does not return within the steps)."
+            ~failure:"with the verdict FAILURE of the linking: the program is not run.")
+       ~doc:"Run a procedure of a Repeat_arr program on a concrete input and print its memory at the return."
        ~man:
          [
            `S Manpage.s_description;
@@ -144,5 +192,10 @@ let cmd =
                frame at the return. The values of $(i,PROC) at its entry are the input, and 0 elsewhere; the other \
                values are arbitrary (between -100 and 100), as in the semantics: the locals at the entry of a called \
                frame, the parameters of extern procedures at their return.";
+           `P "The files are linked and the program verified first, as by $(b,cyclist qda link): only a program \
+               that is VERIFIED runs. With $(b,--unsafe), the files are only linked (no report, no verification).";
+           `S Manpage.s_options;
+           `P "The options of $(b,cyclist qda link) (see $(b,cyclist qda link --help)) are those of its linking; \
+               with $(b,--unsafe), one given is a usage error.";
          ])
-    Term.(ret (const (fun f a -> run (f :: a)) $ file $ args $ steps $ trace $ seed))
+    Term.(ret (const (fun f a -> run (f :: a)) $ file $ args $ steps $ trace $ seed $ unsafe $ Prove.opts_term ~hidden:true))

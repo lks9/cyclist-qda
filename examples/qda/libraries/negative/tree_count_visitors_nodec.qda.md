@@ -13,7 +13,7 @@ program "../tree_count_visitors.repeat";
 The cyclic search goes deeper and deeper: without this limit, it does not end.
 
 ```qda
-options --steps 30000;
+options --proof-steps 30000;
 
 assume childrenBody:
   &tar == CHILDREN

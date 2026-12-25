@@ -26,7 +26,7 @@ define InsertPre(p) := 1 <= pos && pos <= @p pos && Sorted(a, 0, pos) && Sorted(
 `INSERT`, called in line 2 of `LOOP` at `p`, sorts `a[0..p.pos]`.
 
 ```qda
-assert insertSort:
+assert_helper insertSort:
   &tar == LOOP -> exists<0> p.
     [2](&tar == INSERT && <0>InsertPre(p) -> <#>Sorted(a, 0, @p pos + 1));
 ```
@@ -34,7 +34,7 @@ assert insertSort:
 `INSERT` permutes `a[0..pos]` and keeps the rest.
 
 ```qda
-assert insertKeep:
+assert_helper insertKeep:
   &tar == INSERT && <0>(1 <= pos)
     -> exists<0> e. <#>(Perm(a, @e a, 0, @e pos + 1)
         && forall k. (@e pos < k -> a[k] == @e (a[k])));
@@ -43,11 +43,11 @@ assert insertKeep:
 `LOOP` sorts the array if `a[0..pos)` is sorted, and permutes it.
 
 ```qda
-assert loopSort by insertSort, insertKeep:
+assert_helper loopSort by insertSort, insertKeep:
   &tar == LOOP && <0>(1 <= pos && Sorted(a, 0, pos))
     -> exists<0> e. <#>Sorted(a, 0, @e len);
 
-assert loopPerm by insertSort, insertKeep, loopSort:
+assert_helper loopPerm by insertSort, insertKeep, loopSort:
   &tar == LOOP && <0>(1 <= pos) -> exists<0> e. <#>Perm(a, @e a, 0, @e len);
 ```
 

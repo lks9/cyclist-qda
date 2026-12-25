@@ -604,7 +604,9 @@ type pre_stmt =
   | PRepeat
   | PEnd
 
-type pre_proc = { pname : string; pparams : string list; pbody : pre_stmt list }
+(* a procedure as parsed, with the file where its fn is written
+   (canonical) *)
+type pre_proc = { pname : string; pparams : string list; pbody : pre_stmt list; pfile : string }
 
 let p_params p =
   expect p "(";
@@ -680,7 +682,7 @@ let p_proc p =
     incr idx
   done;
   (match !body with PRepeat :: _ -> () | _ -> body := PEnd :: !body);
-  { pname = name; pparams = List.rev !params; pbody = List.rev !body }
+  { pname = name; pparams = List.rev !params; pbody = List.rev !body; pfile = (try Unix.realpath p.file with Unix.Unix_error _ -> p.file) }
 
 let check_dup file l what =
   let rec go = function
@@ -696,7 +698,7 @@ let read_file f =
   close_in ic;
   s
 
-(** The options of an input file, [options --steps 220000 --rlimit 1000000;]:
+(** The options of an input file, [options --proof-steps 220000 --rlimit 1000000;]:
     a statement of its own, at the start of the file or after a [;], read
     before the other statements (by cyclist qda prove) and blanked out for
     them, as its words need not be tokens. The text without it and its
@@ -772,14 +774,20 @@ let read_formulas f =
   if not (is_input_file f) then raise (Parse_error (f ^ ": an input file is a .qda.md file"));
   formulas f (read_file f)
 
+(** The file [g] named in the file [f]: relative to the directory of [f]
+    (without "./" for the current one). *)
+let relative_to (f : string) (g : string) =
+  if Filename.is_relative g && Filename.dirname f <> Filename.current_dir_name then Filename.concat (Filename.dirname f) g else g
+
 (* an error in the file is reported when it is parsed *)
 let file_options f = match read_formulas f with s -> snd (split_options s) | exception Parse_error _ -> []
 
 (* the procedures (fn) and the extern procedures of a program text; an
    [include "file"] (relative to this file) takes those of another program
    (a variant of a program adds procedures of other names, as the negative
-   tests of examples/qda do) *)
-let rec p_program ?(seen = []) file s =
+   tests of examples/qda do); a file included twice (a diamond) is taken
+   once ([included]: the files taken, canonical) *)
+let rec p_program ?(seen = []) ?(included = ref []) file s =
   let p = { toks = lex file s; pos = 0; file; params = [] } in
   let pre = ref [] and ext = ref [] and inc_pre = ref [] and inc_ext = ref [] in
   while peek p <> EOF do
@@ -794,9 +802,12 @@ let rec p_program ?(seen = []) file s =
             ignore (accept p ";");
             let g = if Filename.is_relative g then Filename.concat (Filename.dirname file) g else g in
             if List.mem g (file :: seen) then raise (Parse_error (file ^ ": " ^ g ^ " is included in a cycle"));
-            let ip, ie = p_program ~seen:(file :: seen) g (read_file g) in
-            inc_pre := !inc_pre @ ip;
-            inc_ext := !inc_ext @ ie
+            let key = try Unix.realpath g with Unix.Unix_error _ -> g in
+            if not (List.mem key !included) then (
+              included := key :: !included;
+              let ip, ie = p_program ~seen:(file :: seen) ~included g (read_file g) in
+              inc_pre := !inc_pre @ ip;
+              inc_ext := !inc_ext @ ie)
         | _ -> fail p "expected a file name in double quotes")
     | _ -> fail p "expected 'fn', 'extern' or 'include'"
   done;
@@ -874,29 +885,43 @@ and build_program file pre ext : program =
 let parse_program_file f = parse_program_string ~file:f (read_file f)
 
 (** The program of several files, linked: a procedure declared extern in
-    one file and with a body (fn) in another has that body. A procedure
-    with a body in two files must have the same body there, and every
-    declaration of a procedure the same parameters. *)
+    one file and with a body (fn) in another has that body. A procedure has
+    a body in one file only, the file where its fn is written (a file
+    included or given twice counts once), and every declaration of a
+    procedure has the same parameters. *)
 let parse_program_files (fs : string list) : program =
+  let canon f = try Unix.realpath f with Unix.Unix_error _ -> f in
+  let fs = List.fold_left (fun acc f -> if List.exists (fun g -> canon g = canon f) acc then acc else acc @ [ f ]) [] fs in
   match fs with
   | [ f ] -> parse_program_file f
   | _ ->
-      let parts = List.map (fun f -> (f, p_program f (read_file f))) fs in
       let file = String.concat ", " fs in
-      let err msg = raise (Parse_error (file ^ ": " ^ msg)) in
+      let err msg = raise (Parse_error msg) in
+      let parts = List.map (fun f -> (f, p_program f (read_file f))) fs in
+      (* each file is a program by itself (a name declared once in it, its
+         includes counted) *)
+      List.iter (fun (f, (pre, ext)) -> ignore (build_program f pre ext)) parts;
       let fns =
         List.fold_left
-          (fun acc (_, (pre, _)) ->
+          (fun acc (f, (pre, _)) ->
             List.fold_left
               (fun acc pp ->
-                match List.find_opt (fun q -> q.pname = pp.pname) acc with
-                | Some q when q = pp -> acc
-                | Some _ -> err (pp.pname ^ " has other bodies in two files")
-                | None -> acc @ [ pp ])
+                match List.find_opt (fun (_, q) -> q.pname = pp.pname) acc with
+                | Some (_, q) when q.pfile = pp.pfile -> acc
+                | Some (g, _) -> err (pp.pname ^ " has a body in two files: " ^ Filename.basename g ^ " and " ^ Filename.basename f)
+                | None -> acc @ [ (f, pp) ])
               acc pre)
           [] parts
       in
-      let params x = List.concat_map (fun (_, (pre, ext)) -> List.filter_map (fun pp -> if pp.pname = x then Some pp.pparams else None) pre @ List.filter_map (fun (y, ps) -> if y = x then Some ps else None) ext) parts in
+      let fns = List.map snd fns in
+      (* the parameters of x in each file that declares it *)
+      let params x =
+        List.concat_map
+          (fun (f, (pre, ext)) ->
+            List.filter_map (fun pp -> if pp.pname = x then Some (f, pp.pparams) else None) pre
+            @ List.filter_map (fun (y, ps) -> if y = x then Some (f, ps) else None) ext)
+          parts
+      in
       let ext =
         List.fold_left
           (fun acc (_, (_, ext)) ->
@@ -904,7 +929,13 @@ let parse_program_files (fs : string list) : program =
           [] parts
       in
       List.iter
-        (fun x -> match params x with ps :: rest when List.exists (( <> ) ps) rest -> err (x ^ " has other parameters in two files") | _ -> ())
+        (fun x ->
+          match params x with
+          | (f, ps) :: rest -> (
+              match List.find_opt (fun (_, qs) -> qs <> ps) rest with
+              | Some (g, _) -> err (x ^ " has other parameters in two files: " ^ f ^ " and " ^ g)
+              | None -> ())
+          | [] -> ())
         (List.map (fun pp -> pp.pname) fns @ List.map fst ext);
       build_program file fns ext
 
@@ -922,10 +953,18 @@ let parse_program_files (fs : string list) : program =
                                         relations)
      assert name: phi;                  a QDA formula phi, to prove |=QDA phi
      assert name by a, b: phi;          ... using the earlier a and b only
-     assume name: phi;                  a QDA formula, trusted
+     assert_helper name by a: phi;      ... a helper of the main assertions:
+                                        the same, but when it is not proved,
+                                        the result names the main assertions
+                                        that need it
+     assume name: phi;                  a QDA formula, trusted; a closed one
+                                        about the relations alone (an axiom)
+                                        is given to the solver where named
+     assert name by a, b;               the assumption name of a file read,
+                                        proved here (its formula from there)
      use_proved "file.qda.md";          the assertions of another file, proved
                                         there (its .verified record)
-     relation R/n; axiom name: phi;     relation symbols and axioms about them
+     relation R/n;                      a relation symbol
 
    An abbreviation is expanded where it is used. There are no other items:
    assumptions such as pre-conditions are abbreviations that occur on the
@@ -941,6 +980,7 @@ type goal = {
   gusing : string list;
       (** assert n by n1, ..., nk: phi: the earlier assumptions and
           assertions its proof uses (no others) *)
+  ghelper : bool;  (** assert_helper: a helper of the main assertions *)
 }
 
 type input = {
@@ -949,8 +989,8 @@ type input = {
   goals : goal list;
   defs : (string * form) list;  (** formula abbreviations without parameters *)
   relations : (string * int) list;  (** relation R/n *)
-  axioms : (string * form) list;  (** axiom name: phi (closed rigid formulas, trusted) *)
-  axioms_read : string list;  (** the axioms read by use_proved *)
+  defined_relations : string list;
+      (** the relations of the files read that an abbreviation here defines *)
   files_read : string list;  (** the files of use_proved in the input file (as written there) *)
   assumptions_read : string list;
       (** the assumptions of the files read that are assumptions here (not
@@ -960,9 +1000,11 @@ type input = {
 type pre_item =
   | IProgram of string
   | IDefine of string * string list * ex
-  | IAssert of string * ex * int * string list  (** assert n by n1, ..., nk: phi *)
+  | IAssert of string * ex * int * string list * bool
+      (** assert n by n1, ..., nk: phi; true: assert_helper *)
+  | IObligation of string * int * string list * bool
+      (** assert n by n1, ..., nk; (the assumption n of a file read) *)
   | IRelation of string * int
-  | IAxiom of string * ex
   | IAssume of string * ex * int
   | IUseProved of string
 
@@ -999,16 +1041,18 @@ let p_items p =
         p.params <- [];
         expect p ";";
         items := IDefine (name, List.rev !params, body) :: !items
-    | ID ("assert" | "assume" as kw) ->
+    | ID ("assert" | "assert_helper" | "assume" as kw) ->
         let line = p.toks.(p.pos).line in
         advance p;
         let name = expect_id p in
         if kw = "assume" && peek p = ID "by" then fail p "an assumption has no by clause";
         let by = p_by p in
-        expect p ":";
-        let e = p_expr p in
-        expect p ";";
-        items := (if kw = "assume" then IAssume (name, e, line) else IAssert (name, e, line, by)) :: !items
+        if kw <> "assume" && accept p ";" then items := IObligation (name, line, by, kw = "assert_helper") :: !items
+        else (
+          expect p ":";
+          let e = p_expr p in
+          expect p ";";
+          items := (if kw = "assume" then IAssume (name, e, line) else IAssert (name, e, line, by, kw = "assert_helper")) :: !items)
     | ID "use_proved" -> (
         advance p;
         match peek p with
@@ -1021,14 +1065,8 @@ let p_items p =
         let n = match peek p with INT n when n >= 1 -> advance p; n | _ -> fail p "expected the arity (at least 1)" in
         expect p ";";
         items := IRelation (name, n) :: !items
-    | ID "axiom" ->
-        advance p;
-        let name = expect_id p in
-        expect p ":";
-        let e = p_expr p in
-        expect p ";";
-        items := IAxiom (name, e) :: !items
-    | _ -> fail p "expected 'program', 'define', 'relation', 'axiom', 'assert', 'assume' or 'use_proved'");
+    | ID "axiom" -> fail p "an axiom is an assumption: assume name: phi;"
+    | _ -> fail p "expected 'program', 'define', 'relation', 'assert', 'assert_helper', 'assume' or 'use_proved'");
     ()
   done;
   List.rev !items
@@ -1092,11 +1130,12 @@ let rec read_assumed ~(prog : program) ~seen ~from gf : (pre_item * string) list
   Hashtbl.replace file_externs gf (List.map (fun (q : proc) -> q.name) gp.externs);
   check_compatible ~file:from gp prog;
   let defined n = List.find_map (function IDefine (n', ps, _) when n' = n -> Some (List.length ps) | _ -> None) items in
+  let all =
   List.concat_map
     (fun it ->
       match it with
       | IProgram _ -> []
-      | IAssert (n, ex, l, by) -> [ (IAssert (n, ex, l, by), gf) ]
+      | IAssert (n, ex, l, by, h) -> [ (IAssert (n, ex, l, by, h), gf) ]
       | IUseProved h ->
           let sub = read_assumed ~prog ~seen ~from:gf (rel_to h) in
           let inst =
@@ -1116,11 +1155,24 @@ let rec read_assumed ~(prog : program) ~seen ~from gf : (pre_item * string) list
             (fun (it', o) ->
               match it' with
               | IRelation (n, _) when List.mem n inst -> None
-              | IAxiom (n, ex) when mentions menv inst [] ex -> Some (IAssume (n, ex, 0), o)
               | _ -> Some (it', o))
             sub
       | it -> [ (it, gf) ])
     items
+  in
+  (* an assumption of a file read that gf proves (assert n;) is an
+     assertion of gf, with the formula of the assumption *)
+  let proved = List.filter_map (function IObligation (n, _, _, _), _ -> Some n | _ -> None) all in
+  List.filter_map
+    (fun (it, o) ->
+      match it with
+      | IAssume (n, _, _) when List.mem n proved -> None
+      | IObligation (n, l, by, h) -> (
+          match List.find_map (function IAssume (n', ex, _), _ when n' = n -> Some ex | _ -> None) all with
+          | Some ex -> Some (IAssert (n, ex, l, by, h), o)
+          | None -> raise (Parse_error (gf ^ ": assert " ^ n ^ ": no assumption " ^ n ^ " of a file read")))
+      | _ -> Some (it, o))
+    all
 
 (* the procedure F of an assertion A -> psi with a conjunct &tar == F of A *)
 let tar_proc (f : form) =
@@ -1140,7 +1192,7 @@ let parse_input_file ?program (f : string) : input =
   let pre = p_items p in
   let pfile =
     List.fold_left (fun acc it -> match it with IProgram s -> Some s | _ -> acc) None pre
-    |> Option.map (fun s -> if Filename.is_relative s then Filename.concat (Filename.dirname f) s else s)
+    |> Option.map (relative_to f)
   in
   let prog =
     match (program, pfile) with
@@ -1149,17 +1201,24 @@ let parse_input_file ?program (f : string) : input =
     | None, None -> no_program
   in
   let env = ref { procs = prog.names; macros = Hashtbl.create 16; lvars = []; svars = []; in_program = false; file = f; rels = [] } in
-  let goals = ref [] and defs = ref [] and axioms = ref [] in
+  let goals = ref [] and defs = ref [] in
   (* abbreviations that replace relations of a file read by use_proved:
      registered there, wherever they stand *)
   let early = ref [] in
-  let axioms_read = ref [] and files_read = ref [] and assumptions_read = ref [] in
+  let files_read = ref [] and assumptions_read = ref [] and defined_rels = ref [] in
+  (* the assumptions of the files read that this file proves (assert n;),
+     with their formulas *)
+  let proved_here = List.filter_map (function IObligation (n, _, _, _) -> Some n | _ -> None) pre in
+  let read_formula : (string, form) Hashtbl.t = Hashtbl.create 8 in
   (* the files read by use_proved, each once *)
   let seen = ref [ (try Unix.realpath f with Unix.Unix_error _ -> f) ] in
   (* the assumptions and assertions named by a by and not declared here:
      those read by use_proved (others would not be used) *)
-  let here = List.filter_map (function IAssert (n, _, _, _) | IAssume (n, _, _) -> Some n | _ -> None) pre in
-  let named = List.filter (fun n -> not (List.mem n here)) (List.concat_map (function IAssert (_, _, _, u) -> u | _ -> []) pre) in
+  let here = List.filter_map (function IAssert (n, _, _, _, _) | IAssume (n, _, _) -> Some n | _ -> None) pre in
+  let named =
+    List.filter (fun n -> not (List.mem n here || List.mem n proved_here))
+      (List.concat_map (function IAssert (_, _, _, u, _) | IObligation (_, _, u, _) -> u | _ -> []) pre)
+  in
   List.iter
     (fun it ->
       let e = !env in
@@ -1172,12 +1231,22 @@ let parse_input_file ?program (f : string) : input =
           Hashtbl.replace e.macros n { mparams = ps; mbody = body }; (if ps =
           [] && is_formula_ex body then
              try defs := (n, to_form e body) :: !defs with Parse_error _ -> ())
-      | IAssert (n, ex, line, _) | IAssume (n, ex, line) ->
-          if List.exists (fun g -> g.gname = n) !goals || List.mem_assoc n !axioms then cerr e (n ^ " is declared twice");
+      | IAssert (n, ex, line, _, _) | IAssume (n, ex, line) ->
+          if List.exists (fun g -> g.gname = n) !goals then cerr e (n ^ " is declared twice");
           let gassume = match it with IAssume _ -> true | _ -> false in
-          let gusing = match it with IAssert (_, _, _, u) -> u | _ -> [] in
+          let gusing = match it with IAssert (_, _, _, u, _) -> u | _ -> [] in
+          let ghelper = match it with IAssert (_, _, _, _, h) -> h | _ -> false in
           List.iter (fun m -> if not (List.exists (fun g -> g.gname = m) !goals) then cerr e ("by " ^ m ^ ": no assumption or assertion before")) gusing;
-          goals := { gname = n; gform = to_form e ex; gline = line; gassume; gfile = None; gusing } :: !goals
+          goals := { gname = n; gform = to_form e ex; gline = line; gassume; gfile = None; gusing; ghelper } :: !goals
+      | IObligation (n, line, gusing, ghelper) ->
+          if List.exists (fun g -> g.gname = n) !goals then cerr e (n ^ " is declared twice");
+          let a =
+            match Hashtbl.find_opt read_formula n with
+            | Some a -> a
+            | None -> cerr e ("assert " ^ n ^ ": without a formula, " ^ n ^ " must be an assumption of a file read before")
+          in
+          List.iter (fun m -> if not (List.exists (fun g -> g.gname = m) !goals) then cerr e ("by " ^ m ^ ": no assumption or assertion before")) gusing;
+          goals := { gname = n; gform = a; gline = line; gassume = false; gfile = None; gusing; ghelper } :: !goals
       | IUseProved g ->
           let g0 = g (* the file as written here; g below is where an item comes from *) in
           files_read := g0 :: !files_read;
@@ -1186,10 +1255,18 @@ let parse_input_file ?program (f : string) : input =
              here (then its axioms about them are assertions here) *)
           let gf = if Filename.is_relative g then Filename.concat (Filename.dirname f) g else g in
           let gitems = read_assumed ~prog ~seen ~from:f gf in
+          (* a name declared here and in a file read is an error, also if
+             no by names it: the one of the file read would be hidden *)
+          List.iter
+            (function
+              | (IAssert (n, _, _, _, _) | IAssume (n, _, _)), g when List.mem n here ->
+                  cerr e (n ^ " is declared twice (here and in " ^ g ^ ")")
+              | _ -> ())
+            gitems;
           let ge = ref { procs = prog.names; macros = Hashtbl.create 16; lvars = []; svars = []; in_program = false; file = gf; rels = [] } in
           let inst = ref [] in
           let obligations = ref [] and deferred = ref [] in
-          let declared n = List.exists (fun g -> g.gname = n) !goals || List.mem_assoc n !axioms || List.exists (fun (n', _, _, _) -> n' = n) !deferred in
+          let declared n = List.exists (fun g -> g.gname = n) !goals || Hashtbl.mem read_formula n || List.exists (fun (n', _, _, _) -> n' = n) !deferred in
           (* the abbreviations first: one of a file may replace a relation
              of a file it reads, whose items come before it *)
           List.iter
@@ -1210,7 +1287,7 @@ let parse_input_file ?program (f : string) : input =
             (fun (it, g) ->
               let g_e = { !ge with file = g } in
               match it with
-              | IProgram _ | IUseProved _ | IDefine _ -> () (* not in what read_assumed gives; abbreviations above *)
+              | IProgram _ | IUseProved _ | IDefine _ | IObligation _ -> () (* not in what read_assumed gives; abbreviations above *)
               | IRelation (n, k) -> (
                   (* an abbreviation of this file defined further down *)
                   (if not (Hashtbl.mem e.macros n) then
@@ -1223,39 +1300,29 @@ let parse_input_file ?program (f : string) : input =
                   | Some mac ->
                       if List.length mac.mparams <> k then cerr e (n ^ " is defined here with another arity than the relation of " ^ g);
                       Hashtbl.replace g_e.macros n mac;
-                      inst := n :: !inst
+                      inst := n :: !inst;
+                      if not (List.mem n !defined_rels) then defined_rels := !defined_rels @ [ n ]
                   | None ->
                       (match List.assoc_opt n e.rels with
                       | Some k' when k' <> k -> cerr e (n ^ " has another arity in " ^ g)
                       | Some _ -> ()
                       | None -> env := { !env with rels = !env.rels @ [ (n, k) ] });
                       ge := { g_e with rels = g_e.rels @ [ (n, k) ] })
-              | IAxiom (n, ex) ->
+              | IAssume (n, ex, line) ->
                   if declared n then cerr e (n ^ " is declared twice (here and in " ^ g ^ ")");
                   let a = to_form g_e ex in
-                  if mentions g_e !inst [] ex then goals := { gname = n; gform = a; gline = 0; gassume = false; gfile = None; gusing = [] } :: !goals
-                  else (
-                    axioms := (n, a) :: !axioms;
-                    axioms_read := n :: !axioms_read)
-              | IAssume (n, ex, line) -> (
-                  if declared n then cerr e (n ^ " is declared twice (here and in " ^ g ^ ")");
-                  let a = to_form g_e ex in
-                  (* an assumption of g about a procedure that is unknown
-                     code there and has a body here is an assertion here
-                     (a proof obligation), and a hypothesis of the
-                     assertions of g at the frames below theirs
-                     (doc/qda/calculus.md, "use_proved") *)
-                  match tar_proc a with
-                  | Some id when List.exists (fun (q : proc) -> q.id = id) prog.procs
-                                 && List.mem (proc_name prog id) (try Hashtbl.find file_externs g with Not_found -> []) ->
-                      goals := { gname = n; gform = a; gline = line; gassume = false; gfile = None; gusing = [] } :: !goals;
-                      obligations := (g, n, a) :: !obligations
-                  | _ when not (List.mem n named) -> ()
-                  | _ ->
-                      assumptions_read := n :: !assumptions_read;
-                      goals := { gname = n; gform = a; gline = line; gassume = true; gfile = Some g0; gusing = [] } :: !goals)
-              | IAssert (n, _, _, _) when not (List.mem n named) -> ()
-              | IAssert (n, ex, line, _) ->
+                  (* an assumption of g that this file proves (assert n;) is
+                     an assertion here, stated where it stands, and a
+                     hypothesis of the assertions of g at the frames below
+                     theirs (doc/qda/calculus.md, "use_proved") *)
+                  if List.mem n proved_here then (
+                    Hashtbl.replace read_formula n a;
+                    obligations := (g, n, a) :: !obligations)
+                  else if List.mem n named then (
+                    assumptions_read := n :: !assumptions_read;
+                    goals := { gname = n; gform = a; gline = line; gassume = true; gfile = Some g0; gusing = []; ghelper = false } :: !goals)
+              | IAssert (n, _, _, _, _) when not (List.mem n named) -> ()
+              | IAssert (n, ex, line, _, _) ->
                   if declared n then cerr e (n ^ " is declared twice (here and in " ^ g ^ ")");
                   deferred := (n, to_form g_e ex, line, g) :: !deferred
               )
@@ -1264,20 +1331,16 @@ let parse_input_file ?program (f : string) : input =
              that are obligations here as hypotheses at the frames below *)
           List.iter
             (fun (n, a, line, g) ->
-              let rs = List.filter_map (fun (g', _, b) -> if g' = g then Some (ExB (RLet (L 0), "_e", Box (RStar RAny, b))) else None) (List.rev !obligations) in
+              (* a closed one (about the relations alone) holds at every
+                 state: at the first state of the frame, as a precondition *)
+              let below b = if is_dist_rigid_f b && fv_form b = ([], []) then Dia (RLet (L 0), b) else ExB (RLet (L 0), "_e", Box (RStar RAny, b)) in
+              let rs = List.filter_map (fun (g', _, b) -> if g' = g then Some (below b) else None) (List.rev !obligations) in
               let a = if rs = [] then a else match a with Imp (x, y) -> Imp (conj (x :: rs), y) | _ -> Imp (conj rs, a) in
-              goals := { gname = n; gform = a; gline = line; gassume = true; gfile = Some g0; gusing = [] } :: !goals)
+              goals := { gname = n; gform = a; gline = line; gassume = true; gfile = Some g0; gusing = []; ghelper = false } :: !goals)
             (List.rev !deferred)
       | IRelation (n, k) ->
           if Hashtbl.mem e.macros n || List.mem_assoc n e.rels then cerr e (n ^ " is declared twice");
-          env := { e with rels = e.rels @ [ (n, k) ] }
-      | IAxiom (n, ex) ->
-          if List.exists (fun g -> g.gname = n) !goals || List.mem_assoc n !axioms then cerr e (n ^ " is declared twice");
-          let a = to_form e ex in
-          (* an axiom is about the relations and numbers only: closed and rigid *)
-          if not (is_dist_rigid_f a && fv_form a = ([], [])) then
-            cerr e ("axiom " ^ n ^ ": an axiom must be closed and may not refer to states or program variables");
-          axioms := (n, a) :: !axioms)
+          env := { e with rels = e.rels @ [ (n, k) ] })
     pre;
   {
     program_file = pfile;
@@ -1285,11 +1348,15 @@ let parse_input_file ?program (f : string) : input =
     goals = List.rev !goals;
     defs = List.rev !defs;
     relations = !env.rels;
-    axioms = List.rev !axioms;
-    axioms_read = !axioms_read;
+    defined_relations = !defined_rels;
     files_read = List.rev !files_read;
     assumptions_read = List.rev !assumptions_read;
   }
+
+(** A closed formula about the relations and numbers alone (an axiom): no
+    state, no program variable. Named after by, it is given to the
+    solver. *)
+let closed_formula (f : form) = is_dist_rigid_f f && fv_form f = ([], [])
 
 (* the text of a program file and of the files it includes, recursively *)
 let rec program_text (f : string) : string =
@@ -1304,6 +1371,35 @@ let rec program_text (f : string) : string =
       (List.init (Array.length toks) Fun.id)
   in
   String.concat "\000" (text :: incs)
+
+(** The program file that an input file names (relative to the input
+    file), if it names one. *)
+let program_of_input (f : string) : string option =
+  let items = p_items { toks = lex ~comments:false f (fst (split_options (read_formulas f))); pos = 0; file = f; params = [] } in
+  List.find_map (function IProgram s -> Some (relative_to f s) | _ -> None) items
+
+(** The files that an input file reads by use_proved (relative to it). *)
+let reads_of_input (f : string) : string list =
+  let items = p_items { toks = lex ~comments:false f (fst (split_options (read_formulas f))); pos = 0; file = f; params = [] } in
+  List.filter_map (function IUseProved g -> Some (relative_to f g) | _ -> None) items
+
+(** The programs other than [own] of the input file [f] and of the files it
+    reads, directly or not (each once): a file that reads [f] by use_proved
+    is fully verified only after linking with them. *)
+let other_programs ~(own : string option) (f : string) : string list =
+  let canon g = try Unix.realpath g with Unix.Unix_error _ -> g in
+  let own = Option.map canon own in
+  let seen = ref [] and found = ref [] in
+  let rec visit g =
+    if not (List.mem (canon g) !seen) then (
+      seen := canon g :: !seen;
+      (match program_of_input g with
+      | Some p when Some (canon p) <> own && not (List.exists (fun q -> canon q = canon p) !found) -> found := !found @ [ p ]
+      | _ -> ());
+      List.iter visit (reads_of_input g))
+  in
+  visit f;
+  !found
 
 (** The checksum of a proved input file (MD5, hex): of its formulas (not the
     text around them), the program it names (with the programs it includes) and the checksums of
@@ -1331,7 +1427,7 @@ let not_verified (f : string) : string option =
     let ic = open_in (verified_file f) in
     Fun.protect ~finally:(fun () -> close_in ic) (fun () -> input_line ic)
   with
-  | exception (Sys_error _ | End_of_file) -> Some "missing proof"
+  | exception (Sys_error _ | End_of_file) -> Some "no proof"
   | line ->
       let same = try String.trim line = file_sum f with Sys_error _ | Parse_error _ -> false in
       if same then None else Some "outdated proof"
