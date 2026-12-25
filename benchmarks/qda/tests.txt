@@ -36,6 +36,7 @@ libraries/adt_sort.qda.md: insertSort insertKeep loopSort loopPerm insertionBody
 libraries/adt_qsort.qda.md: ploopSplit ploopKeep partBounds partFrame partPerm partSplit qsKept qsSort qsortBody adtSortBody
 libraries/adt_sort_asc.qda.md: ordTrans ordTotal cmpPost adtSortPost
 libraries/adt_sort_desc.qda.md: ordTrans ordTotal cmpPost adtSortPost
+libraries/adt_sort_main.qda.md: mainReturns
 basics/mutual.qda.md: fDouble gDouble
 basics/pingpong.qda.md: signs
 basics/unknown.qda.md: returned sameValue after second

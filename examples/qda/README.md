@@ -135,9 +135,15 @@ Three small programs about a bank account, each with a new concept:
   `adt_sort_desc.repeat`): clients of the interface with SORT unknown and
   an implementation of CMP each, for sorting in ascending and in
   descending order: they define `Ord`, prove the assumptions about it
-  (`assert ordTrans;`) and `cmpSpec` for their CMP (`cmpPost`), and from
-  them and `adtSortBody` the result of SORT. `cyclist qda link` of a client
-  and a library gives `VERIFIED`
+  (`assert ordTrans;`) and that their CMP is a comparison (`assert
+  cmpPost;`), and from them and `adtSortBody` the result of SORT.
+  `cyclist qda link` of a client and a library gives `VERIFIED`
+* `adt_sort_main.qda.md` (`adt_sort_main.repeat`): the main program MAIN,
+  without input, which sorts an array of six numbers by SORT; it reads
+  only the interface, and returns normally by `adtSortBody` and
+  `cmpPost`. `cyclist qda link adt_sort_main.qda.md adt_sort_asc.qda.md
+  adt_qsort.qda.md` links it with a client and a library (each of the
+  two), and `cyclist qda run` runs the result
 * `tree_count.qda.md` (`tree_count.repeat`): counting the nodes of a tree, a
   recursion through unknown code: the extern procedure CHILDREN may call
   COUNT back for the children of a node, as its body specification says

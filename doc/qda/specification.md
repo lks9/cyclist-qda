@@ -344,7 +344,7 @@ assume adtSortBody:
 `SORT`, about the frames of `CMP` below. So an implementation of `SORT`
 proves it for every `CMP` that satisfies `cmpSpec`, and a client proves
 `cmpSpec` for its own `CMP` (see the
-[walk-through](#walk-through-adt_sort_apiqdamd-a-library-and-a-client)).
+[walk-through](#walk-through-adt_sort_apiqdamd-a-library-a-client-and-a-main-program)).
 
 An `assume` also trusts a fact about unknown code that holds whatever the
 program does, as for the procedures of the environment in
@@ -411,18 +411,18 @@ use_proved "adt_sort_api.qda.md";
 define Ord(x, y) := x <= y;
 assert ordTrans;
 assert ordTotal;
-assert cmpPost:
-  [any*] cmpSpec;
+assert cmpPost;
 assert adtSortPost by adtSortBody, cmpPost:
   adtSortSpec;
 ```
 
 These are all the formulas of `adt_sort_asc.qda.md`: it orders by `<=`,
 proves the assumptions of the interface about `Ord` for it (`assert
-ordTrans;`), its `CMP` correct (`cmpPost`), and with them the contract of
+ordTrans;`) and that its `CMP` is a comparison (`assert cmpPost;`), and
+with them the contract of
 `SORT` (`adtSortPost`), from the assumption `adtSortBody`, which a library
 proves (see the
-[walk-through](#walk-through-adt_sort_apiqdamd-a-library-and-a-client)).
+[walk-through](#walk-through-adt_sort_apiqdamd-a-library-a-client-and-a-main-program)).
 
 ### Import & Scoping Rules
 
@@ -484,14 +484,15 @@ library can be instantiated with concrete definitions:
   ([repeat.md](repeat.md#linking-programs-cyclist-qda-link)); a relation is
   defined there in one file only.
 
-### Walk-Through: `adt_sort_api.qda.md`, a Library and a Client
+### Walk-Through: `adt_sort_api.qda.md`, a Library, a Client and a Main Program
 
 1. **The interface** (`adt_sort_api.qda.md`, program `adt_sort_api.repeat`,
    in which `SORT` and `CMP` are `extern`) proves nothing:
    * `Ord/2` is an uninterpreted `relation` with the assumptions
      `ordTrans` and `ordTotal`.
    * `cmpSpec := &tar == CMP -> ...` (a `define`) says that `CMP` compares
-     two elements by `Ord`.
+     two elements by `Ord`; `assume cmpPost: [any*] cmpSpec;` that every
+     frame of `CMP` below does.
    * `assume adtSortBody: &tar == SORT && [any*] cmpSpec -> SortSpec;`,
      where `SortSpec := exists<0> old. <#>(Sorted(a, 0, @old len) &&
      Perm(a, @old a, 0, @old len))`, is the body specification of `SORT`:
@@ -502,8 +503,9 @@ library can be instantiated with concrete definitions:
    `adt_qsort.qda.md`, quicksort, the same way):
    * The contracts of the loops have the hypothesis about the frames of
      `CMP` that they reach, by their paths (a callback by a path), and so
-     does `insertionBody`: `[1.$*.1.$*.1] cmpSpec` at `SORT`. The contract of `INSERT` (`insertSort`) names `ordTotal`, the
-     only assumption that insertion sort needs (quicksort needs both).
+     does `insertionBody`: `[1.$*.1.$*.1] cmpSpec` at `SORT`. The contract
+     of `INSERT` (`insertSort`) names `ordTotal`, the only assumption that
+     insertion sort needs (quicksort needs both).
    * `assert adtSortBody by insertionBody;` proves the assumption of the
      interface from the code of `SORT`; the clients do not name the
      contracts of the loops, so they are not read there.
@@ -512,20 +514,26 @@ library can be instantiated with concrete definitions:
    * `define Ord(x, y) := x <= y;` replaces the relation, and `assert
      ordTrans;` and `assert ordTotal;` prove the assumptions of the
      interface about it for `<=`.
-   * `assert cmpPost: [any*] cmpSpec;` is proved from the code of `CMP`:
-     every frame of `CMP` below is a comparison.
+   * `assert cmpPost;` proves the assumption `cmpPost` of the interface
+     from the code of `CMP`: every frame of `CMP` below is a comparison.
    * `assert adtSortPost by adtSortBody, cmpPost: adtSortSpec;`, with
      `adtSortSpec := &tar == SORT -> SortSpec` (the contract of `SORT`),
      follows from the assumption `adtSortBody`, whose hypothesis is
      `cmpPost`—without executing `SORT`.
    * The output is `CONDITIONALLY VERIFIED (4 proved | assuming:
      adtSortBody | link to verify)`.
-4. **The link:** `cyclist qda link adt_sort_asc.qda.md adt_qsort.qda.md`
-   (or with `adt_sort.qda.md`) links the programs and discharges each
-   assumption of the interface by the assertion of the same name: `ordTrans`
-   and `ordTotal` by those of the client, `adtSortBody` by that of the
-   library. It gives `VERIFIED (14 proved, 3 discharged)` for the linked
-   program ([repeat.md](repeat.md#linking-programs-cyclist-qda-link)), which
+4. **A main program** (`adt_sort_main.qda.md`, program
+   `adt_sort_main.repeat`, in which `SORT` and `CMP` are `extern` and
+   `MAIN` sorts an array of six numbers) reads only the interface:
+   `assert mainReturns by adtSortBody, cmpPost: &tar == MAIN -> <#>TRUE;`.
+5. **The link:** `cyclist qda link adt_sort_main.qda.md
+   adt_sort_asc.qda.md adt_qsort.qda.md` (or with `adt_sort_desc.qda.md`,
+   `adt_sort.qda.md`; without the main program for the client alone) links
+   the programs and discharges each assumption of the interface by the
+   assertion of the same name: `ordTrans`, `ordTotal` and `cmpPost` by
+   those of the client, `adtSortBody` by that of the library. It gives
+   `VERIFIED (15 proved, 4 discharged)` for the linked program
+   ([repeat.md](repeat.md#linking-programs-cyclist-qda-link)), which
    `cyclist qda run` runs.
 
 ---

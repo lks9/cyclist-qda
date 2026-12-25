@@ -1,0 +1,16 @@
+// The main program of the sort for any order: it sorts an array of six
+// numbers by SORT, which adt_sort.repeat or adt_qsort.repeat implements,
+// with the comparison CMP of adt_sort_asc.repeat or adt_sort_desc.repeat.
+
+extern CMP(a, i, j, c)
+extern SORT(a, len)
+
+fn MAIN()
+  0 a[0] = 3
+  1 a[1] = 9
+  2 a[2] = 1
+  3 a[3] = 7
+  4 a[4] = 1
+  5 a[5] = 4
+  6 len = 6
+  7 call SORT(ref a, len)

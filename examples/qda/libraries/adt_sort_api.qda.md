@@ -14,13 +14,16 @@ satisfy, as assumptions.
   [`adt_sort.qda.md`](adt_sort.qda.md), quicksort in
   [`adt_qsort.qda.md`](adt_qsort.qda.md).
 * A client implements `CMP` and defines `Ord`, proves the assumptions about
-  `Ord` for it (`assert ordTrans;`, `assert ordTotal;`) and `cmpSpec` for
-  its `CMP`, and uses `adtSortBody` for the result of `SORT`:
-  [`adt_sort_asc.qda.md`](adt_sort_asc.qda.md) and
+  `Ord` for it (`assert ordTrans;`, `assert ordTotal;`) and `cmpPost` for
+  its `CMP` (`assert cmpPost;`), and uses `adtSortBody` for the result of
+  `SORT`: [`adt_sort_asc.qda.md`](adt_sort_asc.qda.md) and
   [`adt_sort_desc.qda.md`](adt_sort_desc.qda.md).
+* A main program calls `SORT` and uses `adtSortBody` and `cmpPost`:
+  [`adt_sort_main.qda.md`](adt_sort_main.qda.md).
 
-`cyclist qda link` of a client and a library discharges each assumption by
-the assertion of the same name (`VERIFIED`); either library may be linked.
+`cyclist qda link` of a client and a library (and a main program)
+discharges each assumption by the assertion of the same name
+(`VERIFIED`); either client and either library may be linked.
 
 ```qda
 program "adt_sort_api.repeat";
@@ -49,6 +52,13 @@ The contract of a sort `SORT(a, len)`.
 ```qda
 define SortSpec := exists<0> old. <#>(Sorted(a, 0, @old len) && Perm(a, @old a, 0, @old len));
 define adtSortSpec := &tar == SORT -> SortSpec;
+```
+
+Every frame of `CMP` below is a comparison, at every state.
+
+```qda
+assume cmpPost:
+  [any*] cmpSpec;
 ```
 
 `SORT` sorts if every frame of `CMP` below it is a comparison (`[any*]`: the

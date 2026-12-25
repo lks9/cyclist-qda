@@ -992,9 +992,10 @@ type input = {
   defined_relations : string list;
       (** the relations of the files read that an abbreviation here defines *)
   files_read : string list;  (** the files of use_proved in the input file (as written there) *)
-  assumptions_read : string list;
-      (** the assumptions of the files read that are assumptions here (not
-          proof obligations) *)
+  trusted : string list;
+      (** the assumptions not discharged: those of the input file and of the
+          files read, directly or not, that are not proved here or in a file
+          read (assert NAME;) *)
 }
 
 type pre_item =
@@ -1205,7 +1206,7 @@ let parse_input_file ?program (f : string) : input =
   (* abbreviations that replace relations of a file read by use_proved:
      registered there, wherever they stand *)
   let early = ref [] in
-  let files_read = ref [] and assumptions_read = ref [] and defined_rels = ref [] in
+  let files_read = ref [] and trusted = ref [] and defined_rels = ref [] in
   (* the assumptions of the files read that this file proves (assert n;),
      with their formulas *)
   let proved_here = List.filter_map (function IObligation (n, _, _, _) -> Some n | _ -> None) pre in
@@ -1234,6 +1235,7 @@ let parse_input_file ?program (f : string) : input =
       | IAssert (n, ex, line, _, _) | IAssume (n, ex, line) ->
           if List.exists (fun g -> g.gname = n) !goals then cerr e (n ^ " is declared twice");
           let gassume = match it with IAssume _ -> true | _ -> false in
+          if gassume then trusted := n :: !trusted;
           let gusing = match it with IAssert (_, _, _, u, _) -> u | _ -> [] in
           let ghelper = match it with IAssert (_, _, _, _, h) -> h | _ -> false in
           List.iter (fun m -> if not (List.exists (fun g -> g.gname = m) !goals) then cerr e ("by " ^ m ^ ": no assumption or assertion before")) gusing;
@@ -1318,9 +1320,12 @@ let parse_input_file ?program (f : string) : input =
                   if List.mem n proved_here then (
                     Hashtbl.replace read_formula n a;
                     obligations := (g, n, a) :: !obligations)
-                  else if List.mem n named then (
-                    assumptions_read := n :: !assumptions_read;
-                    goals := { gname = n; gform = a; gline = line; gassume = true; gfile = Some g0; gusing = []; ghelper = false } :: !goals)
+                  else (
+                    (* trusted here also if no by names it: an assertion
+                       read may rest on it *)
+                    trusted := n :: !trusted;
+                    if List.mem n named then
+                      goals := { gname = n; gform = a; gline = line; gassume = true; gfile = Some g0; gusing = []; ghelper = false } :: !goals)
               | IAssert (n, _, _, _, _) when not (List.mem n named) -> ()
               | IAssert (n, ex, line, _, _) ->
                   if declared n then cerr e (n ^ " is declared twice (here and in " ^ g ^ ")");
@@ -1350,7 +1355,7 @@ let parse_input_file ?program (f : string) : input =
     relations = !env.rels;
     defined_relations = !defined_rels;
     files_read = List.rev !files_read;
-    assumptions_read = List.rev !assumptions_read;
+    trusted = List.rev !trusted;
   }
 
 (** A closed formula about the relations and numbers alone (an axiom): no

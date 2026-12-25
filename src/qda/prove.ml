@@ -522,13 +522,9 @@ let run file o =
     inp.goals;
   Smt.relations := inp.relations;
   List.iter (fun (g : Parse.goal) -> note_closed g.gname g.gform) inp.goals;
-  (* what the input file assumes itself, and the files it reads (not what
-     they assume or read) *)
-  let assumed = List.filter_map (fun (g : Parse.goal) -> if g.gassume && g.gfile = None then Some g.gname else None) inp.goals in
-  (* also those of the files read that are not proved here (as in the
-     verdict) *)
   if !file_options_used <> [] then say "options: %s\n%!" (String.concat " " !file_options_used);
-  List.iter (fun n -> status `Trust n "assumed" []) (assumed @ inp.assumptions_read);
+  (* the assumptions not discharged, as in the verdict *)
+  List.iter (fun n -> status `Trust n "assumed" []) inp.trusted;
   (* the files read, relative to the input file *)
   let rel g = if Filename.is_relative g then Filename.concat (Filename.dirname file) g else g in
   let read = List.map (fun g -> (g, rel g)) inp.files_read in
@@ -731,7 +727,7 @@ let run file o =
   let failed = not_verified <> [] || !n_failed > 0 || !n_timed_out > 0 in
   (if failed then verdict "FAILURE" (counts :: not_verified)
    else
-     let open_ = assumed @ inp.assumptions_read in
+     let open_ = inp.trusted in
      let extra =
        (if open_ = [] then [] else [ "assuming: " ^ some_names open_ ])
        @ if !linking then [ "link to verify" ] else []
