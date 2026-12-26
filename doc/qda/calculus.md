@@ -493,6 +493,34 @@ Soundness rests on:
 * `Smt` (the translation to Z3, with the instances of the axioms of `Perm`),
   Z3, and Cyclist's soundness checker.
 
+Modularity (`use_proved`, `cyclist qda link`, `cyclist qda run`) adds to
+these:
+
+* `Parse`: the formulas of the files read as assumptions `B && R -> psi`
+  (the hypotheses `R` by what an assertion rests on, `rests_on`), the
+  obligations `assert NAME;`, and the checks that make a formula read
+  mean what it meant in its own proof (unique names, one definition of an
+  abbreviation, one declaration of a predicate, the definition of a
+  predicate about its arguments alone), see
+  [Modular Composition](#modular-composition-use_proved); the loading of
+  the programs of a file and of the files it reads as one program, each
+  file once, so that a procedure has one body and the same parameters in
+  all (`program_of_texts`, also for several `program` statements and for
+  the files linked); and the checksum of a file (`file_sum`: its
+  formulas, its program with its includes, and the files it reads).
+* The `by` filter (`Lemmas.only`, set by `Prove.prove_goal`): the proof of
+  an assertion uses only itself and the assumptions and assertions that
+  its `by` names. The kernel does not check this, as its lemma table
+  (`Kernel.lemmas`) holds every lemma of the run; but what an assertion
+  rests on (`rests_on`, and so the hypotheses `R` and the discharge in
+  `Link`) goes by its `by`.
+* `Link`: which assertion discharges which assumption (in rounds, only by
+  assertions whose own assumptions are discharged), that the programs of
+  all files given and read are linked, and one definition of each
+  predicate.
+* The verdicts (`Prove`, `Link`): every assumption not discharged is
+  listed.
+
 `Derived`, `Deriv` (helpers for derivations) and the provers
 (`Symex_prover` and the cyclic prover) are not trusted: they can construct
 derivations only through `Kernel`.
@@ -504,6 +532,12 @@ is relative to them:
   `Kernel.assume_lemma`, listed in `Kernel.assumptions` and in the output);
   a closed assumption (about numbers and predicates only) is asserted instead
   in every query of the oracle for an assertion that names it after `by`.
+* the `.verified` records of the files that it reads by `use_proved` (and,
+  for `cyclist qda link` and `cyclist qda run`, of the files given): a
+  record says that its file was proved, by a prover of the same trust
+  version, with its present contents (the checksum). The proof is not
+  made again, so a record written by hand, or by a faulty prover of that
+  trust version, makes the assertions of its file count as proved.
 
 `dune test src/qda` runs tests of the kernel: the schemas are checked, and
 unsound schemas, derivations, and instances (among them the lemma rule
