@@ -1,19 +1,18 @@
 # The Minimum with Swapped Branches
 
-The validation of `min` with located propositions (Graetz, Haehnle and Bubel
-2022). Every assertion is a QDA formula; the preconditions `aLb` and `aGb` are
-abbreviations (not verified), `aRes` and `bRes` are verified, and the implicit
-assertion at the termination point follows.
+**Negative test:** wrong variants of the assertions about `min` in
+[`min.qda.md`](min.qda.md) (Graetz, Haehnle and Bubel 2022); neither is
+proved. `aRes` assumes `a >= b` at the entry of `MIN` instead of `a <= b`.
 
 References are those of [doc/qda/README.md](../../../../doc/qda/README.md).
 
 ```qda
 program "min.repeat";
 
-define aGb := &tar == MIN && <0>(a >= b);
+define \aGb(a, b) := &tar == MIN && <0>(a >= b);
 
 assert aRes:
-  aGb -> (&tar == MIN && <#>(res == a));
+  \aGb(a, b) -> (&tar == MIN && <#>(res == a));
 ```
 
 The contract of `min` with the branches swapped: the maximum.

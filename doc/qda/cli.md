@@ -55,10 +55,13 @@ then the subject, what holds of it, and the details in brackets:
 1. **Trusted Hypotheses:** Lists the assumptions (`trust NAME: assumed`)
    of `FILE` and those of the files it reads that are not proved here.
 2. **Imported File Status:** Prints `ok    FILE: proof up to date (used
-   checksum)` if its `.verified` record has the checksum of its present
-   contents (the file is not proved again), otherwise `FAIL  FILE: no proof
-   (checksum missing)` (no record) or `FAIL  FILE: outdated proof (checksum
-   wrong)` (the record has the checksum of an earlier version).
+   checksum)` if its `.verified` record has the trust version of the prover
+   and the checksum of its present contents (the file is not proved again),
+   otherwise `FAIL  FILE: no proof (checksum missing)` (no record),
+   `FAIL  FILE: outdated proof (checksum wrong)` (the record has the
+   checksum of an earlier version) or `FAIL  FILE: outdated proof (trust
+   version 0, now 1)` (the record was written by a prover before a
+   soundness bug was fixed).
 3. **Per-Assertion Results:** Each assertion is reported with its elapsed
    time (`--stats`
    also adds search steps and Z3 `rlimit`, e.g.,
@@ -83,10 +86,10 @@ then the subject, what holds of it, and the details in brackets:
    * `CONDITIONALLY VERIFIED (4 proved | assuming: inputRet, connectRet,
      ...)` — Proved under the listed unproved assumptions, here about the
      environment of `examples/qda/interactive/phone/phone.qda.md` (under one
-     about relations, as `ordTotal` in
+     about predicates, as `ordTotal` in
      `examples/qda/sorting/adt_sort/adt_sort.qda.md`, the result holds for
-     every interpretation of the relations that satisfies it). `cyclist qda
-     link` discharges them
+     every meaning of the predicates that satisfies it). `cyclist qda link`
+     discharges them
      ([repeat.md](repeat.md#linking-programs-cyclist-qda-link)).
    * `CONDITIONALLY VERIFIED (2 proved | link to verify)` —
      A file read by `use_proved` is about another program: the result
@@ -196,10 +199,24 @@ have been too small, or the prover may need a helper assertion. In order:
    `FAILURE (… | FILE.qda.md: no proof)` or
    `FAILURE (… | FILE.qda.md: outdated proof)`, prove `FILE.qda.md` first,
    or pass `--prove-recursive`. It got imported by
-   `use_proved "FILE.qda.md";` and counts as proved if its checksum file
-   `FILE.qda.md.verified` matches the current checksum. The checksum comes
-   from `FILE.qda.md`, and all programs and all specifications it depends
-   on. A run that verifies a file automatically writes this record.
+   `use_proved "FILE.qda.md";` and counts as proved if its record
+   `FILE.qda.md.verified` has the trust version of the prover and the
+   current checksum. The checksum comes from `FILE.qda.md`, and all
+   programs and all specifications it depends on. A run that verifies a
+   file automatically writes this record if the checksum is the same at
+   the end of the run as when the file was read, three lines:
+
+   ```
+   cyclist QDA
+   trust version 1
+   checksum 58853a5e1a0730e0043f8181957e6e29
+   ```
+
+   The trust version is raised whenever a soundness bug of the prover is
+   fixed, so a record of an older trust version, one without a version
+   included (version 0), does not count: the file is proved again. A
+   record of a newer trust version does not count either
+   (`obsolete prover`): it comes from a prover with more fixes.
 
 The negative examples (listed in `examples/qda/README.md`, section
 "Negative tests") show typical failures, each with the reason in its text.

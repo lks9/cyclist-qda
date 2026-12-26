@@ -8,15 +8,15 @@ condition (`a - b`, `b - a`) do not decrease. The precondition
 ```qda
 program "gcd.repeat";
 
-define gcdPre := &tar == GCD && <0>(0 < a && 0 < b);
+define \gcdPre(a, b) := &tar == GCD && <0>(0 < a && 0 < b);
 ```
 
 The variant.
 
 ```qda
 assert_helper gcdVar:
-  gcdPre -> exists<0> e. [$.0](a + b < @e (a + b));
+  \gcdPre(a, b) -> exists<0> e. [$.0](a + b < @e (a + b));
 
 assert gcdRet by gcdVar:
-  gcdPre -> <#>(0 < a && a == b);
+  \gcdPre(a, b) -> <#>(0 < a && a == b);
 ```

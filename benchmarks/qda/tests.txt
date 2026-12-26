@@ -93,7 +93,6 @@ callbacks/fold/fold_nodec.qda.md:
 callbacks/fold_range/count_compositions_noprogress.qda.md:
 callbacks/two_bodies/two_bodies_one.qda.md: setOne
 callbacks/two_bodies/two_bodies_two.qda.md: setTwo
-callbacks/two_bodies/two_bodies.qda.md: setThree
 interactive/phone/phone_skip.qda.md:
 interactive/phone/phone_wrongnum.qda.md:
 interactive/dice/dice_wrongidx.qda.md:

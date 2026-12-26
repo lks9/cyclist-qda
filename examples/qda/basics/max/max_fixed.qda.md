@@ -13,14 +13,16 @@ References are those of [doc/qda/README.md](../../../../doc/qda/README.md).
 ```qda
 program "max_fixed.repeat";
 
-define max0of1 := &tar == MAX && <0>(len == 1);
-define max0of4 := &tar == MAX && <0>(len == 4 && a[1] <= a[0] && a[2] <= a[0] && a[3] <= a[0]);
-define max3of4 := &tar == MAX && <0>(len == 4 && a[0] <= a[3] && a[1] <= a[3] && a[2] <= a[3]);
+define \max0of1(len) := &tar == MAX && <0>(len == 1);
+define \max0of4(len, a) :=
+    &tar == MAX && <0>(len == 4 && a[1] <= a[0] && a[2] <= a[0] && a[3] <= a[0]);
+define \max3of4(len, a) :=
+    &tar == MAX && <0>(len == 4 && a[0] <= a[3] && a[1] <= a[3] && a[2] <= a[3]);
 
 assert max3res:
-  max3of4 -> (&tar == MAX && <#>(m == a[3]));
+  \max3of4(len, a) -> (&tar == MAX && <#>(m == a[3]));
 assert max0res:
-  max0of1 || max0of4 -> (&tar == MAX && <#>(m == a[0]));
+  \max0of1(len) || \max0of4(len, a) -> (&tar == MAX && <#>(m == a[0]));
 ```
 
 The implicit assertion with its PDNF assumption.

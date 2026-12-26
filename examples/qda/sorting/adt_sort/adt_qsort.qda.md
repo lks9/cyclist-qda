@@ -5,39 +5,41 @@ Quicksort (Lomuto partitioning, as in
 of the caller (unknown code), an implementation of `SORT` for the interface
 [`adt_sort_api.qda.md`](adt_sort_api.qda.md), which it reads (`use_proved`),
 as [`adt_sort.qda.md`](adt_sort.qda.md) does for insertion sort. The proof
-is that of `../quick/qsort.qda.md` with `Ord` in place of `<=`; unlike
-insertion sort, it needs both assumptions about `Ord`.
+is that of `../quick/qsort.qda.md` with `\Ord` in place of `<=`; unlike
+insertion sort, it needs both assumptions about `\Ord`.
 
 ```qda
 program "adt_qsort.repeat";
 
 use_proved "adt_sort_api.qda.md";
 
-define Down(l) := forall k. (k < l -> a[k] == @old (a[k]));
-define Up(h)   := forall k. (h <= k -> a[k] == @old (a[k]));
+define \Down(l, a, old) := forall k. (k < l -> a[k] == @old (a[k]));
+define \Up(h, a, old)   := forall k. (h <= k -> a[k] == @old (a[k]));
 ```
 
 `a[lo..i)` is strictly below `x` (not above it), `a[i..j)` is not below it.
 
 ```qda
-define Below(l, i, x) := forall k. (l <= k && k < i -> !Ord(x, a[k]));
-define Above(i, j, x) := forall k. (i <= k && k < j -> Ord(x, a[k]));
+define \Below(l, i, x, a) := forall k. (l <= k && k < i -> !\Ord(x, a[k]));
+define \Above(i, j, x, a) := forall k. (i <= k && k < j -> \Ord(x, a[k]));
 ```
 
 The same frames for the entry `e` of the loop frame.
 
 ```qda
-define DownE(l) := forall k. (k < l -> a[k] == @e (a[k]));
-define UpE(h)   := forall k. (h <= k -> a[k] == @e (a[k]));
+define \DownE(l, a, e) := forall k. (k < l -> a[k] == @e (a[k]));
+define \UpE(h, a, e)   := forall k. (h <= k -> a[k] == @e (a[k]));
 ```
 
 A bound of `a[lo..hi)` just outside it stays a bound.
 
 ```qda
-define LoKept := (forall k. (@old lo <= k && k < @old hi -> Ord(@old (a[lo - 1]), @old (a[k]))))
-                 -> (forall k. (@old lo <= k && k < @old hi -> Ord(a[@old lo - 1], a[k])));
-define HiKept := (forall k. (@old lo <= k && k < @old hi -> Ord(@old (a[k]), @old (a[hi]))))
-                 -> (forall k. (@old lo <= k && k < @old hi -> Ord(a[k], a[@old hi])));
+define \LoKept(old, lo, hi, a) :=
+    (forall k. (@old lo <= k && k < @old hi -> \Ord(@old (a[lo - 1]), @old (a[k]))))
+                 -> (forall k. (@old lo <= k && k < @old hi -> \Ord(a[@old lo - 1], a[k])));
+define \HiKept(old, lo, hi, a) :=
+    (forall k. (@old lo <= k && k < @old hi -> \Ord(@old (a[k]), @old (a[hi]))))
+                 -> (forall k. (@old lo <= k && k < @old hi -> \Ord(a[k], a[@old hi])));
 ```
 
 `CMP` is a comparison: a precondition of each procedure, about the calls of
@@ -46,27 +48,30 @@ define HiKept := (forall k. (@old lo <= k && k < @old hi -> Ord(@old (a[k]), @ol
 `STEP`, which calls `CMP` in line 0.
 
 ```qda
-define partPre := &tar == PART && [4.$*.1.0] cmpSpec && <0>(0 <= lo && lo < hi);
-define qsPre :=   &tar == QSORT && [(2 | 4)*.1.4.$*.1.0] cmpSpec && <0>(0 <= lo && lo <= hi);
+define \partPre(c, a, i, j, lo, hi) :=
+    &tar == PART && [4.$*.1.0] \cmpSpec(c, a, i, j) && <0>(0 <= lo && lo < hi);
+define \qsPre(c, a, i, j, lo, hi) :=
+    &tar == QSORT && [(2 | 4)*.1.4.$*.1.0] \cmpSpec(c, a, i, j) && <0>(0 <= lo && lo <= hi);
 ```
 
 The partitioning loop of `PART`: `a[lo..i)` is below the pivot `piv`,
 which stays at `a[h]`, and `a[i..j)` is not.
 
 ```qda
-define PloopPre := 0 <= lo && lo <= i && i <= j && j <= h && a[h] == piv;
+define \PloopPre(lo, i, j, h, a, piv) := 0 <= lo && lo <= i && i <= j && j <= h && a[h] == piv;
 assert_helper ploopSplit:
-  &tar == PLOOP && [$*.1.0] cmpSpec && <0>(PloopPre && Below(lo, i, piv) && Above(i, j, piv))
-    -> exists<0> e. <#>(Below(@e lo, i, @e piv) && Above(i, @e h, @e piv));
+  &tar == PLOOP && [$*.1.0] \cmpSpec(c, a, i, j)
+    && <0>(\PloopPre(lo, i, j, h, a, piv) && \Below(lo, i, piv, a) && \Above(i, j, piv, a))
+    -> exists<0> e. <#>(\Below(@e lo, i, @e piv, a) && \Above(i, @e h, @e piv, a));
 ```
 
 It only permutes `a[lo..h)`.
 
 ```qda
 assert_helper ploopKeep by ploopSplit:
-  &tar == PLOOP && [$*.1.0] cmpSpec && <0>PloopPre
-    -> exists<0> e. <#>(@e lo <= i && i <= @e h && Perm(a, @e a, 0, @e h) && DownE(@e lo)
-                        && UpE(@e h)
+  &tar == PLOOP && [$*.1.0] \cmpSpec(c, a, i, j) && <0>\PloopPre(lo, i, j, h, a, piv)
+    -> exists<0> e. <#>(@e lo <= i && i <= @e h && Perm(a, @e a, 0, @e h) && \DownE(@e lo, a, e)
+                        && \UpE(@e h, a, e)
                         && Perm(a, @e a, @e lo, @e h));
 ```
 
@@ -76,15 +81,16 @@ outside `a[lo..hi)`, a permutation inside, and partitioned around `a[p]`
 
 ```qda
 assert_helper partBounds by ploopSplit, ploopKeep:
-  partPre -> exists<0> old. <#>(@old lo <= p && p < @old hi);
+  \partPre(c, a, i, j, lo, hi) -> exists<0> old. <#>(@old lo <= p && p < @old hi);
 assert_helper partFrame by ploopSplit, ploopKeep:
-  partPre -> exists<0> old. <#>(Down(@old lo) && Up(@old hi));
+  \partPre(c, a, i, j, lo, hi)
+    -> exists<0> old. <#>(\Down(@old lo, a, old) && \Up(@old hi, a, old));
 assert_helper partPerm by ploopSplit, ploopKeep:
-  partPre -> exists<0> old. <#>(Perm(a, @old a, @old lo, @old hi));
+  \partPre(c, a, i, j, lo, hi) -> exists<0> old. <#>(Perm(a, @old a, @old lo, @old hi));
 assert_helper partSplit by ploopSplit, ploopKeep, ordTotal:
-  partPre -> exists<0> old.
-    <#>((forall k. (@old lo <= k && k < p -> Ord(a[k], a[p])))
-        && (forall k. (p < k && k < @old hi -> Ord(a[p], a[k]))));
+  \partPre(c, a, i, j, lo, hi) -> exists<0> old.
+    <#>((forall k. (@old lo <= k && k < p -> \Ord(a[k], a[p])))
+        && (forall k. (p < k && k < @old hi -> \Ord(a[p], a[k]))));
 ```
 
 Kept bounds and frames (recursive). A bound of `a[lo..hi)` is one of
@@ -94,8 +100,9 @@ Kept bounds and frames (recursive). A bound of `a[lo..hi)` is one of
 ```qda
 assert_helper qsKept by ordTrans, ploopSplit, ploopKeep, partBounds, partFrame, partPerm,
                         partSplit:
-  qsPre -> exists<0> old.
-    <#>(Down(@old lo) && Up(@old hi) && LoKept && HiKept);
+  \qsPre(c, a, i, j, lo, hi) -> exists<0> old.
+    <#>(\Down(@old lo, a, old) && \Up(@old hi, a, old)
+        && \LoKept(old, lo, hi, a) && \HiKept(old, lo, hi, a));
 ```
 
 Sortedness and permutation (recursive; uses `qsKept` at the recursive calls).
@@ -103,9 +110,9 @@ Sortedness and permutation (recursive; uses `qsKept` at the recursive calls).
 ```qda
 assert_helper qsSort by ploopSplit, ploopKeep, partBounds, partFrame, partPerm, partSplit,
                         qsKept:
-  qsPre -> exists<0> old.
-    <#>(Sorted(a, @old lo, @old hi) && Perm(a, @old a, 0, @old hi)
-        && Down(@old lo) && Up(@old hi) && Perm(a, @old a, @old lo, @old hi));
+  \qsPre(c, a, i, j, lo, hi) -> exists<0> old.
+    <#>(\Sorted(a, @old lo, @old hi) && Perm(a, @old a, 0, @old hi)
+        && \Down(@old lo, a, old) && \Up(@old hi, a, old) && Perm(a, @old a, @old lo, @old hi));
 ```
 
 `SORT` sorts if the frames of `CMP` on the path of its calls are
@@ -114,7 +121,7 @@ is called with `lo <= hi`).
 
 ```qda
 assert_helper qsortBody by qsSort:
-  &tar == SORT && [2.(2 | 4)*.1.4.$*.1.0] cmpSpec -> SortSpec;
+  &tar == SORT && [2.(2 | 4)*.1.4.$*.1.0] \cmpSpec(c, a, i, j) -> \SortSpec(a, len);
 ```
 
 So it sorts if all frames of `CMP` below are comparisons: the assumption

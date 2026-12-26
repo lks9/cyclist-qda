@@ -13,13 +13,13 @@ iteration, and what then holds at the return.
 ```qda
 program "twice.repeat";
 
-define Sorted(A, l, h) := forall k. (l < k && k < h -> A[k-1] <= A[k]);
+define \Sorted(A, l, h) := forall k. (l < k && k < h -> A[k-1] <= A[k]);
 ```
 
 The array is not changed.
 
 ```qda
-define Same := forall k. a[k] == @e (a[k]);
+define \Same(a, e) := forall k. a[k] == @e (a[k]);
 ```
 
 ## Sortedness
@@ -30,30 +30,30 @@ and `a[pos..p.pos]` are sorted, after the loop `a[0..p.pos]`.
 ```qda
 assert_helper insertSort:
   &tar == LOOP -> exists<0> p.
-    [1](&tar == INSERT && <0>(1 <= pos && pos <= @p pos && Sorted(a, 0, pos)
-                              && Sorted(a, pos, @p pos + 1)
+    [1](&tar == INSERT && <0>(1 <= pos && pos <= @p pos && \Sorted(a, 0, pos)
+                              && \Sorted(a, pos, @p pos + 1)
                               && (pos < @p pos -> a[pos-1] <= a[pos+1]))
-        -> <#>Sorted(a, 0, @p pos + 1));
+        -> <#>\Sorted(a, 0, @p pos + 1));
 
 assert_helper loopSort by insertSort:
-  &tar == LOOP && <0>(1 <= pos && Sorted(a, 0, pos))
-    -> exists<0> e. <#>Sorted(a, 0, @e len);
+  &tar == LOOP && <0>(1 <= pos && \Sorted(a, 0, pos))
+    -> exists<0> e. <#>\Sorted(a, 0, @e len);
 
 assert_helper sortPost by loopSort:
-  &tar == SORT -> exists<0> e. <#>Sorted(a, 0, @e len);
+  &tar == SORT -> exists<0> e. <#>\Sorted(a, 0, @e len);
 ```
 
 ## A sorted array is not changed
 
 ```qda
 assert_helper insertId:
-  &tar == INSERT && <0>(a[pos-1] <= a[pos]) -> exists<0> e. <#>Same;
+  &tar == INSERT && <0>(a[pos-1] <= a[pos]) -> exists<0> e. <#>\Same(a, e);
 
 assert_helper loopId by loopSort, insertId:
-  &tar == LOOP && <0>(1 <= pos && Sorted(a, 0, len)) -> exists<0> e. <#>Same;
+  &tar == LOOP && <0>(1 <= pos && \Sorted(a, 0, len)) -> exists<0> e. <#>\Same(a, e);
 
 assert_helper idPost by loopId:
-  &tar == SORT && <0>(Sorted(a, 0, len)) -> exists<0> e. <#>Same;
+  &tar == SORT && <0>(\Sorted(a, 0, len)) -> exists<0> e. <#>\Same(a, e);
 ```
 
 ## Sorting twice

@@ -1022,15 +1022,29 @@ let seq_names (s : Seq.t) =
 let make_schema name ~conc ~prems (d : pf) =
   let prems_a = Array.of_list prems in
   let leaves = ref [] and nodes = ref [] and eigs = ref [] and kind = ref Logical in
-  let rec go (s : Seq.t) = function
+  (* [above]: the eigenvariables of the rules above the node; Q-var is sound
+     only for a variable, and an instance maps only eigenvariables to
+     variables (others may become any state term, as eps.0.3) *)
+  let rec go above (s : Seq.t) = function
     | PRule (a, kids) ->
         eigs := a.eig @ !eigs;
+        (if a.name = "Q-var" then
+           match a.prems with
+           | [ (p, _, _) ] ->
+               FS.iter
+                 (fun f ->
+                   match f with
+                   | Lab ({ base = SV v; path = [] }, _) when isQ f && not (List.mem v above) ->
+                       fail "schema %s: Q-var on %s, which is no eigenvariable of a rule above it" name v
+                   | _ -> ())
+                 (FS.diff p.ante a.conc.ante)
+           | _ -> fail "schema %s: Q-var" name);
         if not (Seq.equal a.conc s) then fail "schema %s: %s is not applied to its node" name a.name;
         if not a.nest then fail "schema %s: %s may not be used in a schema" name a.name;
         (match a.kind with Lemma _ -> fail "schema %s: %s is a lemma" name a.name | Program -> kind := Program | Logical -> ());
         if List.length kids <> List.length a.prems then fail "schema %s: %s: number of premises" name a.name;
         nodes := s :: !nodes;
-        List.iter2 (fun (p, _, _) k -> go p k) a.prems kids
+        List.iter2 (fun (p, _, _) k -> go (a.eig @ above) p k) a.prems kids
     | POpen i ->
         if i < 0 || i >= Array.length prems_a || not (Seq.equal s prems_a.(i)) then
           fail "schema %s: open leaf is not premise %d:\n  %s" name i (Seq.to_string s);
@@ -1039,7 +1053,7 @@ let make_schema name ~conc ~prems (d : pf) =
         leaves := s :: !leaves;
         nodes := s :: !nodes
   in
-  go conc d;
+  go [] conc d;
   let cnames = seq_names conc in
   List.iter
     (fun s ->

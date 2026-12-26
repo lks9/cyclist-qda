@@ -15,18 +15,18 @@ Every frame of `COUNT` inside, of a smaller height than the entry, returns
 with a count as stated.
 
 ```qda
-define CountsBelow := exists<0> entry. [any*](&tar == COUNT && <0>(height < @entry height)
-                                -> <#>(0 <= count && (0 < height -> 1 <= count)));
+define \CountsBelow(height, count) := exists<0> entry. [any*](&tar == COUNT
+    && <0>(height < @entry height) -> <#>(0 <= count && (0 < height -> 1 <= count)));
 
 assert childrenBody:
   &tar == CHILDREN
-      && CountsBelow
+      && \CountsBelow(height, count)
       && (exists<0> entry. [any*](&tar == SIBLING && <0>(0 <= height && height < @entry height)
                                   -> <#>(0 <= count)))
     -> <#>(0 <= count);
 
 assert siblingBody by childrenBody:
   &tar == SIBLING
-      && CountsBelow
+      && \CountsBelow(height, count)
     -> <#>(0 <= count);
 ```

@@ -19,10 +19,10 @@ limit, the search does not end.
 ```qda
 options --unroll 5;
 
-define gcdPre := &tar == GCD_BUG && <0>(0 < a && 0 < b);
+define \gcdPre(a, b) := &tar == GCD_BUG && <0>(0 < a && 0 < b);
 
 assert gcdVar:
-  gcdPre -> exists<0> s. [$.0](a + b < @s (a + b));
+  \gcdPre(a, b) -> exists<0> s. [$.0](a + b < @s (a + b));
 assert gcdRet:
-  gcdPre -> <#>(0 < a && a == b);
+  \gcdPre(a, b) -> <#>(0 < a && a == b);
 ```

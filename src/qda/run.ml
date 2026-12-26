@@ -104,7 +104,15 @@ let run args max_steps trace seed_opt unsafe (opts : Prove.opts) =
               let seed w x k = if w = [ L 0 ] then Option.value (Hashtbl.find_opt input (x, k)) ~default:0 else arbitrary w x k in
               let nu_eps = { Exec.arrays = Exec.SM.empty; default = (fun _ _ -> 0) } in
               Printf.printf "seed %d\n" salt;
-              let ex = Exec.run ~max_steps prog ~tar0:p.id ~nu_eps ~seed in
+              let ex =
+                try Exec.run ~max_steps prog ~tar0:p.id ~nu_eps ~seed
+                with Exec.Overflow w ->
+                  flush_all ();
+                  Printf.eprintf
+                    "cyclist: integer overflow at state %s: the value is outside the 63-bit integers of the interpreter (the proofs are about unbounded integers)\n"
+                    (Exec.string_of_word w);
+                  exit 2
+              in
               let steps = List.length ex.states - 1 in
               let show w = Exec.string_of_word w in
               if trace then

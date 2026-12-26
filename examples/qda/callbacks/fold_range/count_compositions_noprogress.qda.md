@@ -17,7 +17,7 @@ options --proof-steps 30000;
 use_proved "fold_range.qda.md";
 
 assert stepPost:
-  StepPre -> StepPost;
+  \StepPre(i, n) -> \StepPost(acc);
 assert countPost:
   &tar == COUNT_COMPOSITIONS -> <#>(1 <= count && n <= count);
 ```

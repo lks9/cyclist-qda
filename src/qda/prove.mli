@@ -85,10 +85,11 @@ val took : float -> string
 val status : [ `Ok | `Fail | `Trust ] -> string -> string -> string list -> unit
 
 (** [proof_line ~notes name why]: the status line of the proof of a file
-    read or linked: proof up to date (used checksum), no proof (checksum
-    missing) or outdated proof (checksum wrong), for [why] from [Parse.not_verified], with
-    [notes] after the checksum. *)
-val proof_line : ?notes:string list -> string -> string option -> unit
+    read or linked: proof up to date (used checksum), or the reason and its
+    note from [Parse.not_verified] (no proof, checksum missing; outdated
+    proof, checksum wrong or trust version N, now M), with [notes] after
+    them. *)
+val proof_line : ?notes:string list -> string -> (string * string) option -> unit
 
 (** --quiet: only the problems and the verdict are printed. *)
 val quiet : bool ref

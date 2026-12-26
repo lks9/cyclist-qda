@@ -7,7 +7,7 @@ uses the contract of `CMP` (`cmpSpec`) at its calls, not its body.
 ```qda
 program "cmp_sort.repeat";
 
-define Sorted(A, l, h) := forall k. (l < k && k < h -> A[k-1] <= A[k]);
+define \Sorted(A, l, h) := forall k. (l < k && k < h -> A[k-1] <= A[k]);
 ```
 
 The contract of the comparison.
@@ -22,7 +22,8 @@ assert_helper cmpSpec:
 `a[0..pos)` and `a[pos..p.pos]` are sorted, and so they are without `a[pos]`.
 
 ```qda
-define InsertPre(p) := 1 <= pos && pos <= @p pos && Sorted(a, 0, pos) && Sorted(a, pos, @p pos + 1)
+define \InsertPre(p, pos, a) := 1 <= pos && pos <= @p pos && \Sorted(a, 0, pos)
+                       && \Sorted(a, pos, @p pos + 1)
                        && (pos < @p pos -> a[pos-1] <= a[pos+1]);
 ```
 
@@ -31,7 +32,7 @@ define InsertPre(p) := 1 <= pos && pos <= @p pos && Sorted(a, 0, pos) && Sorted(
 ```qda
 assert_helper insertSort by cmpSpec:
   &tar == CLOOP -> exists<0> p.
-    [1](&tar == CINSERT && <0>InsertPre(p) -> <#>Sorted(a, 0, @p pos + 1));
+    [1](&tar == CINSERT && <0>\InsertPre(p, pos, a) -> <#>\Sorted(a, 0, @p pos + 1));
 ```
 
 `CINSERT` permutes `a[0..pos]` and keeps the rest.
@@ -47,13 +48,13 @@ assert_helper insertKeep by cmpSpec:
 
 ```qda
 assert_helper loopSort by cmpSpec, insertSort, insertKeep:
-  &tar == CLOOP && <0>(1 <= pos && Sorted(a, 0, pos))
-    -> exists<0> e. <#>Sorted(a, 0, @e len);
+  &tar == CLOOP && <0>(1 <= pos && \Sorted(a, 0, pos))
+    -> exists<0> e. <#>\Sorted(a, 0, @e len);
 
 assert_helper loopPerm by cmpSpec, insertSort, insertKeep, loopSort:
   &tar == CLOOP && <0>(1 <= pos) -> exists<0> e. <#>Perm(a, @e a, 0, @e len);
 
 assert cSortPost by cmpSpec, insertSort, insertKeep, loopSort, loopPerm:
   &tar == CSORT -> exists<0> old.
-    <#>(Sorted(a, 0, @old len) && Perm(a, @old a, 0, @old len));
+    <#>(\Sorted(a, 0, @old len) && Perm(a, @old a, 0, @old len));
 ```

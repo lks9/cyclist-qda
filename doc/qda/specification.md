@@ -16,7 +16,7 @@ execution of the program (see `examples/qda/`).
 * [Formulas & Path Relations](#formulas--path-relations)
 * [Contracts & Invariants](#contracts--invariants)
 * [Termination Variants](#termination-variants)
-* [Relations & Assumptions](#relations--assumptions)
+* [Predicates & Assumptions](#predicates--assumptions)
 * [File-Level Search Options](#file-level-search-options)
 * [Modular Verification (`use_proved`)](#modular-verification-use_proved)
 * [Callbacks & Body Specifications](#callbacks--body-specifications)
@@ -50,24 +50,36 @@ The examples below show only the content of such a block:
 
 ```qda
 program "insertion_sort.repeat";
-define Sorted(A, l, h) := forall k. (l < k && k < h -> A[k-1] <= A[k]);
-define sortPre := &tar == SORT;
+define \Sorted(A, l, h) := forall k. (l < k && k < h -> A[k-1] <= A[k]);
+define \sortPre := &tar == SORT;
 assert sortPost:
-  sortPre -> exists<0> old.
-    <#>(Sorted(a, 0, @old len) && Perm(a, @old a, 0, @old len));
+  \sortPre -> exists<0> old.
+    <#>(\Sorted(a, 0, @old len) && Perm(a, @old a, 0, @old len));
 ```
 
 * **`program "file.repeat";`:** Names the target `Repeat_arr` program (path
-  relative to the `.qda.md` file). Without it, the formulas are about any
+  relative to the `.qda.md` file). Several `program` statements name the
+  files of one program, as `include` does: a procedure has its body in
+  one file (an `extern` gets the body of the `fn` in another file), and
+  the same parameters in all. Without one, the formulas are about any
   states, as in modal logic (`examples/qda/modal/`).
-* **`define`:** Introduces abbreviations for formulas or terms, expanded with
-  fresh bound names wherever used. A parameter may also stand for a path
-  relation: with `define AtMostOnce(alpha, phi) := forall[alpha] s. (@s phi
-  -> [alpha](phi -> &state == s));`, `AtMostOnce(any*, &tar == PAY)` says that
-  `PAY` is called at most once.
+* **`define`:** Introduces an abbreviation `\Name` for a formula or a term,
+  expanded with fresh bound names wherever used, below its definition. The
+  backslash tells an abbreviation from a program variable, which is a plain
+  name. The body uses only the parameters: a program variable, logic
+  variable or state that it names is one (`define \Pos(y) := y > 0;`, used
+  as `\Pos(y)`; `define \Pos := y > 0;` is a syntax error). So a binder
+  around a use binds only what the arguments name, and a formula means the
+  same in every file that reads it. A parameter may also stand for a path
+  relation: with `define \AtMostOnce(alpha, phi) := forall[alpha] s. (@s phi
+  -> [alpha](phi -> &state == s));`, `\AtMostOnce(any*, &tar == PAY)` says
+  that `PAY` is called at most once.
+* **`predicate`:** Declares a predicate over its arguments, without a
+  definition (see
+  [Predicates & Assumptions](#predicates--assumptions)).
 * **`assert`:** States a QDA formula to verify. Without a formula,
   `assert NAME;` proves the assumption `NAME` of a file read (see
-  [Instantiating Abstract Relations](#instantiating-abstract-relations--extern-procedures)).
+  [Defining Predicates](#defining-predicates--extern-procedures)).
 * **`assert_helper`:** The same, for an assertion that is there only for
   the proof of others, as the contract of a loop. It is proved and used as
   an assertion; it keeps the main assertions of a file apart, and if it is
@@ -199,10 +211,14 @@ Listed from **weakest** to **strongest** precedence:
   `here s.`) must introduce it. Inside the binder, it hides a program
   variable of the same name.
 * **Keywords** are not names, neither of variables, procedures, states and
-  numbers nor of abbreviations, relations and assertions: `here`, `exists`,
+  numbers nor of abbreviations, predicates and assertions: `here`, `exists`,
   `forall`, `TRUE`, `FALSE`, `abs`, `Perm`, `any`, `inner`, `eps`, `empty`,
   and those of programs: `fn`, `extern`, `include`, `if`, `call`, `return`,
   `repeat`, `ref`.
+* **Names** in formulas start with a letter: a leading `_` is reserved for
+  the bound names that the expansion of an abbreviation renames (`k` to
+  `_k_1`). A program may use such names (as the `_result` of
+  `foo.repeat`), but no formula names them.
 
 ### Path Relations
 
@@ -321,29 +337,29 @@ Termination usually requires no manual variant:
 
 ---
 
-## Relations & Assumptions
+## Predicates & Assumptions
 
-An input file may declare uninterpreted relations, and trusted assumptions
-about them and about unknown code (`extern` procedures; see
-[repeat.md](repeat.md#unknown-code-extern)). The interface
-`examples/qda/sorting/adt_sort/adt_sort_api.qda.md` of a sort `SORT(a, len)` by an
-order `Ord` of which only two assumptions are known, and by a comparison
-`CMP(a, i, j, c)` of the caller (both `extern` in its program):
+An input file may declare predicates, abbreviations without a definition, and
+trusted assumptions about them and about unknown code (`extern` procedures;
+see [repeat.md](repeat.md#unknown-code-extern)). The interface
+`examples/qda/sorting/adt_sort/adt_sort_api.qda.md` of a sort `SORT(a, len)`
+by an order `\Ord` of which only two assumptions are known, and by a
+comparison `CMP(a, i, j, c)` of the caller (both `extern` in its program):
 
 ```qda
-relation Ord/2;
-assume ordTrans: forall x. forall y. forall z. (Ord(x, y) && Ord(y, z) -> Ord(x, z));
-assume ordTotal: forall x. forall y. (Ord(x, y) || Ord(y, x));
-define cmpSpec := &tar == CMP -> exists<0> old.
-  <#>(c == 1 <-> Ord(@old (a[i]), @old (a[j])));
+predicate \Ord(x, y);
+assume ordTrans: forall x. forall y. forall z. (\Ord(x, y) && \Ord(y, z) -> \Ord(x, z));
+assume ordTotal: forall x. forall y. (\Ord(x, y) || \Ord(y, x));
+define \cmpSpec(c, a, i, j) := &tar == CMP -> exists<0> old.
+  <#>(c == 1 <-> \Ord(@old (a[i]), @old (a[j])));
 assume adtSortBody:
-  &tar == SORT && [any*] cmpSpec -> SortSpec;
+  &tar == SORT && [any*] \cmpSpec(c, a, i, j) -> \SortSpec(a, len);
 ```
 
-`cmpSpec` is not assumed: it is a hypothesis of the assumption about
+`\cmpSpec` is not assumed: it is a hypothesis of the assumption about
 `SORT`, about the frames of `CMP` below. So an implementation of `SORT`
-proves it for every `CMP` that satisfies `cmpSpec`, and a client proves
-`cmpSpec` for its own `CMP` (see the
+proves it for every `CMP` that satisfies `\cmpSpec`, and a client proves
+`\cmpSpec` for its own `CMP` (see the
 [walk-through](#walk-through-adt_sort_apiqdamd-a-library-a-client-and-a-main-program)).
 
 An `assume` also trusts a fact about unknown code that holds whatever the
@@ -355,19 +371,24 @@ assume inputRet:
   &tar == INPUT -> <#>TRUE;
 ```
 
-* **Relations:** `relation Ord/2;` declares a relation symbol of arity 2. It
-  is applied to integer terms in formulas only (not allowed in `.repeat`
-  programs).
+* **Predicates:** `predicate \Ord(x, y);` declares a predicate over its
+  arguments without a definition, here of two arguments (the names give
+  only their number; `predicate \P;` has none). It is the same in every
+  state and is applied to integer terms in formulas only (not allowed in
+  `.repeat` programs). A file that reads it may define it by a formula about
+  its arguments alone (see
+  [Defining Predicates](#defining-predicates--extern-procedures)); a proof
+  holds for every predicate that satisfies the assumptions it names.
 * **Assumptions:** Unproved QDA formulas treated as hypotheses, used where
   an assertion names them after `by`, as assertions (see Dependencies in
   [Contracts & Invariants](#contracts--invariants)). An assumption of the
   form `&tar == F && ... -> ...` acts as a procedure contract at all frames
   of `F`. A closed one (over
-  numbers and relations only, no states or program variables), as
+  numbers and predicates only, no states or program variables), as
   `ordTrans`, is given to the solver in every query of the proof of an
   assertion that names it.
 * **Trust boundary:** Assumptions are trusted—a proved assertion holds for
-  every interpretation of the relations and every implementation of the
+  every meaning of the predicates and every implementation of the
   `extern` procedures that satisfy the assumptions it names. The assumptions
   are listed in the prover output (`trust NAME: assumed`; see
   `examples/qda/interactive/phone/phone.qda.md`), and with them the verdict is
@@ -408,16 +429,16 @@ program "adt_sort_asc.repeat";
 
 use_proved "adt_sort_api.qda.md";
 
-define Ord(x, y) := x <= y;
+define \Ord(x, y) := x <= y;
 assert ordTrans;
 assert ordTotal;
 assert cmpPost;
 assert adtSortPost by adtSortBody, cmpPost:
-  adtSortSpec;
+  \adtSortSpec(a, len);
 ```
 
 These are all the formulas of `adt_sort_asc.qda.md`: it orders by `<=`,
-proves the assumptions of the interface about `Ord` for it (`assert
+proves the assumptions of the interface about `\Ord` for it (`assert
 ordTrans;`) and that its `CMP` is a comparison (`assert cmpPost;`), and
 with them the contract of
 `SORT` (`adtSortPost`), from the assumption `adtSortBody`, which a library
@@ -433,12 +454,14 @@ proves (see the
   so the assertions of a library about its own procedures (as the
   contracts of its loops) do not reach a client. Its `define`
   abbreviations are available here.
-* **One name, one declaration:** A name of an assertion or assumption
-  declared here must not be declared in a file read, also if no `by` names
-  it: it would be hidden here. The exception is `assert NAME;`, which proves
-  the assumption `NAME` of a file read (see below).
+* **One name, one declaration:** A name of an assertion or assumption is
+  declared once among this file and all files that it reads, directly or
+  not, also if no `by` names it: one of them would be hidden here. The
+  exception is `assert NAME;`, which proves the assumption `NAME` of a file
+  read (see below). Likewise, an abbreviation is defined once among them,
+  and a predicate is declared once.
 * **Transitive imports:** An imported file may itself contain `use_proved`; its
-  dependencies are loaded with it, and a relation of such a dependency that
+  dependencies are loaded with it, and a predicate of such a dependency that
   the imported file defines is replaced there (it proves the assumptions
   about it by `assert NAME;`).
 * **Single-load restriction:** Each file is read at most once per input
@@ -446,27 +469,30 @@ proves (see the
   (`examples/qda/callbacks/fold/sum_twice.qda.md` reads `sum.qda.md`, which reads
   `fold.qda.md`).
 * **Checksum verification:** Every imported file must be verified (tracked by
-  its `.verified` checksum record; see
+  its `.verified` record of the trust version and the checksum; see
   [cli.md](cli.md#when-a-proof-fails)). The final verdict lists any
   assumptions from imported files that are not proved here.
 
-### Instantiating Abstract Relations & `extern` Procedures
+### Defining Predicates & `extern` Procedures
 
 When a client file reads a library by `use_proved`, abstract symbols of the
 library can be instantiated with concrete definitions:
 
 * **Program compatibility:** The assertions of the imported file are about
-  its own program. Both files must agree on the parameters of shared
-  procedures, and any procedure with a body in both programs must have the
-  exact same body. A procedure declared `extern` in the library may be
-  anything here, e.g. implemented with a concrete body.
-* **Instantiating relations:** A `define` abbreviation with the same name and
-  arity as an uninterpreted `relation` of the imported file (before or after
-  `use_proved`) replaces that relation. Otherwise, the relations are
-  imported as-is.
+  its own program. The programs of a file and of all files that it reads,
+  directly or not, must be one program together, as the files of several
+  `program` statements: a procedure has its body in one file only (a file
+  that two programs include counts once) and the same parameters in all.
+  A procedure declared `extern` in the library may be anything here, e.g.
+  implemented with a concrete body.
+* **Defining predicates:** A `define` with the same name and arity as a
+  `predicate` of the imported file (before or after `use_proved`) defines
+  that predicate, by a formula about its arguments alone: no program
+  variable, state, `&tar` or modality (`define \Ord(x, y) := x <= y;`).
+  Otherwise, the predicates are imported as they are.
 * **Proving assumptions of a file read:** `assert NAME;` (or `assert NAME
   by a, b;`), without a formula, proves the assumption `NAME` of a file
-  read, with its formula, here: an assumption about a relation that is
+  read, with its formula, here: an assumption about a predicate that is
   defined here (as `ordTrans` in `adt_sort_asc.qda.md`) or about a
   procedure `G` (`&tar == G && ... -> ...`) that is `extern` there and has
   a body here (proved from the code of `G`). Nothing is proved this way
@@ -481,45 +507,46 @@ library can be instantiated with concrete definitions:
   (`adt_sort_api.qda.md` states its hypothesis about `CMP` in `adtSortBody`
   instead of assuming it, see the walk-through.) `cyclist qda link`
   discharges an assumption by such an assertion
-  ([repeat.md](repeat.md#linking-programs-cyclist-qda-link)); a relation is
+  ([repeat.md](repeat.md#linking-programs-cyclist-qda-link)); a predicate is
   defined there in one file only.
 
 ### Walk-Through: `adt_sort_api.qda.md`, a Library, a Client and a Main Program
 
 1. **The interface** (`adt_sort_api.qda.md`, program `adt_sort_api.repeat`,
    in which `SORT` and `CMP` are `extern`) proves nothing:
-   * `Ord/2` is an uninterpreted `relation` with the assumptions
+   * `\Ord` is a `predicate` of two arguments with the assumptions
      `ordTrans` and `ordTotal`.
-   * `cmpSpec := &tar == CMP -> ...` (a `define`) says that `CMP` compares
-     two elements by `Ord`; `assume cmpPost: [any*] cmpSpec;` that every
-     frame of `CMP` below does.
-   * `assume adtSortBody: &tar == SORT && [any*] cmpSpec -> SortSpec;`,
-     where `SortSpec := exists<0> old. <#>(Sorted(a, 0, @old len) &&
-     Perm(a, @old a, 0, @old len))`, is the body specification of `SORT`:
-     if every frame of `CMP` below satisfies `cmpSpec`, `SORT` returns a
-     sorted permutation.
+   * `\cmpSpec(c, a, i, j) := &tar == CMP -> ...` (a `define`) says that
+     `CMP` compares two elements by `\Ord`;
+     `assume cmpPost: [any*] \cmpSpec(c, a, i, j);` that every frame of
+     `CMP` below does.
+   * `assume adtSortBody: &tar == SORT && [any*] \cmpSpec(c, a, i, j) ->
+     \SortSpec(a, len);`, where `\SortSpec(a, len) := exists<0> old.
+     <#>(\Sorted(a, 0, @old len) && Perm(a, @old a, 0, @old len))`, is the
+     body specification of `SORT`: if every frame of `CMP` below satisfies
+     `\cmpSpec`, `SORT` returns a sorted permutation.
 2. **A library** (`adt_sort.qda.md`, insertion sort, program
    `adt_sort.repeat`, in which `CMP` is `extern` and `SORT` has a body;
    `adt_qsort.qda.md`, quicksort, the same way):
    * The contracts of the loops have the hypothesis about the frames of
      `CMP` that they reach, by their paths (a callback by a path), and so
-     does `insertionBody`: `[1.$*.1.$*.1] cmpSpec` at `SORT`. The contract
-     of `INSERT` (`insertSort`) names `ordTotal`, the only assumption that
-     insertion sort needs (quicksort needs both).
+     does `insertionBody`: `[1.$*.1.$*.1] \cmpSpec(c, a, i, j)` at `SORT`.
+     The contract of `INSERT` (`insertSort`) names `ordTotal`, the only
+     assumption that insertion sort needs (quicksort needs both).
    * `assert adtSortBody by insertionBody;` proves the assumption of the
      interface from the code of `SORT`; the clients do not name the
      contracts of the loops, so they are not read there.
 3. **A client** (`adt_sort_asc.qda.md`, program `adt_sort_asc.repeat`, in
    which `SORT` is `extern` and `CMP` has a body):
-   * `define Ord(x, y) := x <= y;` replaces the relation, and `assert
+   * `define \Ord(x, y) := x <= y;` defines the predicate, and `assert
      ordTrans;` and `assert ordTotal;` prove the assumptions of the
      interface about it for `<=`.
    * `assert cmpPost;` proves the assumption `cmpPost` of the interface
      from the code of `CMP`: every frame of `CMP` below is a comparison.
-   * `assert adtSortPost by adtSortBody, cmpPost: adtSortSpec;`, with
-     `adtSortSpec := &tar == SORT -> SortSpec` (the contract of `SORT`),
-     follows from the assumption `adtSortBody`, whose hypothesis is
-     `cmpPost`—without executing `SORT`.
+   * `assert adtSortPost by adtSortBody, cmpPost: \adtSortSpec(a, len);`,
+     with `\adtSortSpec(a, len) := &tar == SORT -> \SortSpec(a, len)` (the
+     contract of `SORT`), follows from the assumption `adtSortBody`, whose
+     hypothesis is `cmpPost`—without executing `SORT`.
    * The output is `CONDITIONALLY VERIFIED (4 proved | assuming:
      adtSortBody | link to verify)`.
 4. **A main program** (`adt_sort_main.qda.md`, program

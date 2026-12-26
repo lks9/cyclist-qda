@@ -21,17 +21,17 @@ the calls for this customer, not for the next ones; for a frame of
 `AUTHENTICATE`: those of this attempt.
 
 ```qda
-define AtMostOnce(alpha, phi) := forall[alpha] s. (@s phi -> [alpha](phi -> &state == s));
+define \AtMostOnce(alpha, phi) := forall[alpha] s. (@s phi -> [alpha](phi -> &state == s));
 ```
 
 What happened in this frame: for this customer, or in this attempt.
 
 ```qda
-define PinAccepted := <inner.any*>(&tar == CHECK_PIN && <#>!error);
-define Booked      := <inner.any*>(&tar == DEBIT     && <#>booking_id);
-define Paid        := <inner.any*>(&tar == DISPENSE  && <#>!error);
-define CardTaken   := <inner.any*>(&tar == EJECT_CARD && <#>!error);
-define Cancelled   := <inner.any*>(&tar == CANCEL_DEBIT);
+define \PinAccepted(error) := <inner.any*>(&tar == CHECK_PIN && <#>!error);
+define \Booked(booking_id)      := <inner.any*>(&tar == DEBIT     && <#>booking_id);
+define \Paid(error)        := <inner.any*>(&tar == DISPENSE  && <#>!error);
+define \CardTaken(error)   := <inner.any*>(&tar == EJECT_CARD && <#>!error);
+define \Cancelled   := <inner.any*>(&tar == CANCEL_DEBIT);
 ```
 
 `<$>TRUE` says that this customer was served to the end: the next one comes
@@ -76,12 +76,12 @@ The bank and the hardware do only what they are called for: none of them calls
 another one by itself.
 
 ```qda
-define ApiCall := &tar == READ_CARD    || &tar == READ_PIN   || &tar == CHECK_PIN
+define \ApiCall := &tar == READ_CARD    || &tar == READ_PIN   || &tar == CHECK_PIN
                || &tar == READ_AMOUNT  || &tar == DEBIT      || &tar == DISPENSE
                || &tar == CANCEL_DEBIT || &tar == EJECT_CARD;
 
 assume noCallback:
-  ApiCall -> [any.any*](!ApiCall);
+  \ApiCall -> [any.any*](!\ApiCall);
 ```
 
 ## 1. The PIN
@@ -102,7 +102,7 @@ assert checkInsertedCard by debitPositive, dispenseCash, errorNoDispense, noCall
 
 ```qda
 assert_helper attemptNoCallback by noCallback:
-  &tar == AUTHENTICATE -> [inner.any.any*]!ApiCall;
+  &tar == AUTHENTICATE -> [inner.any.any*]!\ApiCall;
 
 assert checkEnteredPin by noCallback, attemptNoCallback:
   &tar == AUTHENTICATE -> here attempt. (<inner.any*>(&tar == CHECK_PIN)
@@ -116,22 +116,22 @@ if the bank accepted one, and `WITHDRAW_CHECKED` withdraws nothing after a
 wrong PIN.
 
 ```qda
-define Withdrawal := &tar == READ_CARD || &tar == READ_AMOUNT  || &tar == DEBIT
+define \Withdrawal := &tar == READ_CARD || &tar == READ_AMOUNT  || &tar == DEBIT
                   || &tar == DISPENSE  || &tar == CANCEL_DEBIT || &tar == EJECT_CARD;
 
 assert_helper authNoWithdrawal by noCallback:
-  &tar == AUTHENTICATE -> [any*]!Withdrawal;
+  &tar == AUTHENTICATE -> [any*]!\Withdrawal;
 assert_helper validByBank by noCallback:
   &tar == AUTHENTICATE
     -> (<#>!error -> <any*>(&tar == CHECK_PIN && <#>!error));
 assert_helper withdrawNeedsPin by debitPositive, dispenseCash, errorNoDispense, noCallback:
   &tar == WITHDRAW_CHECKED && <0>pin_error
-    -> [inner.any*]!Withdrawal;
+    -> [inner.any*]!\Withdrawal;
 
 assert pinBeforeWithdrawal by debitPositive, dispenseCash, errorNoDispense, noCallback,
     authNoWithdrawal, validByBank, withdrawNeedsPin:
   &tar == ATM
-    -> (<inner.any*>(&tar == DEBIT || &tar == DISPENSE) -> PinAccepted);
+    -> (<inner.any*>(&tar == DEBIT || &tar == DISPENSE) -> \PinAccepted(error));
 ```
 
 (1d) Prevent PIN guessing: the bank is asked at most three times, at line 2
@@ -170,7 +170,7 @@ the first PIN is checked, the customer may still cancel.
 assert keepAfterWrongPin by debitPositive, dispenseCash, errorNoDispense, noCallback:
   &tar == ATM
     -> (<inner.any*>(&tar == CHECK_PIN) && <inner.any*>(&tar == EJECT_CARD)
-      -> PinAccepted);
+      -> \PinAccepted(error));
 ```
 
 (2b) Money is paid out only after the card was taken, so that it is not
@@ -178,7 +178,7 @@ forgotten, and nobody else gets the money if the customer has left.
 
 ```qda
 assert cardBeforePayout by debitPositive, dispenseCash, errorNoDispense, noCallback:
-  &tar == ATM -> (<inner.any*>(&tar == DISPENSE) -> CardTaken);
+  &tar == ATM -> (<inner.any*>(&tar == DISPENSE) -> \CardTaken(error));
 ```
 
 ## 3. The debit and the payout
@@ -206,7 +206,7 @@ assert debitEnteredAmount by debitPositive, dispenseCash, errorNoDispense, noCal
 
 ```qda
 assert debitBeforePayout by debitPositive, dispenseCash, errorNoDispense, noCallback:
-  &tar == ATM -> (<inner.any*>(&tar == DISPENSE) -> Booked);
+  &tar == ATM -> (<inner.any*>(&tar == DISPENSE) -> \Booked(booking_id));
 ```
 
 (3d) Only the amount debited is paid out.
@@ -222,7 +222,7 @@ assert payoutDebitedAmount by debitPositive, dispenseCash, errorNoDispense, noCa
 
 ```qda
 assert cancelWithoutPayout by debitPositive, dispenseCash, errorNoDispense, noCallback:
-  &tar == ATM -> (Cancelled -> !Paid);
+  &tar == ATM -> (\Cancelled -> !\Paid(error));
 ```
 
 (3f) Only the debit of this customer is cancelled.
@@ -241,33 +241,33 @@ Helpers: `WITHDRAW_CHECKED` and `DISPENSE_CHECKED` read no card or PIN and
 do each of these at most once (and `AUTHENTICATE` none, see (1c)).
 
 ```qda
-define PinCall := &tar == READ_CARD || &tar == READ_PIN || &tar == CHECK_PIN;
+define \PinCall := &tar == READ_CARD || &tar == READ_PIN || &tar == CHECK_PIN;
 
 assert_helper withdrawNoPin by debitPositive, dispenseCash, errorNoDispense, noCallback:
-  &tar == WITHDRAW_CHECKED -> [any*]!PinCall;
+  &tar == WITHDRAW_CHECKED -> [any*]!\PinCall;
 assert_helper withdrawOnce by debitPositive, dispenseCash, errorNoDispense, noCallback:
   &tar == WITHDRAW_CHECKED
-    -> AtMostOnce(any*, &tar == READ_AMOUNT) && AtMostOnce(any*, &tar == DEBIT)
-    && AtMostOnce(any*, &tar == DISPENSE) && AtMostOnce(any*, &tar == CANCEL_DEBIT)
-    && AtMostOnce(any*, &tar == EJECT_CARD);
+    -> \AtMostOnce(any*, &tar == READ_AMOUNT) && \AtMostOnce(any*, &tar == DEBIT)
+    && \AtMostOnce(any*, &tar == DISPENSE) && \AtMostOnce(any*, &tar == CANCEL_DEBIT)
+    && \AtMostOnce(any*, &tar == EJECT_CARD);
 assert dispenseNoOther by dispenseCash, errorNoDispense, noCallback:
   &tar == DISPENSE_CHECKED
-    -> [any*](!PinCall && (Withdrawal -> &tar == DISPENSE));
+    -> [any*](!\PinCall && (\Withdrawal -> &tar == DISPENSE));
 assert dispenseOnce by dispenseCash, errorNoDispense, noCallback:
-  &tar == DISPENSE_CHECKED -> AtMostOnce(any*, &tar == DISPENSE);
+  &tar == DISPENSE_CHECKED -> \AtMostOnce(any*, &tar == DISPENSE);
 
 assert oneCard by noCallback, authNoWithdrawal, withdrawNoPin:
-  &tar == ATM -> AtMostOnce(inner.any*, &tar == READ_CARD);
+  &tar == ATM -> \AtMostOnce(inner.any*, &tar == READ_CARD);
 assert oneEject by noCallback, authNoWithdrawal, withdrawOnce:
-  &tar == ATM -> AtMostOnce(inner.any*, &tar == EJECT_CARD);
+  &tar == ATM -> \AtMostOnce(inner.any*, &tar == EJECT_CARD);
 assert oneAmount by noCallback, authNoWithdrawal, withdrawOnce:
-  &tar == ATM -> AtMostOnce(inner.any*, &tar == READ_AMOUNT);
+  &tar == ATM -> \AtMostOnce(inner.any*, &tar == READ_AMOUNT);
 assert oneDebit by noCallback, authNoWithdrawal, withdrawOnce:
-  &tar == ATM -> AtMostOnce(inner.any*, &tar == DEBIT);
+  &tar == ATM -> \AtMostOnce(inner.any*, &tar == DEBIT);
 assert onePayout by noCallback, authNoWithdrawal, withdrawOnce:
-  &tar == ATM -> AtMostOnce(inner.any*, &tar == DISPENSE);
+  &tar == ATM -> \AtMostOnce(inner.any*, &tar == DISPENSE);
 assert oneCancel by noCallback, authNoWithdrawal, withdrawOnce:
-  &tar == ATM -> AtMostOnce(inner.any*, &tar == CANCEL_DEBIT);
+  &tar == ATM -> \AtMostOnce(inner.any*, &tar == CANCEL_DEBIT);
 ```
 
 (3h) At the end, the account is settled: the customer got the money if and
@@ -278,19 +278,19 @@ or cancelled, unless `WITHDRAW_CHECKED` does not return (`[#]FALSE`).
 ```qda
 assert_helper withdrawPaidBooked by noCallback:
   &tar == WITHDRAW_CHECKED
-    -> (Paid -> Booked && !Cancelled);
+    -> (\Paid(error) -> \Booked(booking_id) && !\Cancelled);
 assert_helper withdrawBookedSettled by noCallback:
   &tar == WITHDRAW_CHECKED
-    -> (Booked -> Paid || Cancelled || [#]FALSE);
+    -> (\Booked(booking_id) -> \Paid(error) || \Cancelled || [#]FALSE);
 
 assert_helper paidBooked by noCallback, authNoWithdrawal, withdrawPaidBooked:
-  &tar == ATM -> (Paid -> Booked && !Cancelled);
+  &tar == ATM -> (\Paid(error) -> \Booked(booking_id) && !\Cancelled);
 assert_helper bookedSettled by noCallback, authNoWithdrawal, withdrawBookedSettled:
   &tar == ATM
-    -> (<$>TRUE -> (Booked && !Cancelled -> Paid));
+    -> (<$>TRUE -> (\Booked(booking_id) && !\Cancelled -> \Paid(error)));
 
 assert accountSettled by paidBooked, bookedSettled:
-  &tar == ATM -> (<$>TRUE -> (Paid <-> Booked && !Cancelled));
+  &tar == ATM -> (<$>TRUE -> (\Paid(error) <-> \Booked(booking_id) && !\Cancelled));
 ```
 
 ## 4. The cash in the machine
@@ -317,9 +317,9 @@ assert cashPassedUnchanged by debitPositive, dispenseCash, errorNoDispense, noCa
 ```qda
 assert cashReducedByPayout by debitPositive, dispenseCash, errorNoDispense, noCallback:
   &tar == ATM -> here session. exists<0> start.
-    (Paid -> <inner.any*>(&tar == DISPENSE && exists<0> entry.
+    (\Paid(error) -> <inner.any*>(&tar == DISPENSE && exists<0> entry.
                @session ([$]cash == @start cash - @entry amount)))
-    && (!Paid -> [$]cash == @start cash);
+    && (!\Paid(error) -> [$]cash == @start cash);
 ```
 
 (4d) The cash never becomes negative, for this and all later customers.
@@ -369,7 +369,7 @@ assert pinOnlyToBank by noCallback:
 left, to the next attempt or, after the last one, to its caller.
 
 ```qda
-define AnswerHandedOn(afterCheck, entry) := tries == @entry tries - 1
+define \AnswerHandedOn(afterCheck, entry, tries, error, card_number) := tries == @entry tries - 1
   && forall k. error[k] == @afterCheck error[k]
     && card_number[k] == @entry card_number[k]
     && (k != 0 -> tries[k] == @entry tries[k]);
@@ -377,8 +377,8 @@ define AnswerHandedOn(afterCheck, entry) := tries == @entry tries - 1
 assert onlyAnswerHandedOn by noCallback:
   &tar == AUTHENTICATE -> here attempt. exists<0> entry.
     [inner](&tar == CHECK_PIN -> forall[#] afterCheck.
-      @attempt ([$]AnswerHandedOn(afterCheck, entry)
-        && ([$]FALSE -> [#]AnswerHandedOn(afterCheck, entry))));
+      @attempt ([$]\AnswerHandedOn(afterCheck, entry, tries, error, card_number)
+        && ([$]FALSE -> [#]\AnswerHandedOn(afterCheck, entry, tries, error, card_number))));
 ```
 
 (5c) If the bank was not asked, only the timeout of `READ_PIN` is handed on.
@@ -398,10 +398,10 @@ assert onlyTimeoutHandedOn by noCallback:
 debited, paid out or passed on in another way.
 
 ```qda
-define Helper := &tar == AUTHENTICATE || &tar == WITHDRAW_CHECKED
+define \Helper := &tar == AUTHENTICATE || &tar == WITHDRAW_CHECKED
               || &tar == DISPENSE_CHECKED;
 assert onlyKnownCalls by noCallback:
-  &tar == ATM || Helper -> [inner](<0>TRUE -> Helper || ApiCall);
+  &tar == ATM || \Helper -> [inner](<0>TRUE -> \Helper || \ApiCall);
 ```
 
 (6b) The machine never stops, not even in the middle: if the bank and the
@@ -409,5 +409,5 @@ hardware answer every call for this customer, then the next one comes.
 
 ```qda
 assert everyCustomerServed by noCallback:
-  &tar == ATM -> ([inner.any*](ApiCall -> <#>TRUE) -> <$>TRUE);
+  &tar == ATM -> ([inner.any*](\ApiCall -> <#>TRUE) -> <$>TRUE);
 ```

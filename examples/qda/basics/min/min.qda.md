@@ -1,24 +1,24 @@
 # The Minimum of Two Numbers
 
 The validation of `min` with located propositions (Graetz, Haehnle and Bubel
-2022). Every assertion is a QDA formula; the preconditions `aLb` and `aGb` are
-abbreviations (not verified), `aRes` and `bRes` are verified, and the implicit
-assertion at the termination point follows. `anyStep` and `anyWrong` are about
-every state after the entry, whatever its letter (the branching rule in-any-L,
-Fig. 2 of Graetz 2027).
+2022). Every assertion is a QDA formula; the preconditions `\aLb` and `\aGb`
+are abbreviations (not verified), `aRes` and `bRes` are verified, and the
+implicit assertion at the termination point follows. `anyStep` and `anyWrong`
+are about every state after the entry, whatever its letter (the branching rule
+in-any-L, Fig. 2 of Graetz 2027).
 
 References are those of [doc/qda/README.md](../../../../doc/qda/README.md).
 
 ```qda
 program "min.repeat";
 
-define aLb := &tar == MIN && <0>(a <= b);
-define aGb := &tar == MIN && <0>(a >= b);
+define \aLb(a, b) := &tar == MIN && <0>(a <= b);
+define \aGb(a, b) := &tar == MIN && <0>(a >= b);
 
 assert aRes:
-  aLb -> (&tar == MIN && <#>(res == a));
+  \aLb(a, b) -> (&tar == MIN && <#>(res == a));
 assert bRes:
-  aGb -> (&tar == MIN && <#>(res == b));
+  \aGb(a, b) -> (&tar == MIN && <#>(res == b));
 ```
 
 The implicit assertion with its PDNF assumption (the last step of the paper).

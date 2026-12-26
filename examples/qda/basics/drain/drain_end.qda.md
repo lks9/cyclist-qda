@@ -14,12 +14,12 @@ The loop ends, by `drainLess`.
 
 ```qda
 assert drainEnds by drainKeep, drainLess:
-  drainPre -> <#>(a == 0 && b == 0);
+  \drainPre(a, b) -> <#>(a == 0 && b == 0);
 ```
 
 Another invariant, which needs `0 <= a` from `drainKeep`.
 
 ```qda
 assert sumPos by drainKeep, drainLess, drainEnds:
-  drainPre && <0>(0 <= s) -> [$*.0](0 <= s);
+  \drainPre(a, b) && <0>(0 <= s) -> [$*.0](0 <= s);
 ```

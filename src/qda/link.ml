@@ -6,7 +6,7 @@
    1. every declaration of a procedure has the same parameters;
    2. a procedure has a body in one file only, the file where its fn is
       written (a file included, linked or given twice counts once), and a
-      relation of a file read is defined in one file only (its assumptions
+      predicate of a file read is defined in one file only (its assumptions
       are about one interpretation then, in every file);
    3. the input files given and the files they read by use_proved are
       proved, with the checksum of their present contents, and the code of
@@ -85,8 +85,10 @@ let canon f = try Unix.realpath f with Unix.Unix_error _ -> f
 (* an input file given or read by use_proved: its path (as given, or
    relative to the file that reads it), the input parsed, the files it reads
    (canonical), and for a file read (not given) the first file that reads
-   it *)
-type file = { path : string; key : string; inp : Parse.input; reads : string list; reader : string option }
+   it, and its checksum before it was parsed (None: not computable) *)
+type file = { path : string; key : string; inp : Parse.input; reads : string list; reader : string option; sum : string option }
+
+let sum_of path = try Some (Parse.file_sum path) with Parse.Parse_error _ | Sys_error _ -> None
 
 (* a file in the report: its name, without the directories *)
 let nm = Filename.basename
@@ -97,53 +99,26 @@ let reached (given : string list) : file list =
   let rec visit reader path =
     let key = canon path in
     if not (List.exists (fun f -> f.key = key) !files) then (
+      let sum = sum_of path in
       let inp = try Parse.parse_input_file path with Parse.Parse_error m -> raise (Link_error m) in
       let rel g = Parse.relative_to path g in
       let reads = List.map rel inp.files_read in
-      files := !files @ [ { path; key; inp; reads = List.map canon reads; reader } ];
+      files := !files @ [ { path; key; inp; reads = List.map canon reads; reader; sum } ];
       List.iter (visit (Some path)) reads)
   in
   List.iter (visit None) given;
-  (* a relation defined in one file only *)
+  (* a predicate defined in one file only *)
   List.iter
     (fun f ->
       List.iter
         (fun r ->
-          match List.find_opt (fun g -> g.key <> f.key && List.mem r g.inp.defined_relations) !files with
+          match List.find_opt (fun g -> g.key <> f.key && List.mem r g.inp.defined_predicates) !files with
           | Some g -> raise (Link_error (Printf.sprintf "%s is defined in two files: %s and %s" r (nm g.path) (nm f.path)))
           | None -> ())
-        f.inp.defined_relations)
+        f.inp.defined_predicates)
     !files;
   let keys = List.map canon given in
   List.map (fun f -> if List.mem f.key keys then { f with reader = None } else f) !files
-
-(* the code of the program of [f] is the code of the linked program [prog]
-   ([origin]: the code file of each body there): a procedure with a body
-   there has the same body (calls compared by the names of the procedures)
-   and the same parameters here *)
-let check_code ~origin (f : file) (prog : Program.program) =
-  let fp = f.inp.program in
-  let name_of (pr : Program.program) id = List.find_map (fun (n, i) -> if i = id then Some n else None) pr.names in
-  let norm pr = function Program.Call (g, args) -> `Call (name_of pr g, args) | st -> `Other st in
-  let all (pr : Program.program) = pr.procs @ pr.externs in
-  let code = nm (Option.value f.inp.program_file ~default:f.path) in
-  List.iter
-    (fun (q : Program.proc) ->
-      match List.find_opt (fun (r : Program.proc) -> r.name = q.name) (all prog) with
-      | Some r when r.params <> q.params -> raise (Link_error (nm f.path ^ ": " ^ q.name ^ " has other parameters in the linked program"))
-      | _ -> ())
-    (all fp);
-  List.iter
-    (fun (q : Program.proc) ->
-      match List.find_opt (fun (r : Program.proc) -> r.name = q.name) prog.procs with
-      | None -> raise (Link_error (Printf.sprintf "%s: the code of %s (%s) is not linked" (nm f.path) q.name code))
-      | Some r ->
-          if Array.length r.body <> Array.length q.body || not (Array.for_all2 (fun a b -> norm fp a = norm prog b) q.body r.body) then
-            raise
-              (Link_error
-                 (Printf.sprintf "%s: %s has other code in %s than in %s, which is linked" (nm f.path) q.name code
-                    (Option.value (Option.map nm (List.assoc_opt q.name origin)) ~default:"the linked program"))))
-    fp.procs
 
 (* ------------------------------------------------------------------------- *)
 (* Assumptions and assertions                                                *)
@@ -179,14 +154,8 @@ let rests_on (files : file list) (items : item list) (a : item) : item list =
         let c = closure files f in
         List.find_opt (fun i -> List.mem i.file.key c && i.name = n) items
   in
-  let rec go seen acc = function
-    | [] -> acc
-    | (i : item) :: rest ->
-        if List.memq i seen then go seen acc rest
-        else if i.assumption then go (i :: seen) (i :: acc) rest
-        else go (i :: seen) acc (List.filter_map (resolve i.file) (List.filter (( <> ) i.name) i.using) @ rest)
-  in
-  go [] [] (List.filter_map (resolve a.file) (List.filter (( <> ) a.name) a.using))
+  let named (i : item) = List.filter_map (resolve i.file) (List.filter (( <> ) i.name) i.using) in
+  Parse.rests_on (fun (i : item) -> if i.assumption then None else Some (named i)) (named a)
 
 (* ------------------------------------------------------------------------- *)
 (* Linking                                                                   *)
@@ -203,8 +172,8 @@ let runs = ref 0
 let code_files (files : string list) =
   let program f =
     if Parse.is_input_file f then (
-      match Parse.program_of_input f with Some p -> p | None -> raise (Link_error (f ^ ": names no program")))
-    else if Filename.check_suffix f ".repeat" then f
+      match Parse.program_files_of f with [] -> raise (Link_error (f ^ ": names no program")) | ps -> ps)
+    else if Filename.check_suffix f ".repeat" then [ f ]
     else raise (Link_error (f ^ ": expected a .qda.md or .repeat file"))
   in
   let files = List.fold_left (fun acc f -> if List.exists (fun g -> canon g = canon f) acc then acc else acc @ [ f ]) [] files in
@@ -216,9 +185,10 @@ let code_files (files : string list) =
     | Ok fs ->
         List.fold_left
           (fun acc f ->
-            match f.inp.program_file with
-            | Some p when not (List.exists (fun q -> canon q = canon p) (ps @ List.map fst acc)) -> acc @ [ (p, f) ]
-            | _ -> acc)
+            acc
+            @ List.filter_map
+                (fun p -> if List.exists (fun q -> canon q = canon p) (List.concat ps @ List.map fst acc) then None else Some (p, f))
+                f.inp.program_files)
           [] fs
   in
   (files, ps, rfiles, read_code)
@@ -229,7 +199,7 @@ let code_files (files : string list) =
 let linked_program (files : string list) : Program.program =
   let _, ps, rfiles, read_code = code_files files in
   (match rfiles with Error m -> raise (Link_error m) | Ok _ -> ());
-  Parse.parse_program_files (ps @ List.map fst read_code)
+  Parse.parse_program_files (List.concat ps @ List.map fst read_code)
 
 (** Links the programs of [files] (.repeat, or .qda.md for the program it
     names, and the programs of the files read), prints the report, and gives
@@ -273,7 +243,7 @@ and link_files (opts : Prove.opts) (files : string list) : Program.program * boo
      input file given or read (its code is verified there), or a .repeat
      file given that no input file reached names (its source lacks specs) *)
   let named p =
-    match rfiles with Ok fs -> List.find_opt (fun g -> Option.map canon g.inp.program_file = Some (canon p)) fs | Error _ -> None
+    match rfiles with Ok fs -> List.find_opt (fun g -> List.exists (fun q -> canon q = canon p) g.inp.program_files) fs | Error _ -> None
   in
   let listed = ref [] in
   let no_specs =
@@ -286,14 +256,13 @@ and link_files (opts : Prove.opts) (files : string list) : Program.program * boo
           | true, _ -> Prove.status `Ok (nm p) ("specified by " ^ nm f) []; None
           | false, Some g -> Prove.status `Ok (nm p) ("specified by " ^ nm g.path) []; None
           | false, None -> Prove.status `Fail (nm p) "no specs" [ "provide .qda.md file" ]; Some p))
-      (List.combine files ps)
+      (List.concat (List.map2 (fun f ps -> List.map (fun p -> (f, p)) ps) files ps))
   in
   List.iter (fun (p, f) -> Prove.status `Ok (nm p) ("specified by " ^ nm f.path) []) read_code;
   let rfiles = match rfiles with Ok fs -> fs | Error m -> raise (Link_error m) in
-  let ps = ps @ List.map fst read_code in
+  let ps = List.concat ps @ List.map fst read_code in
   let prog = Parse.parse_program_files ps in
   let alone = List.map (fun p -> (p, Parse.parse_program_files [ p ])) ps in
-  let origin = List.concat_map (fun (p, (pr : Program.program)) -> List.map (fun (q : Program.proc) -> (q.name, p)) pr.procs) alone in
   (* a procedure declared extern and implemented nowhere: the program is
      not complete (with the first code file that declares it) *)
   let missing =
@@ -310,10 +279,9 @@ and link_files (opts : Prove.opts) (files : string list) : Program.program * boo
       (fun f ->
         let why = Parse.not_verified f.path in
         Prove.proof_line ~notes:(match f.reader with Some r -> [ "read by " ^ nm r ] | None -> []) (nm f.path) why;
-        Option.map (fun w -> nm f.path ^ ": " ^ w) why)
+        Option.map (fun (w, _) -> nm f.path ^ ": " ^ w) why)
       rfiles
   in
-  List.iter (fun f -> check_code ~origin f prog) rfiles;
   (* 4: the assumptions discharged, with every procedure unknown code: the
      procedures of the linked program and of the files *)
   let decls = ref [] in
@@ -349,7 +317,7 @@ and link_files (opts : Prove.opts) (files : string list) : Program.program * boo
   let last = Hashtbl.create 16 in
   let subject (u : item) = u.name ^ " of " ^ nm u.file.path in
   (* an assumption that a file proved proves (assert n;, with the formula of
-     the assumption, also where it defines the relations of the
+     the assumption, also where it defines the predicates of the
      assumption): discharged by that assertion once all it rests on is
      discharged (so not by one that rests on the assumption) *)
   let by_instance () =
@@ -376,7 +344,7 @@ and link_files (opts : Prove.opts) (files : string list) : Program.program * boo
   instances ();
   if List.exists (fun u -> not (List.memq u !discharged)) assumptions then (
     Kernel.prog := unknown;
-    Smt.relations := List.sort_uniq compare (List.concat_map (fun f -> f.inp.relations) rfiles);
+    Smt.predicates := List.sort_uniq compare (List.concat_map (fun f -> f.inp.predicates) rfiles);
     (try ignore (Derived.check_fixed ()) with Kernel.Inapplicable m -> raise (Link_error ("a derived rule is not justified: " ^ m)));
     let attempt = ref 0 in
     (* rounds: each with the assertions that rest only on what is
@@ -430,10 +398,18 @@ and link_files (opts : Prove.opts) (files : string list) : Program.program * boo
          [ (n_proved, "proved"); (List.length !discharged, "discharged") ])
   in
   let left = List.map (fun u -> u.name) remaining in
+  (* the files as parsed are those whose records were read: their
+     checksums are the same as before they were parsed *)
+  let changed =
+    List.filter_map
+      (fun f -> let now = sum_of f.path in if now = None || now <> f.sum then Some (nm f.path ^ ": changed during the link") else None)
+      rfiles
+  in
   let why =
     (match List.length no_specs with 0 -> [] | n -> [ Printf.sprintf "%d without specs" n ])
     @ (match List.length missing with 0 -> [] | n -> [ Printf.sprintf "%d without code" n ])
     @ unproved
+    @ changed
     @ if left = [] then [] else [ "not discharged: " ^ Prove.some_names left ]
   in
   Prove.verdict (if why = [] then "VERIFIED" else "FAILURE") (counts :: why);

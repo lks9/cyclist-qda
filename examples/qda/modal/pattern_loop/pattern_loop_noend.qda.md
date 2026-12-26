@@ -14,15 +14,15 @@ A corollary of the pattern (Graetz 2025): what holds at the return of the next
 iteration holds at the return of this one.
 
 ```qda
-define Cor3 := [any*](<$.#>inv -> <#>inv);
+define \Cor3(inv) := [any*](<$.#>inv -> <#>inv);
 ```
 
 Premise (5): each iteration keeps the invariant or returns with it.
 
 ```qda
-define Keep := [any*](<0>inv -> <#>inv || <$.0>inv);
+define \Keep(inv) := [any*](<0>inv -> <#>inv || <$.0>inv);
 
 assert pattern:
-  &tar == LOOP -> ((<0>pre -> <$.0>inv) && Keep && (<0>pre && <$.#>inv -> <#>post)
-    && Cor3 -> <0>pre -> <#>post);
+  &tar == LOOP -> ((<0>pre -> <$.0>inv) && \Keep(inv) && (<0>pre && <$.#>inv -> <#>post)
+    && \Cor3(inv) -> <0>pre -> <#>post);
 ```

@@ -10,33 +10,33 @@ A corollary of the pattern: what holds at the return of the next iteration
 holds at the return of this one.
 
 ```qda
-define Cor3 := [any*](<$.#>inv -> <#>inv);
+define \Cor3(inv) := [any*](<$.#>inv -> <#>inv);
 ```
 
 Premise (5): each iteration keeps the invariant or returns with it.
 
 ```qda
-define Keep := [any*](<0>inv -> <#>inv || <$.0>inv);
+define \Keep(inv) := [any*](<0>inv -> <#>inv || <$.0>inv);
 ```
 
 Premise (7): there is a last iteration.
 
 ```qda
-define Last := [any*](<0>inv -> <$*>!(<$>TRUE));
+define \Last(inv) := [any*](<0>inv -> <$*>!(<$>TRUE));
 ```
 
 The return of any iteration is that of the loop.
 
 ```qda
 assert anyReturn:
-  <$*.#>inv && Cor3 -> <#>inv;
+  <$*.#>inv && \Cor3(inv) -> <#>inv;
 ```
 
 The loop ends with its invariant.
 
 ```qda
 assert loopPart:
-  Keep && Last && Cor3 -> <0>inv -> <#>inv;
+  \Keep(inv) && \Last(inv) && \Cor3(inv) -> <0>inv -> <#>inv;
 ```
 
 The caller: premises (4) and (6).
@@ -47,6 +47,6 @@ assert callPart:
     && (<0>pre && <1.#>inv -> <#>post) -> <0>pre -> <#>post;
 
 assert pattern:
-  (<0>pre -> <1.0>inv) && Keep && (<0>pre && <1.#>inv -> <#>post)
-    && Last && Cor3 -> <0>pre -> <#>post;
+  (<0>pre -> <1.0>inv) && \Keep(inv) && (<0>pre && <1.#>inv -> <#>post)
+    && \Last(inv) && \Cor3(inv) -> <0>pre -> <#>post;
 ```

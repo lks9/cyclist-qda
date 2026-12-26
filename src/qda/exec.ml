@@ -46,18 +46,44 @@ type execution = {
 (* expressions of programs *)
 let string_of_word w = if w = [] then "eps" else String.concat "." (List.map string_of_letter w)
 
+(* The integers of the calculus are unbounded, those of OCaml have 63
+   bits: an operation whose value is outside them raises [Overflow_op],
+   and the run ends with [Overflow] at the state of the statement, instead
+   of going on with a value that no execution of the semantics has. *)
+exception Overflow_op
+exception Overflow of word
+
+let add a b = let s = a + b in if (a >= 0) = (b >= 0) && (s >= 0) <> (a >= 0) then raise Overflow_op else s
+let sub a b = let s = a - b in if (a >= 0) <> (b >= 0) && (s >= 0) <> (a >= 0) then raise Overflow_op else s
+
+let mul a b =
+  if a = 0 || b = 0 then 0
+  else if (a = -1 && b = min_int) || (b = -1 && a = min_int) then raise Overflow_op
+  else
+    let p = a * b in
+    if p / b <> a then raise Overflow_op else p
+
+let neg a = if a = min_int then raise Overflow_op else -a
+
 (* expressions of programs *)
 
 let rec eval_e m = function
   | Num n -> n
   | Var (x, i) -> get m x (eval_e m i)
-  | Add (a, b) -> eval_e m a + eval_e m b
-  | Sub (a, b) -> eval_e m a - eval_e m b
-  | Mul (a, b) -> eval_e m a * eval_e m b
-  | Div (a, b) -> let y = eval_e m b in if y = 0 then 0 else ediv (eval_e m a) y
-  | Mod (a, b) -> let y = eval_e m b in if y = 0 then 0 else emod (eval_e m a) y
-  | Abs a -> abs (eval_e m a)
-  | Neg a -> -eval_e m a
+  | Add (a, b) -> add (eval_e m a) (eval_e m b)
+  | Sub (a, b) -> sub (eval_e m a) (eval_e m b)
+  | Mul (a, b) -> mul (eval_e m a) (eval_e m b)
+  | Div (a, b) ->
+      let y = eval_e m b in
+      if y = 0 then 0
+      else
+        let x = eval_e m a in
+        if x = min_int && y = -1 then raise Overflow_op else ediv x y
+  | Mod (a, b) ->
+      let y = eval_e m b in
+      if y = 0 then 0 else if y = min_int then raise Overflow_op else emod (eval_e m a) y
+  | Abs a -> let x = eval_e m a in if x = min_int then raise Overflow_op else abs x
+  | Neg a -> neg (eval_e m a)
   | Cond c -> if eval_c m c then 1 else 0
   | Ite (c, a, b) -> if eval_c m c then eval_e m a else eval_e m b
   | t -> failwith ("not a program expression: " ^ string_of_term t)
@@ -146,9 +172,13 @@ let run ?(max_steps = 100000) (prog : program) ~(tar0 : int) ~(nu_eps : mem) ~(s
               List.iter2 (fun p a -> m := copy_array ~dst:!m p ~src:v (arg_var a)) hp.params args;
               next (w @ [ L 0 ]) !m
           | Some Repeat -> failwith "ill-formed state"
-          | Some (Assign (x, e1, e2)) -> next (next_idx f s i) (set v x (eval_e v e1) (eval_e v e2))
+          | Some (Assign (x, e1, e2)) ->
+              let k, value = try (eval_e v e1, eval_e v e2) with Overflow_op -> raise (Overflow w) in
+              next (next_idx f s i) (set v x k value)
           | Some End -> next (s @ [ Hash ]) v
-          | Some (IfRet c) -> if eval_c v c then next (s @ [ Hash ]) v else next (next_idx f s i) v)
+          | Some (IfRet c) ->
+              let b = try eval_c v c with Overflow_op -> raise (Overflow w) in
+              if b then next (s @ [ Hash ]) v else next (next_idx f s i) v)
       | Some (s, Dollar) ->
           (* the repeat: the next iteration, with the same values *)
           Hashtbl.replace tar w (Hashtbl.find tar s);

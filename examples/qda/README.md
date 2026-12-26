@@ -108,22 +108,22 @@ Three small programs about a bank account, each with a new concept:
 * `adt_sort/`: a sort for any order by a comparison of the caller, in parts
   that `cyclist qda link` puts together:
   - `adt_sort_api.qda.md` (`adt_sort_api.repeat`): the interface of a sort
-    SORT by a comparison CMP of the caller (both extern), for an uninterpreted
-    order `Ord` between integers (assumed: transitivity and totality), so the
-    elements may be of any type. Nothing is proved: it assumes `cmpPost`, that
-    every frame of CMP below is a comparison in `Ord` (`cmpSpec`), and
-    `adtSortBody`, that SORT sorts if so
+    SORT by a comparison CMP of the caller (both extern), for an order `\Ord`
+    between integers, a predicate without a definition (assumed: transitivity
+    and totality), so the elements may be of any type. Nothing is proved: it
+    assumes `cmpPost`, that every frame of CMP below is a comparison in `\Ord`
+    (`\cmpSpec`), and `adtSortBody`, that SORT sorts if so
   - `adt_sort.qda.md` (`adt_sort.repeat`), `adt_qsort.qda.md`
     (`adt_qsort.repeat`): libraries that implement SORT for the interface,
     insertion sort and quicksort, with CMP unknown code; they prove
     `adtSortBody` from the code of SORT (`assert adtSortBody by ...;`), by
     contracts with the hypothesis that the calls of CMP on their paths
     (`1.$*.1.$*.1`, `(2 | 4)*.1.4.$*.1.0` through the recursion of QSORT)
-    satisfy `cmpSpec`. Insertion sort needs only the totality of `Ord`
+    satisfy `\cmpSpec`. Insertion sort needs only the totality of `\Ord`
   - `adt_sort_asc.qda.md`, `adt_sort_desc.qda.md` (`adt_sort_asc.repeat`,
     `adt_sort_desc.repeat`): clients of the interface with SORT unknown and an
     implementation of CMP each, for sorting in ascending and in descending
-    order: they define `Ord`, prove the assumptions about it (`assert
+    order: they define `\Ord`, prove the assumptions about it (`assert
     ordTrans;`) and that their CMP is a comparison (`assert cmpPost;`), and
     from them and `adtSortBody` the result of SORT
   - `adt_sort_main.qda.md` (`adt_sort_main.repeat`): the main program MAIN,
@@ -190,11 +190,10 @@ procedures that call back.
   read by `use_proved`), whose STEP counts the compositions of i: a recursion
   through the library, which makes progress as i < n at the calls of STEP; no
   assumption but the library's proved assertions
-* `two_bodies/`: `two_bodies.qda.md` reads assertions about two bodies of `A`,
-  `two_bodies_one.qda.md` and `two_bodies_two.qda.md` (with their programs):
-  `cyclist qda prove` proves its assertion `setThree` only conditionally
-  (`link to verify`), and `cyclist qda link` fails, as `A` has a body in two
-  files
+* `two_bodies/`: `two_bodies_one.qda.md` and `two_bodies_two.qda.md` are
+  about two bodies of `A` (with their programs): `cyclist qda link` of both
+  fails, as `A` has a body in two files, and so does `cyclist qda prove` of
+  a file that reads both by `use_proved`
 
 ## Modal logic and PDL: formulas without a program (`modal/`)
 
@@ -250,12 +249,12 @@ valid; their text gives the countermodels.
 | `sorting/insertion_sort/wrong_post.qda.md` | `sortPost` claims sortedness up to `@old len + 1` |
 | `sorting/selection_sort/sel_noswap.qda.md` / `.repeat` | the swap of SEL writes `a[i]` twice, so the array is not changed: the permutation still holds, sortedness fails |
 | `sorting/selection_sort/sel_minbound.qda.md` / `.repeat` | MIN stops one element too early |
-| `sorting/selection_sort/sel_weak_invariant.qda.md` | the contract `selSort` of SEL without `Part(a, i, len)` in the precondition: it does not hold |
+| `sorting/selection_sort/sel_weak_invariant.qda.md` | the contract `selSort` of SEL without `\Part(a, i, len)` in the precondition: it does not hold |
 | `sorting/quick/qsort_loop.qda.md` / `.repeat` | QSORT calls itself with the same bounds (non-terminating recursion) |
 | `sorting/mergesort/merge_wrongcmp.qda.md` / `.repeat` | TRYL takes the larger head (`a[i] < a[j]` instead of `a[j] < a[i]`): the merge is not sorted |
 | `sorting/cmp_sort/cmp_wrongcmp.qda.md` / `.repeat` | CMP compares the wrong way round (`a[i] <= a[i-1]`): its contract does not hold and the array is not sorted |
-| `sorting/adt_sort/adt_wrongcmp.qda.md` (uses `adt_sort_desc.repeat`) | a client of the sort interface with `Ord` ascending but CMP descending: `cmpPost` does not hold, so the hypothesis of `adtSortBody` is not known; only the assumptions about `Ord` are proved |
-| `sorting/adt_sort/adt_wrongrely.qda.md` (uses `adt_sort.repeat`) | `cmpSpec` the wrong way round (`c == 1` iff `Ord(a[j], a[i])`): SORT does not sort in `Ord` |
+| `sorting/adt_sort/adt_wrongcmp.qda.md` (uses `adt_sort_desc.repeat`) | a client of the sort interface with `\Ord` ascending but CMP descending: `cmpPost` does not hold, so the hypothesis of `adtSortBody` is not known; only the assumptions about `\Ord` are proved |
+| `sorting/adt_sort/adt_wrongrely.qda.md` (uses `adt_sort.repeat`) | `\cmpSpec` the wrong way round (`c == 1` iff `\Ord(a[j], a[i])`): SORT does not sort in `\Ord` |
 | `callbacks/tree_count/tree_count_nodec.qda.md` | the body specification admits calls of COUNT back with the same height: `countPost` (termination) is not proved |
 | `callbacks/tree_count/tree_count_impl_nodec.qda.md` / `.repeat` | CHILDREN calls COUNT back with the same height: `childrenBody`, `countPost` and `childrenPost` are not proved |
 | `callbacks/tree_count/tree_count_siblings_nobound.qda.md` | without the bound `0 <= height` for CHILDREN: it may call itself back without end, `countPost` is not proved |

@@ -15,30 +15,30 @@ does not end.
 ```qda
 options --unroll 5;
 
-define Sorted(A, l, h) := forall k. (l < k && k < h -> A[k-1] <= A[k]);
-define Down(l) := forall k. (k < l -> a[k] == @old (a[k]));
-define Up(h)   := forall k. (h <= k -> a[k] == @old (a[k]));
+define \Sorted(A, l, h) := forall k. (l < k && k < h -> A[k-1] <= A[k]);
+define \Down(l, a, old) := forall k. (k < l -> a[k] == @old (a[k]));
+define \Up(h, a, old)   := forall k. (h <= k -> a[k] == @old (a[k]));
 
-define halfPre  := &tar == HALF && <0>(lo + 2 <= hi);
-define mergePre := &tar == MERGE_BUG && <0>(lo < mid && mid < hi
-                       && Sorted(a, lo, mid) && Sorted(a, mid, hi));
-define msPre    := &tar == MSORT_BUG && <0>(0 <= lo && lo <= hi);
+define \halfPre(lo, hi)  := &tar == HALF && <0>(lo + 2 <= hi);
+define \mergePre(lo, mid, hi, a) := &tar == MERGE_BUG && <0>(lo < mid && mid < hi
+                       && \Sorted(a, lo, mid) && \Sorted(a, mid, hi));
+define \msPre(lo, hi)    := &tar == MSORT_BUG && <0>(0 <= lo && lo <= hi);
 
 assert hloopPost:
   &tar == HLOOP && <0>(m <= k) -> exists<0> e.
     <#>(@e m <= m && m <= @e k && (@e m + 1 < @e k -> @e m < m && m < @e k));
 
 assert halfPost by hloopPost:
-  halfPre -> exists<0> old. <#>(@old lo < m && m < @old hi);
+  \halfPre(lo, hi) -> exists<0> old. <#>(@old lo < m && m < @old hi);
 
 assert mloopPost:
   &tar == MERGE_BUG -> exists<0> p.
     [3](&tar == MLOOP_BUG
         && <0>(@p lo <= i && i <= mid && mid <= j && j <= hi && k == i + j - mid
-               && Sorted(a, @p lo, mid) && Sorted(a, mid, hi) && Sorted(b, @p lo, k)
+               && \Sorted(a, @p lo, mid) && \Sorted(a, mid, hi) && \Sorted(b, @p lo, k)
                && (@p lo < k && i < mid -> b[k-1] <= a[i])
                && (@p lo < k && j < hi -> b[k-1] <= a[j]))
-        -> exists<0> e. <#>Sorted(b, @p lo, @e hi));
+        -> exists<0> e. <#>\Sorted(b, @p lo, @e hi));
 
 assert cloopPost:
   &tar == CLOOP && <0>(i <= hi) -> exists<0> e.
@@ -47,10 +47,10 @@ assert cloopPost:
         && (forall k. (@e hi <= k -> a[k] == @e (a[k]))));
 
 assert mergePost:
-  mergePre -> exists<0> old.
-    <#>(Sorted(a, @old lo, @old hi) && Down(@old lo) && Up(@old hi));
+  \mergePre(lo, mid, hi, a) -> exists<0> old.
+    <#>(\Sorted(a, @old lo, @old hi) && \Down(@old lo, a, old) && \Up(@old hi, a, old));
 
 assert msSort:
-  msPre -> exists<0> old.
-    <#>(Sorted(a, @old lo, @old hi) && Down(@old lo) && Up(@old hi));
+  \msPre(lo, hi) -> exists<0> old.
+    <#>(\Sorted(a, @old lo, @old hi) && \Down(@old lo, a, old) && \Up(@old hi, a, old));
 ```

@@ -14,6 +14,12 @@ let report ok what msg =
   Printf.printf "%s  %s%s\n" (if ok then "ok  " else "FAIL") what (if msg = "" then "" else ": " ^ msg);
   if not ok then incr failures
 
+(* a warning (as an error of Z3) fails the tests, as in the suite
+   (--fatal-warnings) *)
+let () =
+  Warn.fatal := true;
+  Warn.abort := fun () -> report false "a warning (fatal in the tests)" ""; exit 1
+
 let accepts what f = match f () with _ -> report true what "" | exception K.Inapplicable m -> report false what m
 
 let rejects what f =
@@ -53,6 +59,14 @@ let () =
       K.apply sc e s [ K.lemma (Seq.mk [] [ a ]) "L" ]);
 
   (* derivations of schemas *)
+  (* Q-var holds for a variable only: in a schema, on an eigenvariable of a
+     rule above it, which every instance maps to a fresh variable (else
+     => Q(?s) would give Q(eps.0.3)) *)
+  rejects "a schema with Q-var on a schema variable that is no eigenvariable" (fun () ->
+      let conc = Seq.mk [] [ mkQ (sv "?s") ] in
+      let a = K.q_var conc "?s" in
+      let p = match a.prems with [ (p, _, _) ] -> p | _ -> K.fail "Q-var" in
+      ignore (K.make_schema "q_any" ~conc ~prems:[] (K.PRule (a, [ K.PRule (K.id p, []) ]))));
   rejects "a rule applied to another node" (fun () ->
       let c = Seq.mk [ a ] [] in
       K.make_schema "bad" ~conc:c ~prems:[] (K.PRule (K.id (Seq.mk [ a ] [ a ]), [])));
@@ -277,6 +291,8 @@ let () =
   rejected "the label $ at an if" "fn F(x)\n  $ if x <= 0 return\n";
   rejected "the label $ at an assignment" "fn F(x)\n  $ x = 1\n";
   rejected "the label $ at a call" "fn F(x)\n  $ call F(x)\n";
+  rejected "a body of repeat alone (ill-empty)" "fn F(x)\n  $ repeat\n";
+  rejected "a body of repeat alone, without its label" "fn M(x)\n  0 call F(x)\n\nfn F(x)\n  repeat\n";
   rejected "pass is no statement" "fn F(x)\n  0 pass\n";
 
   let unknown () = K.prog := Parse.parse_program_string "extern U(x)\nfn F(x)\n  0 call U(x)\n" in
@@ -356,6 +372,33 @@ let () =
     | p -> Program.find_proc_by_name p "A" <> None
     | exception Parse.Parse_error _ -> false)
     "link: a file given twice counts once" "";
+  write "ly.repeat" "include \"lz.repeat\"\n";
+  write "lz.repeat" "include \"ly.repeat\"\n";
+  link_fails "program: a cycle of includes" [ "ly.repeat" ];
+  (* the program of an input file: the files of all its program
+     statements together, and with the programs of the files it reads *)
+  write "pm.qda.md" "program \"lc.repeat\";\nprogram \"l1.repeat\";\n";
+  report
+    (match Parse.parse_input_file (Filename.concat dir "pm.qda.md") with
+    | i -> List.exists (fun (q : Program.proc) -> q.name = "A") i.program.procs
+    | exception Parse.Parse_error _ -> false)
+    "program: two program statements are one program" "";
+  write "pt.qda.md" "program \"l1.repeat\";\nprogram \"l2.repeat\";\n";
+  parse_fails "program: two program statements with a body in two files" "pt.qda.md";
+  write "pu.qda.md" "program \"l1.repeat\";\nuse_proved \"pt.qda.md\";\n";
+  parse_fails "program: a file read whose program has a body in two files" "pu.qda.md";
+  write "pr1.qda.md" "program \"l1.repeat\";\n";
+  write "pr2.qda.md" "program \"l2.repeat\";\n";
+  write "pv.qda.md" "program \"l2.repeat\";\nuse_proved \"pr1.qda.md\";\n";
+  parse_fails "program: a file read with a body in another file" "pv.qda.md";
+  write "pw.qda.md" "program \"lc.repeat\";\nuse_proved \"pr1.qda.md\";\nuse_proved \"pr2.qda.md\";\n";
+  parse_fails "program: two files read with a body in two files" "pw.qda.md";
+  write "px.qda.md" "program \"lw.repeat\";\nuse_proved \"pr1.qda.md\";\n";
+  parse_fails "program: a file read with other parameters" "px.qda.md";
+  write "py.qda.md" "program \"lc.repeat\";\nuse_proved \"pr1.qda.md\";\n";
+  report
+    (match Parse.parse_input_file (Filename.concat dir "py.qda.md") with _ -> true | exception Parse.Parse_error _ -> false)
+    "program: a file read with the body of an extern" "";
   (* the text around the code blocks is ignored, but counts for the lines *)
   let names n = List.map (fun (g : Parse.goal) -> g.gname) (Parse.parse_input_file (Filename.concat dir n)).goals in
   let program = "```qda\nprogram \"p.repeat\";\n```\n" in
@@ -415,30 +458,30 @@ let () =
   (* a relation as the argument of an abbreviation *)
   write "s.qda.md"
     ("program \"q.repeat\";\n"
-    ^ "define Both(alpha, phi) := <alpha>phi && [alpha.any*]phi;\n"
-    ^ "define Ret(beta) := Both(beta.#, y == 1);\n"
-    ^ "define Mix(alpha, z) := <alpha>(z == alpha);\n"
-    ^ "assert a1: Both(0, x == 1);\nassert a2: <0>(x == 1) && [0.any*](x == 1);\n"
-    ^ "assert b1: Both((1 | $)*.inner, x == 1);\nassert b2: <(1 | $)*.inner>(x == 1) && [((1 | $)*.inner).any*](x == 1);\n"
-    ^ "assert c1: Ret(eps);\nassert c2: <eps.#>(y == 1) && [(eps.#).any*](y == 1);\n"
-    ^ "assert d1: Mix(3, x);\nassert d2: <3>(x == 3);\n");
+    ^ "define \\Both(alpha, phi) := <alpha>phi && [alpha.any*]phi;\n"
+    ^ "define \\Ret(beta, y) := \\Both(beta.#, y == 1);\n"
+    ^ "define \\Mix(alpha, z) := <alpha>(z == alpha);\n"
+    ^ "assert a1: \\Both(0, x == 1);\nassert a2: <0>(x == 1) && [0.any*](x == 1);\n"
+    ^ "assert b1: \\Both((1 | $)*.inner, x == 1);\nassert b2: <(1 | $)*.inner>(x == 1) && [((1 | $)*.inner).any*](x == 1);\n"
+    ^ "assert c1: \\Ret(eps, y);\nassert c2: <eps.#>(y == 1) && [(eps.#).any*](y == 1);\n"
+    ^ "assert d1: \\Mix(3, x);\nassert d2: <3>(x == 3);\n");
   let fs = forms "s.qda.md" in
   List.iter (fun n -> report (List.assoc (n ^ "1") fs = List.assoc (n ^ "2") fs) "a relation as an argument" (Ast.string_of_form (List.assoc (n ^ "1") fs))) [ "a"; "b"; "c"; "d" ];
   List.iter
     (fun (what, item) ->
-      write "s.qda.md" ("program \"q.repeat\";\ndefine Dia(alpha, phi) := <alpha>phi;\n" ^ item);
+      write "s.qda.md" ("program \"q.repeat\";\ndefine \\Dia(alpha, phi) := <alpha>phi;\n" ^ item);
       parse_fails what "s.qda.md")
-    [ ("a formula for a relation", "assert a: Dia(x == 1, y == 1);\n");
-      ("a relation for a formula", "assert a: Dia(0, any*);\n");
-      ("a variable for a relation", "assert a: Dia(x, y == 1);\n");
-      ("a relation that is not a parameter", "define D(phi) := <alpha>phi;\n");
+    [ ("a formula for a relation", "assert a: \\Dia(x == 1, y == 1);\n");
+      ("a relation for a formula", "assert a: \\Dia(0, any*);\n");
+      ("a variable for a relation", "assert a: \\Dia(x, y == 1);\n");
+      ("a relation that is not a parameter", "define \\D(phi) := <alpha>phi;\n");
       ("a parameter outside its abbreviation", "assert a: <alpha>(x == 1);\n") ];
   (* &state == s, the nominal; a state is no value *)
   write "s.qda.md"
     ("program \"q.repeat\";\n"
     ^ "assert a: forall[any*] s. [any*](&state == s);\nassert b: forall[any*] s. [any*](&state != s);\n"
     ^ "assert c: forall[any*] s. here t. @s &state == t || !@s &state != t;\n"
-    ^ "define Here(s) := &state == s;\nassert d: forall[any*] x. <0>Here(x);\n");
+    ^ "define \\Here(s) := &state == s;\nassert d: forall[any*] x. <0>\\Here(x);\n");
   let fs = forms "s.qda.md" in
   let nom s = Ast.Nom (Ast.sv s) in
   report (List.assoc "a" fs = AllB (RStar RAny, "s", Box (RStar RAny, nom "s"))) "&state == s is the nominal" (Ast.string_of_form (List.assoc "a" fs));
@@ -455,7 +498,7 @@ let () =
     [ ("@s, s not bound", "assert a: @s (x == 1);\n");
       ("@s, s a program variable", "assert a: @x (y == 1);\n");
       ("@s outside its binder", "assert a: (here s. x == 1) && @s (x == 1);\n");
-      ("@s in an abbreviation, s not bound at its use", "define D := @s (x == 1);\nassert a: D;\n");
+      ("@s in an abbreviation, s not a parameter", "define \\D := @s (x == 1);\nassert a: \\D;\n");
       ("@s, s a number", "assert a: here s. forall s. @s (x == 1);\n");
       ("&state == s, s not bound", "assert a: &state == s;\n");
       ("&state == 3", "assert a: &state == 3;\n");
@@ -483,13 +526,12 @@ let () =
       keyword (k ^ " as a parameter") (program ("fn F(" ^ k ^ ")\n"));
       keyword (k ^ " as a procedure") (program ("fn " ^ k ^ "()\n"));
       keyword (k ^ " as a state") (qda ("assert a: forall[any*] " ^ k ^ ". x == 1;\n"));
-      keyword (k ^ " as a number") (qda ("assert a: forall " ^ k ^ ". x == 1;\n"));
-      keyword (k ^ " as an abbreviation") (qda ("define " ^ k ^ " := x == 1;\n")))
+      keyword (k ^ " as a number") (qda ("assert a: forall " ^ k ^ ". x == 1;\n")))
     Parse.keywords;
   List.iter
     (fun k -> if k <> "TRUE" && k <> "FALSE" then keyword (k ^ " as a value") (qda ("assert a: x == " ^ k ^ ";\n")))
     Parse.keywords;
-  qda "define D(alpha, phi) := <alpha>phi;\nassert a: D(any, x == 1) && D(inner, x == abs(y)) && D((eps), x == 1) && D(empty, TRUE);\n" ();
+  qda "define \\D(alpha, phi) := <alpha>phi;\nassert a: \\D(any, x == 1) && \\D(inner, x == abs(y)) && \\D((eps), x == 1) && \\D(empty, TRUE);\n" ();
   report true "keywords in their own meaning" "";
   (* cyclist qda link: verified when every assumption is discharged, from
      assertions that do not rest on it, of files proved about the code
@@ -529,7 +571,20 @@ let () =
   write "kn.repeat" "extern F(x)\n\nfn N(y)\n  0 call F(ref y)\n";
   write "kn.qda.md" "program \"kn.repeat\";\nassert t:\n  TRUE;\n";
   let proved = [ "kn.qda.md"; "ka.qda.md"; "kl.qda.md"; "kc.qda.md"; "kd.qda.md"; "kp.qda.md"; "k1.qda.md"; "k2.qda.md"; "k3.qda.md" ] in
-  List.iter (fun n -> write_text (n ^ ".verified") (Parse.file_sum (Filename.concat dir n) ^ "\n")) proved;
+  List.iter (fun n -> write_text (n ^ ".verified") (Parse.record_text (Parse.file_sum (Filename.concat dir n)))) proved;
+  (* a record counts only with the trust version of the prover: one without
+     a version (version 0) or of another version is outdated *)
+  let kn = Filename.concat dir "kn.qda.md" in
+  report (Parse.not_verified kn = None) "a record of this trust version counts" "";
+  write_text "kn.qda.md.verified" (Parse.file_sum kn ^ "\n");
+  report (Parse.not_verified kn = Some ("outdated proof", Printf.sprintf "trust version 0, now %d" Parse.trust_version)) "a record without a trust version is outdated" "";
+  write_text "kn.qda.md.verified" (Printf.sprintf "cyclist QDA\ntrust version %d\nchecksum %s\n" (Parse.trust_version - 1) (Parse.file_sum kn));
+  report (Parse.not_verified kn <> None) "a record of the trust version before is outdated" "";
+  write_text "kn.qda.md.verified" (Printf.sprintf "cyclist QDA\ntrust version %d\nchecksum %s\n" (Parse.trust_version + 1) (Parse.file_sum kn));
+  report
+    (Parse.not_verified kn = Some ("obsolete prover", Printf.sprintf "trust version %d, file claims %d" Parse.trust_version (Parse.trust_version + 1)))
+    "a record of a newer trust version does not count: the prover is obsolete" "";
+  write_text "kn.qda.md.verified" (Parse.record_text (Parse.file_sum kn));
   (* the report of the linker is not shown here *)
   let quiet f =
     flush stdout;
@@ -554,8 +609,8 @@ let () =
   | Error m -> report true "link: a file read about other code" ("rejected (" ^ m ^ ")")
   | Ok _ -> report false "link: a file read about other code" "accepted");
   verified "link: a code file given" [ "kc.qda.md"; "kl.repeat" ] false;
-  (* two files read about two bodies of A (examples/qda/callbacks/two_bodies/two_bodies.qda.md):
-     the client is proved conditionally, but not linked *)
+  (* two files read about two bodies of A (examples/qda/callbacks/two_bodies/):
+     the client is not linked *)
   write "ku1.repeat" "fn A(x)\n  0 x = 1\n";
   write "ku2.repeat" "fn A(x)\n  0 x = 2\n";
   write "kuc.repeat" "extern A(x)\n\nfn M(y)\n  0 call A(ref y)\n";
@@ -564,29 +619,29 @@ let () =
   write "kuc.qda.md"
     "program \"kuc.repeat\";\nuse_proved \"ku1.qda.md\";\nuse_proved \"ku2.qda.md\";\nassert setThree by setOne, setTwo:\n  &tar == A -> <#>(x == 3);\n";
   let two_bodies = [ "ku1.qda.md"; "ku2.qda.md"; "kuc.qda.md" ] in
-  List.iter (fun n -> write_text (n ^ ".verified") (Parse.file_sum (Filename.concat dir n) ^ "\n")) two_bodies;
+  List.iter (fun n -> write_text (n ^ ".verified") (Parse.record_text (Parse.file_sum (Filename.concat dir n)))) two_bodies;
   (match linked [ "kuc.qda.md" ] with
   | Error m -> report true "link: files read about two bodies of a procedure" ("rejected (" ^ m ^ ")")
   | Ok _ -> report false "link: files read about two bodies of a procedure" "accepted");
   List.iter (fun n -> Sys.remove (Filename.concat dir n))
     ([ "ku1.repeat"; "ku2.repeat"; "kuc.repeat" ] @ two_bodies @ List.map (fun n -> n ^ ".verified") two_bodies);
   (* a closed assumption: discharged by a file that defines its
-     relation and proves it *)
+     predicate and proves it *)
   write "kr.repeat" "extern F(x)\n";
-  write "kr.qda.md" "program \"kr.repeat\";\nrelation R/1;\nassume r1: R(1);\nassume fPost:\n  &tar == F -> <#>R(x);\n";
+  write "kr.qda.md" "program \"kr.repeat\";\npredicate \\R(v);\nassume r1: \\R(1);\nassume fPost:\n  &tar == F -> <#>\\R(x);\n";
   write "ks.qda.md" "program \"kl.repeat\";\nuse_proved \"kr.qda.md\";\nassert fPost by r1;\n";
-  write "kt.qda.md" "program \"kc.repeat\";\nuse_proved \"kr.qda.md\";\ndefine R(v) := v == 1;\nassert r1;\nassert mPost by fPost:\n  &tar == M -> <#>(y == 1);\n";
+  write "kt.qda.md" "program \"kc.repeat\";\nuse_proved \"kr.qda.md\";\ndefine \\R(v) := v == 1;\nassert r1;\nassert mPost by fPost:\n  &tar == M -> <#>(y == 1);\n";
   let with_axiom = [ "kr.qda.md"; "ks.qda.md"; "kt.qda.md" ] in
-  List.iter (fun n -> write_text (n ^ ".verified") (Parse.file_sum (Filename.concat dir n) ^ "\n")) with_axiom;
-  verified "link: a closed assumption discharged by a file that defines its relation" [ "kt.qda.md"; "ks.qda.md" ] true;
+  List.iter (fun n -> write_text (n ^ ".verified") (Parse.record_text (Parse.file_sum (Filename.concat dir n)))) with_axiom;
+  verified "link: a closed assumption discharged by a file that defines its predicate" [ "kt.qda.md"; "ks.qda.md" ] true;
   verified "link: a closed assumption left" [ "ks.qda.md" ] false;
   (* another definition of R, under which r1 is false, used with the r1
      that kt proves for its definition *)
-  write "kw.qda.md" "program \"kc.repeat\";\nuse_proved \"kr.qda.md\";\ndefine R(v) := v == 2;\nassert wrong by r1:\n  1 == 2;\n";
+  write "kw.qda.md" "program \"kc.repeat\";\nuse_proved \"kr.qda.md\";\ndefine \\R(v) := v == 2;\nassert wrong by r1:\n  1 == 2;\n";
   write_text "kw.qda.md.verified" (Parse.file_sum (Filename.concat dir "kw.qda.md") ^ "\n");
   (match linked [ "kt.qda.md"; "kw.qda.md"; "ks.qda.md" ] with
-  | Error m -> report true "link: a relation defined in two files" ("rejected (" ^ m ^ ")")
-  | Ok _ -> report false "link: a relation defined in two files" "accepted");
+  | Error m -> report true "link: a predicate defined in two files" ("rejected (" ^ m ^ ")")
+  | Ok _ -> report false "link: a predicate defined in two files" "accepted");
   List.iter (fun n -> Sys.remove (Filename.concat dir n)) [ "kw.qda.md"; "kw.qda.md.verified" ];
   List.iter (fun n -> Sys.remove (Filename.concat dir n)) ("kr.repeat" :: with_axiom @ List.map (fun n -> n ^ ".verified") with_axiom);
   Sys.remove (Filename.concat dir "kl.qda.md.verified");
@@ -594,8 +649,140 @@ let () =
   List.iter (fun n -> Sys.remove (Filename.concat dir n))
     ([ "kn.repeat"; "ka.repeat"; "kl.repeat"; "kc.repeat"; "kp.repeat"; "k1.repeat"; "k2.repeat"; "k3.repeat" ] @ proved
     @ List.filter_map (fun n -> if n = "kl.qda.md" then None else Some (n ^ ".verified")) proved);
+  (* an abbreviation \N never captures a plain name, so a formula read by
+     use_proved means what it meant in its own proof: a definition below
+     its use (1), an abbreviation of a file in between (2), an assumption
+     proved by assert NAME; (3) *)
+  write "v.repeat" "fn M(y)\n  0 y = y + 1\n";
+  let keep_k = "&tar == M -> exists<0> e. <#>(K == @e K)" and grows_k = "&tar == M -> exists<0> e. <#>(K == @e K + 1)" in
+  let same_form file n m = match (goal_of file n, goal_of file m) with Some g, Some h -> g.gform = h.gform | _ -> false in
+  write "vc.qda.md" ("program \"v.repeat\";\nassert keep:\n  " ^ keep_k ^ ";\ndefine \\K(v) := v;\n");
+  write "va.qda.md"
+    ("program \"v.repeat\";\nuse_proved \"vc.qda.md\";\nassert same by keep:\n  &tar == M -> exists<0> e. <#>(y == @e y);\nassert keepK:\n  " ^ keep_k ^ ";\n");
+  report (same_form "va.qda.md" "keep" "keepK") "a definition below a use does not change a formula read" "";
+  write "vd.qda.md" ("program \"v.repeat\";\nassert keep:\n  " ^ keep_k ^ ";\n");
+  write "vb.qda.md" "program \"v.repeat\";\nuse_proved \"vd.qda.md\";\ndefine \\K(v) := v;\nassert grows:\n  &tar == M -> exists<0> e. <#>(\\K(y) == @e \\K(y) + 1);\n";
+  write "ve.qda.md"
+    ("program \"v.repeat\";\nuse_proved \"vb.qda.md\";\nassert same by keep:\n  &tar == M -> exists<0> e. <#>(y == @e y);\nassert keepK:\n  " ^ keep_k ^ ";\n");
+  report (same_form "ve.qda.md" "keep" "keepK") "an abbreviation of a file in between does not change a formula read" "";
+  write "vu.qda.md" ("program \"v.repeat\";\nassume u:\n  " ^ grows_k ^ ";\nassert c by u:\n  " ^ grows_k ^ ";\ndefine \\K(v) := v;\n");
+  write "vv.qda.md" ("program \"v.repeat\";\nuse_proved \"vu.qda.md\";\nassert u;\nassert uK:\n  " ^ grows_k ^ ";\n");
+  report (same_form "vv.qda.md" "u" "uK") "assert NAME; proves the formula of the file read" "";
+  List.iter
+    (fun (what, text) ->
+      write "vf.qda.md" ("program \"v.repeat\";\n" ^ text);
+      parse_fails what "vf.qda.md")
+    [ ("an abbreviation used above its definition", "assert a:\n  \\K == 1;\ndefine \\K := 2;\n");
+      ("an abbreviation without a backslash", "define K := 2;\n");
+      ("relation R/2 (now a predicate)", "relation R/2;\n");
+      ("an abbreviation with an index", "define \\K := 2;\nassert a:\n  \\K[0] == 2;\n");
+      ("an assertion named like an abbreviation", "assert \\a:\n  TRUE;\n");
+      ("a definition that uses a name that is not a parameter", "define \\Pos := y > 0;\n");
+      ("a definition that uses a state that is not a parameter", "define \\Same := y == @e y;\n");
+      ("a bound name that starts with _ (reserved for renamed bound names)", "assert a:\n  forall _k_1. _k_1 == _k_1;\n");
+      ("an abbreviation whose name starts with _", "define \\_D := 1;\n");
+      ("a program variable that starts with _", "assert a:\n  _y == 1;\n") ];
+  write "vf.qda.md" "program \"v.repeat\";\ndefine \\D__1(k__1) := k__1 > 0;\nassert a:\n  forall k__1. \\D__1(k__1);\n";
+  report (match goal_of "vf.qda.md" "a" with Some _ -> true | None -> false) "names with __ are names" "";
+  (* a binder around a use binds only what the arguments name *)
+  write "vf.qda.md" "program \"v.repeat\";\ndefine \\Pos(v) := v > 0;\nassert a:\n  forall y. (y == 5 -> \\Pos(y));\nassert b:\n  forall y. (y == 5 -> y > 0);\n";
+  report (same_form "vf.qda.md" "a" "b") "a binder around a use binds what the arguments name" "";
+  (* an assertion read gets the hypothesis of an assumption that this file
+     proves if its proof rests on the assumption, whatever file it comes
+     from (here a file in between), and only then *)
+  write "w0.qda.md" "program \"v.repeat\";\npredicate \\P;\nassume r:\n  \\P;\n";
+  write "w1.qda.md" "program \"v.repeat\";\nuse_proved \"w0.qda.md\";\nassert c by r:\n  \\P;\nassert d:\n  TRUE;\n";
+  write "w2.qda.md" "program \"v.repeat\";\nuse_proved \"w1.qda.md\";\ndefine \\P := 1 == 2;\nassert r by c, d;\n";
+  report (match goal_of "w2.qda.md" "c" with Some { gform = Imp _; _ } -> true | _ -> false) "use_proved: an assertion of a file in between that rests on an obligation has its hypothesis" "";
+  report (match goal_of "w2.qda.md" "d" with Some { gform = Tru; _ } -> true | _ -> false) "use_proved: an assertion that does not rest on it has none" "";
+  (* the definition of a predicate of a file read: a predicate over its
+     arguments *)
+  write "w3.qda.md" "program \"v.repeat\";\npredicate \\Q(x);\nassert q:\n  forall v. (\\Q(v) -> \\Q(v));\n";
+  write "w4.qda.md" "program \"v.repeat\";\nuse_proved \"w3.qda.md\";\ndefine \\Q(x) := <#>(x == 0);\nassert a by q:\n  TRUE;\n";
+  parse_fails "a predicate defined by a formula about states" "w4.qda.md";
+  write "w4.qda.md" "program \"v.repeat\";\nuse_proved \"w3.qda.md\";\ndefine \\Q(x) := x <= 0;\nassert a by q:\n  TRUE;\n";
+  report (match goal_of "w4.qda.md" "q" with Some _ -> true | None -> false) "a predicate defined by a formula about its arguments" "";
+  (* a definition of a predicate that uses another abbreviation, defined
+     above or below the use_proved *)
+  let q_is file = match goal_of file "q" with Some g -> g.gform = AllI ("v", Imp (Cmp (Eq, LV "v", Num 0), Cmp (Eq, LV "v", Num 0))) | None -> false in
+  write "w4.qda.md" "program \"v.repeat\";\nuse_proved \"w3.qda.md\";\ndefine \\Z(x) := x == 0;\ndefine \\Q(x) := \\Z(x);\nassert a by q:\n  TRUE;\n";
+  report (q_is "w4.qda.md") "a predicate defined by another abbreviation, defined below the use_proved" "";
+  write "w4.qda.md" "program \"v.repeat\";\ndefine \\Z(x) := x == 0;\nuse_proved \"w3.qda.md\";\ndefine \\Q(x) := \\Z(x);\nassert a by q:\n  TRUE;\n";
+  report (q_is "w4.qda.md") "a predicate defined by another abbreviation, defined above the use_proved" "";
+  write "w4.qda.md" "program \"v.repeat\";\nuse_proved \"w3.qda.md\";\ndefine \\Z(x) := &tar == M && x == 0;\ndefine \\Q(x) := \\Z(x);\nassert a by q:\n  TRUE;\n";
+  parse_fails "a predicate defined by an abbreviation about states" "w4.qda.md";
+  (* the names of assertions and assumptions are unique among a file and
+     the files it reads, also those that no by names *)
+  write "wd1.qda.md" "program \"v.repeat\";\nassert foo:\n  TRUE;\n";
+  write "wd2.qda.md" "program \"v.repeat\";\npredicate \\P;\nassume r:\n  \\P;\nassert foo by r:\n  \\P;\n";
+  write "wd3.qda.md" "program \"v.repeat\";\nuse_proved \"wd1.qda.md\";\nuse_proved \"wd2.qda.md\";\nassert z:\n  TRUE;\n";
+  parse_fails "two files read with the same name of an assertion" "wd3.qda.md";
+  write "wd4.qda.md" "program \"v.repeat\";\nuse_proved \"wd3.qda.md\";\nassert z:\n  TRUE;\n";
+  parse_fails "a file read that reads two files with the same name of an assertion" "wd4.qda.md";
+  write "wd3.qda.md" "program \"v.repeat\";\nuse_proved \"wd1.qda.md\";\nassert foo:\n  TRUE;\n";
+  parse_fails "a name of this file and of a file read" "wd3.qda.md";
+  write "wd3.qda.md" "program \"v.repeat\";\nuse_proved \"wd2.qda.md\";\ndefine \\P := 1 == 1;\nassert r;\n";
+  report (match goal_of "wd3.qda.md" "r" with Some _ -> true | None -> false) "assert NAME; of an assumption read is no second declaration" "";
+  (* an abbreviation is defined once among a file and the files it reads,
+     also the definition of a predicate below its use_proved *)
+  write "wd5.qda.md" "program \"v.repeat\";\npredicate \\A;\n";
+  write "wd6.qda.md" "program \"v.repeat\";\ndefine \\A := 1 == 1;\n";
+  write "wd7.qda.md" "program \"v.repeat\";\nuse_proved \"wd5.qda.md\";\nuse_proved \"wd6.qda.md\";\nassert z:\n  \\A;\ndefine \\A := 1 == 0;\n";
+  parse_fails "a predicate defined here, below its use_proved, and in a file read" "wd7.qda.md";
+  write "wd7.qda.md" "program \"v.repeat\";\nuse_proved \"wd6.qda.md\";\ndefine \\A := 1 == 0;\n";
+  parse_fails "an abbreviation defined here and in a file read" "wd7.qda.md";
+  (* a predicate is declared once among a file and the files it reads *)
+  write "wd8.qda.md" "program \"v.repeat\";\npredicate \\A;\nassume a8:\n  \\A;\n";
+  write "wd7.qda.md" "program \"v.repeat\";\nuse_proved \"wd5.qda.md\";\nuse_proved \"wd8.qda.md\";\nassert z:\n  TRUE;\n";
+  parse_fails "a predicate declared in two files read" "wd7.qda.md";
+  write "wd7.qda.md" "program \"v.repeat\";\nuse_proved \"wd5.qda.md\";\nuse_proved \"wd8.qda.md\";\ndefine \\A := 1 == 1;\n";
+  parse_fails "a predicate declared in two files read and defined here" "wd7.qda.md";
+  write "wd7.qda.md" "program \"v.repeat\";\npredicate \\A;\nuse_proved \"wd5.qda.md\";\n";
+  parse_fails "a predicate declared here and in a file read" "wd7.qda.md";
+  write "wd7.qda.md" "program \"v.repeat\";\nuse_proved \"wd5.qda.md\";\npredicate \\A;\n";
+  parse_fails "a predicate declared in a file read and here" "wd7.qda.md";
+  (* an error in the definition of a predicate of a file read is reported
+     where the definition stands *)
+  List.iter
+    (fun (what, def) ->
+      write "wd7.qda.md" ("program \"v.repeat\";\nuse_proved \"w3.qda.md\";\n" ^ def ^ "assert a by q:\n  TRUE;\n");
+      let at = Filename.concat dir "wd7.qda.md:6: " in
+      match Parse.parse_input_file (Filename.concat dir "wd7.qda.md") with
+      | _ -> report false what "accepted"
+      | exception Parse.Parse_error m -> report (String.starts_with ~prefix:at m) what ("rejected (" ^ m ^ ")"))
+    [ ("a predicate defined by &tar == x: the error at the definition", "define \\Q(x) := &tar == x;\n");
+      ("a predicate defined by a relation: the error at the definition", "define \\Q(r) := <r> TRUE;\n") ];
+  (* a predicate without arguments, and the solver's name of a predicate *)
+  write "vf.qda.md" "program \"v.repeat\";\npredicate \\P;\nassume p:\n  \\P;\nassert q by p:\n  \\P || y == 1;\n";
+  report
+    (match Parse.parse_input_file (Filename.concat dir "vf.qda.md") with
+    | i -> i.predicates = [ ("\\P", 0) ] && (match goal_of "vf.qda.md" "q" with Some g -> g.gform = Or (Pred ("\\P", []), Cmp (Eq, Var ("y", Num 0), Num 1)) | None -> false)
+    | exception _ -> false)
+    "a predicate without arguments" "";
+  let saved = !Smt.predicates in
+  Smt.predicates := [ ("\\P", 0) ];
+  report (Smt.valid [ Pred ("\\P", []) ] [ Pred ("\\P", []) ] && not (Smt.valid [] [ Pred ("\\P", []) ])) "the solver: a predicate without arguments" "";
+  Smt.predicates := saved;
+  (* logic variables named like symbols of the solver (a Z3 error would be
+     a warning, fatal here) *)
+  report
+    (List.for_all (fun k -> Smt.valid [ Cmp (Eq, LV k, Num 1) ] [ Cmp (Le, LV k, Num 1) ]) [ "perm"; "pw"; "pwinv"; "select"; "store"; "true"; "and"; "abs"; "div" ])
+    "the solver: logic variables named like its own symbols" "";
+  List.iter (fun n -> Sys.remove (Filename.concat dir n)) [ "v.repeat"; "vc.qda.md"; "va.qda.md"; "vd.qda.md"; "vb.qda.md"; "ve.qda.md"; "vu.qda.md"; "vv.qda.md"; "vf.qda.md";
+                                       "w0.qda.md"; "w1.qda.md"; "w2.qda.md"; "w3.qda.md"; "w4.qda.md";
+                                       "wd1.qda.md"; "wd2.qda.md"; "wd3.qda.md"; "wd4.qda.md"; "wd5.qda.md"; "wd6.qda.md"; "wd7.qda.md"; "wd8.qda.md" ];
+  (* cyclist qda run: the integers of the interpreter have 63 bits, those of
+     the calculus are unbounded; a value outside ends the run *)
+  let prog = Parse.parse_program_string "fn M(y)\n  0 y = y + 1\n" in
+  let tar0 = match Program.find_proc_by_name prog "M" with Some p -> p.id | None -> -1 in
+  let nu_eps = { Exec.arrays = Exec.SM.empty; default = (fun _ _ -> 0) } in
+  let run y = Exec.run prog ~tar0 ~nu_eps ~seed:(fun w x _ -> if w = [ L 0 ] && x = "y" then y else 0) in
+  report (match run max_int with _ -> false | exception Exec.Overflow _ -> true) "run: an integer overflow ends the run" "";
+  report (match run 41 with ex -> ex.terminated | exception _ -> false) "run: without an overflow, the run returns" "";
   List.iter (fun n -> Sys.remove (Filename.concat dir n)) [ "s.qda.md"; "p.repeat"; "a.qda.md"; "b.qda.md"; "c.qda.md"; "d.qda.md"; "e.qda.md"; "q.repeat"; "q.qda.md"; "r.qda.md";
-      "l1.repeat"; "l2.repeat"; "l3.repeat"; "lc.repeat"; "lw.repeat"; "ld.repeat"; "lp.repeat"; "lq.repeat"; "lr.repeat" ];
+      "l1.repeat"; "l2.repeat"; "l3.repeat"; "lc.repeat"; "lw.repeat"; "ld.repeat"; "lp.repeat"; "lq.repeat"; "lr.repeat";
+      "ly.repeat"; "lz.repeat"; "pm.qda.md"; "pt.qda.md"; "pu.qda.md"; "pr1.qda.md"; "pr2.qda.md"; "pv.qda.md"; "pw.qda.md"; "px.qda.md";
+      "py.qda.md" ];
   Unix.rmdir dir;
 
   (* constants are folded only where OCaml's integers compute exactly:

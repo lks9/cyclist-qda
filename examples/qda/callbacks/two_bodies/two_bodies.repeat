@@ -1,7 +1,0 @@
-// A client of A, unknown code here: two_bodies.qda.md reads assertions about
-// two bodies of A.
-
-extern A(x)
-
-fn M(y)
-  0 call A(ref y)

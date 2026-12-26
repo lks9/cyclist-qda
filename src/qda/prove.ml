@@ -35,15 +35,11 @@ let status outcome subject what details =
     (if details = [] then "" else " (" ^ String.concat "; " details ^ ")")
 
 (** The status line of the proof of a file read or linked: whether its
-    record (.verified) has the checksum of its present contents ([why]:
-    from Parse.not_verified), then [notes]. *)
+    record (.verified) has the trust version of the prover and the checksum
+    of its present contents ([why]: from Parse.not_verified), then
+    [notes]. *)
 let proof_line ?(notes = []) name why =
-  let word, note =
-    match why with
-    | None -> ("proof up to date", "used checksum")
-    | Some "no proof" -> ("no proof", "checksum missing")
-    | Some _ -> ("outdated proof", "checksum wrong")
-  in
+  let word, note = match why with None -> ("proof up to date", "used checksum") | Some w -> w in
   status (if why = None then `Ok else `Fail) name word (note :: notes)
 
 (** Names in a verdict: the first two, then "..." (all are listed above
@@ -181,7 +177,7 @@ type outcome = Proved of Deriv.t | Failed | Timed_out of string list  (** where 
     it hit (option, times). *)
 type cost = { time : float; steps : int; rlimit : int; hit : (string * int) list }
 
-(* the closed assumptions and assertions about the relations alone (axioms):
+(* the closed assumptions and assertions about the predicates alone (axioms):
    given to the solver in the proofs that name them after by *)
 let closed : (string, form) Hashtbl.t = Hashtbl.create 16
 
@@ -483,6 +479,9 @@ let run file o =
    with Kernel.Inapplicable msg ->
      Printf.eprintf "a derived rule is not justified: %s\n" msg;
      exit 2);
+  (* the checksum of the file as it is read: the proof is recorded only if
+     it is the same at the end *)
+  let sum0 = try Some (Parse.file_sum file) with Parse.Parse_error _ | Sys_error _ -> None in
   let inp =
     try Parse.parse_input_file file
     with Parse.Parse_error msg ->
@@ -520,7 +519,7 @@ let run file o =
       if g.ghelper && !helper_of g.gname = "helper of no main assertion" then
         Warn.report "%s: helper of no main assertion: none names it after by, directly or through other helpers" g.gname)
     inp.goals;
-  Smt.relations := inp.relations;
+  Smt.predicates := inp.predicates;
   List.iter (fun (g : Parse.goal) -> note_closed g.gname g.gform) inp.goals;
   if !file_options_used <> [] then say "options: %s\n%!" (String.concat " " !file_options_used);
   (* the assumptions not discharged, as in the verdict *)
@@ -549,7 +548,7 @@ let run file o =
   let linking = ref false in
   List.iter
     (fun (g, path) ->
-      let others = try Parse.other_programs ~own:inp.program_file path with Parse.Parse_error _ | Sys_error _ -> [] in
+      let others = try Parse.other_programs ~own:inp.program_files path with Parse.Parse_error _ | Sys_error _ -> [] in
       if others <> [] then linking := true;
       proof_line (Filename.basename g) (Parse.not_verified path))
     read;
@@ -716,7 +715,7 @@ let run file o =
      without the proof obligations proved here; and so do files read about
      other programs (fully verified after linking with them, cyclist qda
      link) *)
-  let not_verified = List.filter_map (fun (g, path) -> Option.map (fun why -> Filename.basename g ^ ": " ^ why) (Parse.not_verified path)) read in
+  let not_verified = List.filter_map (fun (g, path) -> Option.map (fun (why, _) -> Filename.basename g ^ ": " ^ why) (Parse.not_verified path)) read in
   (* the counts that are not 0 *)
   let counts =
     String.concat ", "
@@ -734,10 +733,13 @@ let run file o =
      in
      verdict (if open_ = [] && not !linking then "VERIFIED" else "CONDITIONALLY VERIFIED") (counts :: extra);
      (* the record that the file is proved *)
-     try
-       let oc = open_out (Parse.verified_file file) in
-       Fun.protect ~finally:(fun () -> close_out oc) (fun () -> output_string oc (Parse.file_sum file ^ "\n"))
-     with Sys_error msg -> Warn.report "the proof is not recorded: %s" msg);
+     let sum1 = try Some (Parse.file_sum file) with Parse.Parse_error _ | Sys_error _ -> None in
+     if sum1 = None || sum1 <> sum0 then Warn.report "the file, its program or a file that it reads changed during the proof: the proof is not recorded"
+     else
+       try
+         let oc = open_out (Parse.verified_file file) in
+         Fun.protect ~finally:(fun () -> close_out oc) (fun () -> output_string oc (Parse.record_text (Option.get sum1)))
+       with Sys_error msg -> Warn.report "the proof is not recorded: %s" msg);
   print_stats ();
   if failed then exit 1
 
@@ -768,8 +770,9 @@ let opts_term ~hidden =
     flag "prove-recursive" other
       "Prove the files read by $(b,use_proved) whose proof is missing or outdated first, each by a run of its own \
        with the same options, the files they read first. Without it, a file read must be proved already: its record \
-       $(i,FILE).verified, written by a run that verifies it, must have the checksum of its present contents (with \
-       its program and the files it reads); otherwise the verdict is $(b,FAILURE)."
+       $(i,FILE).verified, written by a run that verifies it, must have the trust version of this prover and the \
+       checksum of its present contents (with its program and the files it reads); otherwise the verdict is \
+       $(b,FAILURE)."
   in
   let proof_trace = flag "proof-trace" debug "Print the search on stderr, also where it fails." in
   let stats_opt =

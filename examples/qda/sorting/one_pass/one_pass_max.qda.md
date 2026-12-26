@@ -7,8 +7,8 @@ of `CSWAP`: symbolic execution runs through all 8 calls, with two cases each
 ```qda
 program "one_pass.repeat";
 
-define MaxAt(A, m, h) := forall k. (0 <= k && k < h -> A[k] <= A[m]);
+define \MaxAt(A, m, h) := forall k. (0 <= k && k < h -> A[k] <= A[m]);
 
 assert passMax:
-  &tar == PASS8 -> <#>MaxAt(a, 8, 9);
+  &tar == PASS8 -> <#>\MaxAt(a, 8, 9);
 ```

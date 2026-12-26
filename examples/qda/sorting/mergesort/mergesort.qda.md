@@ -8,14 +8,14 @@ and executed; `MSORT` is recursive.
 ```qda
 program "mergesort.repeat";
 
-define Sorted(A, l, h) := forall k. (l < k && k < h -> A[k-1] <= A[k]);
-define Down(l) := forall k. (k < l -> a[k] == @old (a[k]));
-define Up(h)   := forall k. (h <= k -> a[k] == @old (a[k]));
+define \Sorted(A, l, h) := forall k. (l < k && k < h -> A[k-1] <= A[k]);
+define \Down(l, a, old) := forall k. (k < l -> a[k] == @old (a[k]));
+define \Up(h, a, old)   := forall k. (h <= k -> a[k] == @old (a[k]));
 
-define halfPre  := &tar == HALF && <0>(lo + 2 <= hi);
-define mergePre := &tar == MERGE && <0>(lo < mid && mid < hi
-                       && Sorted(a, lo, mid) && Sorted(a, mid, hi));
-define msPre    := &tar == MSORT && <0>(0 <= lo && lo <= hi);
+define \halfPre(lo, hi)  := &tar == HALF && <0>(lo + 2 <= hi);
+define \mergePre(lo, mid, hi, a) := &tar == MERGE && <0>(lo < mid && mid < hi
+                       && \Sorted(a, lo, mid) && \Sorted(a, mid, hi));
+define \msPre(lo, hi)    := &tar == MSORT && <0>(0 <= lo && lo <= hi);
 ```
 
 `HLOOP` (line 2 of `HALF`) moves `m` and `k` to the middle.
@@ -30,7 +30,7 @@ The contract of `HALF`.
 
 ```qda
 assert_helper halfPost by hloopPost:
-  halfPre -> exists<0> old. <#>(@old lo < m && m < @old hi);
+  \halfPre(lo, hi) -> exists<0> old. <#>(@old lo < m && m < @old hi);
 ```
 
 `MLOOP` (line 3 of `MERGE`): if `b[lo..k)` is sorted and not larger than the
@@ -41,10 +41,10 @@ assert_helper mloopPost:
   &tar == MERGE -> exists<0> p.
     [3](&tar == MLOOP
         && <0>(@p lo <= i && i <= mid && mid <= j && j <= hi && k == i + j - mid
-               && Sorted(a, @p lo, mid) && Sorted(a, mid, hi) && Sorted(b, @p lo, k)
+               && \Sorted(a, @p lo, mid) && \Sorted(a, mid, hi) && \Sorted(b, @p lo, k)
                && (@p lo < k && i < mid -> b[k-1] <= a[i])
                && (@p lo < k && j < hi -> b[k-1] <= a[j]))
-        -> exists<0> e. <#>Sorted(b, @p lo, @e hi));
+        -> exists<0> e. <#>\Sorted(b, @p lo, @e hi));
 ```
 
 `CLOOP` (line 5 of `MERGE`) copies `b[i..hi)` to `a` and keeps the rest of
@@ -62,16 +62,16 @@ The contract of `MERGE`.
 
 ```qda
 assert_helper mergePost by mloopPost, cloopPost:
-  mergePre -> exists<0> old.
-    <#>(Sorted(a, @old lo, @old hi) && Down(@old lo) && Up(@old hi));
+  \mergePre(lo, mid, hi, a) -> exists<0> old.
+    <#>(\Sorted(a, @old lo, @old hi) && \Down(@old lo, a, old) && \Up(@old hi, a, old));
 ```
 
 `MSORT` sorts `a[lo..hi)` and keeps `a` outside (recursive). The frame alone
 is not a separate assertion: `MERGE` keeps the frame only if both halves are
-sorted (`mergePre`).
+sorted (`\mergePre`).
 
 ```qda
 assert msSort by halfPost, mergePost:
-  msPre -> exists<0> old.
-    <#>(Sorted(a, @old lo, @old hi) && Down(@old lo) && Up(@old hi));
+  \msPre(lo, hi) -> exists<0> old.
+    <#>(\Sorted(a, @old lo, @old hi) && \Down(@old lo, a, old) && \Up(@old hi, a, old));
 ```

@@ -18,37 +18,37 @@ References are those of [doc/qda/README.md](../../../../doc/qda/README.md).
 ```qda
 program "cinema.repeat";
 
-define junior :=  &tar == NEXT && <2>(age < 16);
-define regular := &tar == NEXT && <2>(16 <= age && age < 65);
-define senior :=  &tar == NEXT && <2>(65 <= age);
-define mv1 :=     &tar == NEXT && <4>(mv == 1);
-define mv2 :=     &tar == NEXT && <4>(mv == 2);
+define \junior(age) :=  &tar == NEXT && <2>(age < 16);
+define \regular(age) := &tar == NEXT && <2>(16 <= age && age < 65);
+define \senior(age) :=  &tar == NEXT && <2>(65 <= age);
+define \mv1(mv) :=     &tar == NEXT && <4>(mv == 1);
+define \mv2(mv) :=     &tar == NEXT && <4>(mv == 2);
 ```
 
 The discount `d` and a price above 5.60 EUR, as computed, and a plausible
 discounted price.
 
 ```qda
-define disc(d) := <7.1>&tar == GETDISC && <7.1.#>(res == d);
-define pricy :=   <7.0>&tar == GETPRICE && <7.0.#>(res > 560);
-define plausible := &tar == NEXT && <8>(dscdPrice >= 50000);
+define \disc(d, res) := <7.1>&tar == GETDISC && <7.1.#>(res == d);
+define \pricy(res) :=   <7.0>&tar == GETPRICE && <7.0.#>(res > 560);
+define \plausible(dscdPrice) := &tar == NEXT && <8>(dscdPrice >= 50000);
 
 assert tooYoung:
-  junior && mv1 -> (&tar == NEXT && <5>(age < minAge[movie]));
+  \junior(age) && \mv1(mv) -> (&tar == NEXT && <5>(age < minAge[movie]));
 assert minPr:
   TRUE -> ([7.0]&tar == GETPRICE && [7.0.#](res > 560));
 assert dscdReg:
-  regular -> ([7.1]&tar == GETDISC && [7.1.#](res == 0));
+  \regular(age) -> ([7.1]&tar == GETDISC && [7.1.#](res == 0));
 assert dscdJun by dscdReg:
-  junior -> ([7.1]&tar == GETDISC && [7.1.#](res == 10));
+  \junior(age) -> ([7.1]&tar == GETDISC && [7.1.#](res == 10));
 assert dscdSen by dscdJun:
-  senior -> ([7.1]&tar == GETDISC && [7.1.#](res == 15));
+  \senior(age) -> ([7.1]&tar == GETDISC && [7.1.#](res == 15));
 
 assert pricePlausible:
-     (disc(0) && pricy)
-    || (disc(10) && pricy)
-    || (disc(15) && pricy)
-    -> plausible;
+     (\disc(0, res) && \pricy(res))
+    || (\disc(10, res) && \pricy(res))
+    || (\disc(15, res) && \pricy(res))
+    -> \plausible(dscdPrice);
 ```
 
 `pricePlausible` split by its disjuncts, as in the paper: the first two are
@@ -56,14 +56,14 @@ proved, the third one fails because of the bug.
 
 ```qda
 assert ppRegular:
-  disc(0) && pricy
-    -> plausible;
+  \disc(0, res) && \pricy(res)
+    -> \plausible(dscdPrice);
 assert ppJunior:
-  disc(10) && pricy
-    -> plausible;
+  \disc(10, res) && \pricy(res)
+    -> \plausible(dscdPrice);
 assert ppSenior:
-  disc(15) && pricy
-    -> plausible;
+  \disc(15, res) && \pricy(res)
+    -> \plausible(dscdPrice);
 ```
 
 `PRINT` is extern, hence unknown code whose call need not return: `implicit`
@@ -75,13 +75,13 @@ proved. With the procedure of the root fixed (at line 1, after the first
 output), they hold:
 
 ```qda
-define next := &tar == NEXT && <1>TRUE;
+define \next := &tar == NEXT && <1>TRUE;
 assert ppRegularNext by dscdSen:
-  next && disc(0) && pricy
-    -> plausible;
+  \next && \disc(0, res) && \pricy(res)
+    -> \plausible(dscdPrice);
 assert ppJuniorNext by dscdSen:
-  next && disc(10) && pricy
-    -> plausible;
+  \next && \disc(10, res) && \pricy(res)
+    -> \plausible(dscdPrice);
 
 assert implicit:
      ((&tar == NEXT && <8>(dscdPrice >= 50000)) && (<8>&tar == PRINT && <8.#>TRUE))

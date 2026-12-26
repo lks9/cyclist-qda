@@ -29,25 +29,36 @@
    values in different states, so the queries contain no quantified copy
    formulas.
 
-   Relation symbols declared in the input (relation R/n) are uninterpreted
+   Predicates declared in the input (predicate \R(x, y)) are uninterpreted
    predicates of the solver, and the axioms of the input (closed rigid
-   formulas about them) are hypotheses of every query that uses a relation
-   symbol. A sequent proved by the solver is then true in every
-   interpretation of the relation symbols that satisfies the axioms: the
+   formulas about them) are hypotheses of every query that uses a
+   predicate. A sequent proved by the solver is then true in every
+   interpretation of the predicates that satisfies the axioms: the
    axioms are trusted assumptions of the input, like the program.
+
+   The names of the solver: a basic array @tau x is |x@tau|, @tau &tar is
+   |fn@tau| (fn is a keyword, no variable), a logic variable k is |lv:k|, a
+   predicate \R is |pred:R|, and the variables that the theory of Perm
+   binds are |@k| and |@i|. Names of variables have neither @ nor :, so no
+   two of these coincide, none is a symbol of the solver (|k| would be the
+   symbol k, which may be perm, select or true), and the bound variables of
+   the theory capture no logic variable of the terms put into it.
 
    References are those of doc/qda/README.md. *)
 
 open Ast
 
-(** The relation symbols of the input with their arities, and the axioms:
-    the closed assumptions and assertions about the relations alone that
+(** The predicates of the input with their arities, and the axioms:
+    the closed assumptions and assertions about the predicates alone that
     the proof at hand names after by (with their names, which key the
     results of proofs made with them). *)
-let relations : (string * int) list ref = ref []
+let predicates : (string * int) list ref = ref []
 let axioms : form list ref = ref []
 let axiom_names : string list ref = ref []
-let rel_sym r = "|rel_" ^ r ^ "|"
+(* \R is |pred:R|: SMT-LIB allows no backslash in a name *)
+let pred_sym r =
+  let r = if String.length r > 1 && r.[0] = '\\' then String.sub r 1 (String.length r - 1) else r in
+  "|pred:" ^ r ^ "|"
 
 let z3_cmd = ref "z3"
 
@@ -128,7 +139,9 @@ let cache : (string, string) Hashtbl.t = Hashtbl.create 256
 let sym_st tau = string_of_st tau
 let arr_sym tau x = "|" ^ x ^ "@" ^ sym_st tau ^ "|"
 let fn_sym tau = "|fn@" ^ sym_st tau ^ "|"
-let lv_sym k = "|" ^ k ^ "|"
+(* a logic variable k is |lv:k|, not |k|: |k| is the same symbol as k in
+   SMT-LIB, so k could be one of the solver (perm, select, true) *)
+let lv_sym k = "|lv:" ^ k ^ "|"
 
 exception Untranslatable of string
 
@@ -146,7 +159,7 @@ type decls = {
   mutable indices : string list;  (* ground index terms of selects *)
   mutable copies : (string * string) list;  (* array equalities of the hypotheses *)
   mutable in_hyp : bool;
-  mutable uses_rel : bool;
+  mutable uses_pred : bool;
       (* ground perm atoms (A, B, l, h) without bound variables *)
 }
 
@@ -230,10 +243,10 @@ and tr_f d bound f =
       if not (List.exists (fun k -> List.mem k bound) lv) then
         d.perm_atoms <- add_uniq d.perm_atoms (a1, a2, ls, hs);
       Printf.sprintf "(perm %s %s %s %s)" a1 a2 ls hs
-  | Pred (r, []) -> d.uses_rel <- true; rel_sym r
+  | Pred (r, []) -> d.uses_pred <- true; pred_sym r
   | Pred (r, ts) ->
-      d.uses_rel <- true;
-      Printf.sprintf "(%s %s)" (rel_sym r) (String.concat " " (List.map (tr_t d bound) ts))
+      d.uses_pred <- true;
+      Printf.sprintf "(%s %s)" (pred_sym r) (String.concat " " (List.map (tr_t d bound) ts))
   | _ -> raise (Untranslatable (string_of_form f))
 
 (* The theory of Perm: Perm is an uninterpreted predicate; the properties
@@ -286,7 +299,7 @@ let canon_of d =
 (** The ground perm atoms of [hyps] and [goals] in positive (facts) and
     negative (targets) position. *)
 let polar_atoms hyps goals =
-  let d = { arrays = []; ints = []; uses_perm = false; perm_atoms = []; indices = []; copies = []; in_hyp = false; uses_rel = false } in
+  let d = { arrays = []; ints = []; uses_perm = false; perm_atoms = []; indices = []; copies = []; in_hyp = false; uses_pred = false } in
   let facts = ref [] and targets = ref [] in
   let rec walk pos bound f =
     match f with
@@ -347,7 +360,7 @@ let chain_instances d hyps goals =
      edges, but follows from equal elements (Eq). *)
   let between x y z = (not (connected "" x y)) || List.for_all (fun v -> v = z || connected v z x || connected v z y) arrs in
   let eq_on a b l h =
-    Printf.sprintf "(forall ((k Int)) (=> (and (<= %s k) (< k %s)) (= (select %s k) (select %s k))))" l h a b
+    Printf.sprintf "(forall ((|@k| Int)) (=> (and (<= %s |@k|) (< |@k| %s)) (= (select %s |@k|) (select %s |@k|))))" l h a b
   in
   let pm (a, b, l, h) = Printf.sprintf "(perm %s %s %s %s)" a b l h in
   let le a b = Printf.sprintf "(<= %s %s)" a b in
@@ -368,7 +381,7 @@ let chain_instances d hyps goals =
       List.iter
         (fun (i, j) ->
           add (Printf.sprintf
-              "(=> (and (<= %s %s) (< %s %s) (<= %s %s) (< %s %s) (= (select %s %s) (select %s %s)) (= (select %s %s) (select %s %s)) (forall ((k Int)) (=> (and (<= %s k) (< k %s) (not (= k %s)) (not (= k %s))) (= (select %s k) (select %s k))))) %s)"
+              "(=> (and (<= %s %s) (< %s %s) (<= %s %s) (< %s %s) (= (select %s %s) (select %s %s)) (= (select %s %s) (select %s %s)) (forall ((|@k| Int)) (=> (and (<= %s |@k|) (< |@k| %s) (not (= |@k| %s)) (not (= |@k| %s))) (= (select %s |@k|) (select %s |@k|))))) %s)"
               l i i h l j j h x i y j x j y i l h i j x y (pm n)))
         pairs;
     if not (List.mem n facts) then (
@@ -413,12 +426,12 @@ let wit_instances atoms =
       let w = Printf.sprintf "(pw %s %s %s %s)" a b l h in
       let winv = Printf.sprintf "(pwinv %s %s %s %s)" a b l h in
       Printf.sprintf
-        "(=> %s (forall ((i Int)) (=> (and (<= %s i) (< i %s)) (and (<= %s (select %s i)) (< (select %s i) %s) (= (select %s i) (select %s (select %s i))) (= (select %s (select %s i)) i)))))"
+        "(=> %s (forall ((|@i| Int)) (=> (and (<= %s |@i|) (< |@i| %s)) (and (<= %s (select %s |@i|)) (< (select %s |@i|) %s) (= (select %s |@i|) (select %s (select %s |@i|))) (= (select %s (select %s |@i|)) |@i|)))))"
         pm l h l w w h a b w winv w)
     (List.sort_uniq compare atoms)
 
 let query_text ?(theory = true) hyps goals =
-  let d = { arrays = []; ints = []; uses_perm = false; perm_atoms = []; indices = []; copies = []; in_hyp = true; uses_rel = false } in
+  let d = { arrays = []; ints = []; uses_perm = false; perm_atoms = []; indices = []; copies = []; in_hyp = true; uses_pred = false } in
   let hyp_forms = hyps and goal_forms = goals in
   let hs = List.map (tr_f d []) hyps in
   d.in_hyp <- false;
@@ -429,11 +442,11 @@ let query_text ?(theory = true) hyps goals =
   if d.uses_perm then (
     Buffer.add_string b perm_decl;
     Buffer.add_string b wit_decl);
-  (* the relation symbols and, if the query uses one, the axioms *)
-  if d.uses_rel then (
+  (* the predicates and, if the query uses one, the axioms *)
+  if d.uses_pred then (
     List.iter
-      (fun (r, n) -> Buffer.add_string b (Printf.sprintf "(declare-fun %s (%s) Bool)\n" (rel_sym r) (String.concat " " (List.init n (fun _ -> "Int")))))
-      !relations;
+      (fun (r, n) -> Buffer.add_string b (Printf.sprintf "(declare-fun %s (%s) Bool)\n" (pred_sym r) (String.concat " " (List.init n (fun _ -> "Int")))))
+      !predicates;
     Buffer.add_string b "; axioms of the input\n";
     List.iter (fun a -> Buffer.add_string b (Printf.sprintf "(assert %s)\n" (tr_f d [] a))) !axioms);
   List.iter (fun a -> Buffer.add_string b (Printf.sprintf "(declare-const %s (Array Int Int))\n" a)) (List.rev d.arrays);
@@ -469,9 +482,14 @@ let run_z3 text =
   let ic = Unix.open_process_in cmd in
   let line = try input_line ic with End_of_file -> "" in
   let used = ref 0 in
+  (* an error of Z3 is a warning (fatal in the tests: --fatal-warnings),
+     on whatever line it stands; the query is valid only if the first line
+     is unsat *)
+  let error l = if String.starts_with ~prefix:"(error" (String.trim l) then Warn.report "z3: %s" (String.trim l) in
   (try
      while true do
        let l = input_line ic in
+       error l;
        try Scanf.sscanf l " :rlimit-count %d" (fun n -> used := n; rlimit_used := !rlimit_used + n) with _ -> ()
      done
    with End_of_file -> ());

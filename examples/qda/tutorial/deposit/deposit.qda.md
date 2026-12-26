@@ -5,7 +5,7 @@ The entry (`<0>`) and the return (`<#>`) of a procedure.
 ```qda
 program "deposit.repeat";
 
-define nonNeg := 0 <= bal && 0 <= amt;
+define \nonNeg(bal, amt) := 0 <= bal && 0 <= amt;
 ```
 
 From a balance and an amount that are not negative at the entry, the balance
@@ -13,5 +13,5 @@ is not negative at the return.
 
 ```qda
 assert pos:
-  &tar == DEPOSIT && <0>nonNeg -> <#>(0 <= bal);
+  &tar == DEPOSIT && <0>\nonNeg(bal, amt) -> <#>(0 <= bal);
 ```

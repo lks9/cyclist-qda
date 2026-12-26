@@ -172,19 +172,28 @@ Gamma, tau' in tau.alpha, sigma in tau'.(any*) => Delta
 
 When an input file reads another file via `use_proved`:
 
+* A formula of the read file means here what it meant in its own proof: a
+  plain name is a program variable in every file, an abbreviation `\N` has
+  one definition among the files read together, its body uses only its
+  parameters (so a binder around a use binds only what the arguments name),
+  and only a predicate of the read file (a predicate over its arguments
+  without a definition there) may get its definition from the input file,
+  by a formula about its arguments alone.
 * An assumption `A` of the read file that the input file proves by
   `assert A;` is an **assertion** (proof obligation) of the input file, as
   an assumption `A := &tar == G && ... -> ...` about a procedure `G` that is
   `extern` in its program and has a body in the program of the input file,
-  or an assumption about a relation that the input file defines.
-* Each assertion `B -> psi` (or `psi`) of the read file that is read becomes
-  an assumption `B && R -> psi`, with `R := exists<0> e. [any*] A` (`e` not
-  free in `A`), or `R := <0> A` for a closed `A` (about numbers and
-  relations only: it holds at a frame iff `A` holds), for each such `A`.
+  or an assumption about a predicate that the input file defines.
+* Each assertion `B -> psi` (or `psi`) that is read, of the read file or of
+  a file that it reads, becomes an assumption `B && R -> psi`, with
+  `R := exists<0> e. [any*] A` (`e` not free in `A`), or `R := <0> A` for a
+  closed `A` (about numbers and predicates only: it holds at a frame iff `A`
+  holds), for each such `A` that the proof of the assertion rests on (that
+  its `by` names give, directly or through assertions of these files).
 * **Soundness:** The read file proves `B -> psi` at every state of every
   execution in which `A` holds at every state, for every program that agrees
   with its own on the procedures with a body there (for a closed `A`: for
-  every interpretation of the relations that satisfies `A`, in particular
+  every meaning of the predicates that satisfies `A`, in particular
   that of the definitions of the input file if `A` holds). Let `B && R` hold at `w`
   in an execution of the input file's program. By `R`, `w` is a frame, of
   `F` say, and `A` holds at `w` and at every state below it. The main
@@ -351,6 +360,9 @@ sequent-formula metavariables.
   application of a `Kernel` rule to the sequent of the node, every open leaf
   is a premise `Pi` or a leaf, and only schema variables are introduced;
   `subst`, lemmas, and applications of other derived rules are not allowed.
+  Q-var is applied only to an eigenvariable of a rule above it, which every
+  instance maps to a variable (Q-var holds for a variable, not for a state
+  term such as `eps.0.3`).
   A schema whose derivation uses a program rule is a program rule itself,
   so the cyclic prover cannot use it. (`cyclist qda rules` prints all
   schemas with their derivations; `cyclist qda prove` checks the schemas of
@@ -364,7 +376,8 @@ sequent-formula metavariables.
 **Why an instance is sound:**
 
 1. **Metavariables:** `Kernel` rules are sound for every value of a
-   metavariable (a formula metavariable stands for an arbitrary set of
+   metavariable, except Q-var, which is sound for a variable only and so is
+   applied to eigenvariables only (a formula metavariable stands for an arbitrary set of
    worlds, a relation metavariable for an arbitrary set of words), so the
    derivation of the schema remains a derivation after `eta`. `eta` must not
    capture: its values contain no schema names and no bound names of normal
@@ -489,7 +502,7 @@ is relative to them:
 
 * its assumptions (registered as lemmas without proof,
   `Kernel.assume_lemma`, listed in `Kernel.assumptions` and in the output);
-  a closed assumption (about numbers and relations only) is asserted instead
+  a closed assumption (about numbers and predicates only) is asserted instead
   in every query of the oracle for an assertion that names it after `by`.
 
 `dune test src/qda` runs tests of the kernel: the schemas are checked, and

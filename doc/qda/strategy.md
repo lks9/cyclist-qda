@@ -513,7 +513,7 @@ loop, its line 1), as a client sees the library (`count_compositions.qda.md`).
 
 A box conjunct `[alpha] phi` in the antecedent of an assertion
 `&tar == F && <0>pre && ... -> psi` about a procedure with a body (e.g.,
-`[$*.1](StepPre -> StepPost)` of `loopPost` in
+`[$*.1](\StepPre(i, n) -> \StepPost(acc))` of `loopPost` in
 `examples/qda/callbacks/fold_range/fold_range.qda.md`) is part of `F`'s precondition: it
 is in each node and in the contracts assumed at the calls.
 

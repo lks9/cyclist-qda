@@ -655,8 +655,9 @@ and simp_f f =
   | Meta (n, ss, ts) -> Meta (n, ss, List.map simp_t ts)
 
 (** Canonical names for bound variables: the variable bound at nesting depth d
-    is called _b<d>. User-level names never start with an underscore, so
-    substitutions of free names never capture. *)
+    is called _b<d>. The names of formulas of the input start with a
+    letter (Parse.lex), and a name that a rule of the kernel brings in is
+    none of them (Kernel.bound_name), so substitutions never capture. *)
 let canon_f ?(prefix = "_b") f =
   let rec cf d env_s env_l f =
     let ct = ct d env_s env_l and cs = cs env_s in

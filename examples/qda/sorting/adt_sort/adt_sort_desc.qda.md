@@ -3,7 +3,7 @@
 A client of the interface [`adt_sort_api.qda.md`](adt_sort_api.qda.md)
 (descending order): `SORT` is unknown code here, known only by the assumption
 `adtSortBody` of the interface, which a library proves for every order
-`Ord` with its assumptions and every comparison `CMP`. The order `Ord` is
+`\Ord` with its assumptions and every comparison `CMP`. The order `\Ord` is
 defined; then the assumptions of the interface about it are proved here
 (`assert ordTrans;`, `assert ordTotal;`), and the assumption `cmpPost` of the
 interface from the code of `CMP` (`assert cmpPost;`: every frame of `CMP`
@@ -20,10 +20,10 @@ program "adt_sort_desc.repeat";
 
 use_proved "adt_sort_api.qda.md";
 
-define Ord(x, y) := y <= x;
+define \Ord(x, y) := y <= x;
 assert ordTrans;
 assert ordTotal;
 assert cmpPost;
 assert adtSortPost by adtSortBody, cmpPost:
-  adtSortSpec;
+  \adtSortSpec(a, len);
 ```
