@@ -1,0 +1,8 @@
+// G of mutual_link, but it calls F with a larger n. A copy, as F calls G back
+// by its name.
+
+extern F(n)
+
+fn G(n)
+  0 m = n + 1
+  1 call F(m)

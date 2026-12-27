@@ -195,6 +195,15 @@ applies:
    all. What is proved in this step is no assumption later: what follows from
    it, follows from the others.
 
+   These assertions hold at every frame, so the tableau uses them at every
+   state it reaches, as a modal tableau uses global assumptions: those
+   without a procedure at each new node, those about `F` once the state is
+   known to be a frame of `F` (from `&tar == F` in the sequent; elsewhere
+   their antecedent decides nothing, and they would only cost case
+   distinctions). This gives `[any*] P` from `P`, and the cycle of a
+   recursion through unknown code from facts about one call each
+   (`examples/qda/basics/mutual_link/`, by `cyclist qda link`).
+
    If no step of the tableau proves a sequent, the values at the states known
    may be enough: `0 <= x` follows from `0 < x` after the same call, and
    everything follows if they contradict each other. `Symex_prover` asks Z3 for
@@ -313,7 +322,9 @@ top of `cyclic_tableau.ml` explains each step, and why nothing is lost by it.
 3. **Step:** `m` becomes the next state on the way there. What is not about this
    state or below it is forgotten.
 4. **Link:** A sequent that contains one above is proved by a link to it, if
-   every endless path gets closer to some state again and again.
+   every endless path gets closer to some state again and again, or has a
+   value that gets smaller again and again: `t' < t` in the antecedent at a
+   step, both not negative, as in the thread pairs of the kernel.
 
 ### The Program as a Theory
 

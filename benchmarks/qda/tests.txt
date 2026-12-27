@@ -39,10 +39,12 @@ sorting/adt_sort/adt_sort_asc.qda.md: ordTrans ordTotal cmpPost adtSortPost
 sorting/adt_sort/adt_sort_desc.qda.md: ordTrans ordTotal cmpPost adtSortPost
 sorting/adt_sort/adt_sort_main.qda.md: mainReturns
 basics/mutual/mutual.qda.md: fDouble gDouble
+basics/mutual_link/mutual_link_f.qda.md: fStep fCalls fEnds
+basics/mutual_link/mutual_link_g.qda.md: gStep gCalls gEnds
 basics/pingpong/pingpong.qda.md: signs
 basics/unknown/unknown.qda.md: returned sameValue after second
 basics/nested_calls/nested_calls.qda.md: lastNote notBelowZero keepsX someLeaf allBelow
-basics/reuse/reuse.qda.md: positive notNegative both fromOne noCall nextPositive nextArith fifth lastReturn returnArith someReturn someArith boxOnce evenOdd useEven callServer ownFrame
+basics/reuse/reuse.qda.md: positive notNegative both fromOne noCall nextPositive nextArith fifth lastReturn returnArith someReturn someArith boxOnce evenOdd useEven callServer ownFrame serverBelow entryBelow
 basics/cases/cases.qda.md: range notPositive known decided
 basics/copy/copy.qda.md: copySmaller copyFromThree
 basics/drain/drain.qda.md: drainKeep drainLess
@@ -75,6 +77,7 @@ sorting/selection_sort/sel_minbound.qda.md:
 sorting/selection_sort/sel_weak_invariant.qda.md: minPost selPerm ssPerm
 basics/twice/twice_wrong.qda.md:
 basics/pingpong/pingpong_wrong.qda.md:
+basics/mutual_link/mutual_link_g_noprogress.qda.md: gStep gEnds
 basics/unknown/unknown_wrong.qda.md:
 basics/nested_calls/nested_calls_wrong.qda.md:
 basics/reuse/reuse_wrong.qda.md:

@@ -18,6 +18,9 @@ type moment =
   | Exists of sf  (** Q(m.w), a state that the goal names: does it hold? *)
   | Leave of st  (** before the step from m *)
   | Enter of st * st  (** before the step from m to u *)
+  | Frame of st
+      (** at m, once, when no rule applies there any more: facts about m, now
+          that it may be known as a frame of a procedure (@m &tar == F) *)
 
 (** What is not modal logic is left to a theory, as in an SMT solver.
     - [owns f]: f is not split into cases, as the theory handles it;

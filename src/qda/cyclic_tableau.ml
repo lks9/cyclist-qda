@@ -38,11 +38,13 @@
    4. Link to a node that is contained in this one, if it is completely
       proved, or if every endless path, with this link, still gets closer to
       some state again and again ([progress]): a z with a position at both
-      ends of a link is closer, as there was a step. Different paths may get
-      closer to different states. A link that is not allowed now is not
-      allowed later either, as further links only add paths. (The kernel
-      checks the condition again, for the whole proof.) No node is proved
-      twice.
+      ends of a link is closer, as there was a step. So is a value t', if the
+      antecedent at the step has t' < t for a value t (t' <= t: not farther),
+      both not negative: the thread pairs of the kernel ([compared]).
+      Different paths may get closer to different states. A link that is not
+      allowed now is not allowed later either, as further links only add
+      paths. (The kernel checks the condition again, for the whole proof.) No
+      node is proved twice.
 
    5. The theory. What is not modal logic is left to a theory ([theory]), as
       in an SMT solver. It owns formulas, which are not split into cases here;
@@ -52,9 +54,12 @@
       node, it can have facts about states below proved by the tableau, at
       new nodes or by links, and say which values get smaller on the way
       ([Node]). A path with a value that gets smaller again and again is
-      allowed, too. Without a theory, nothing is known about the values in
-      the next states. The theory of a program is in [Iteration_prover] and
-      [Contract_prover].
+      allowed, too. Once no rule applies at m, it can add facts about m, now
+      that the procedure of m may be known ([Frame]); then m is looked at
+      again. Without a theory, nothing is known about the values in the next
+      states. The theory of a program is in [Iteration_prover] and
+      [Contract_prover]; without a program, the proof by logic
+      ([Assertion_prover]) adds the assertions proved or assumed before.
 
    Without names of states, the formulas of a node are parts of those of the
    first one, of which there are finitely many. So this ends: a node that is
@@ -110,6 +115,9 @@ type moment =
   | Exists of sf  (** Q(m.w), a state that the goal names: does it hold? *)
   | Leave of st  (** before the step from m *)
   | Enter of st * st  (** before the step from m to u *)
+  | Frame of st
+      (** at m, once, when no rule applies there any more: facts about m, now
+          that it may be known as a frame of a procedure (@m &tar == F) *)
 
 (** What is not modal logic is left to a theory, as in an SMT solver. With a
     program, this is the program ([Iteration_prover], [Contract_prover]); without
@@ -506,6 +514,8 @@ and state stack m z used goals (s : Seq.t) : D.t option =
   let go_use (a, u) = rule s a (fun _ -> state stack m z (u :: used) goals) in
   (* 5. exists<w> e on the right: is there a state m.w? *)
   let state_asked () = List.find_opt (fun q -> not (List.mem (q, m) used)) (List.filter_map (unknown_state s) (formulas s)) in
+  (* the theory is asked once at m for facts about the frame m *)
+  let asked_frame () = let f = (Lab (m, Tru), m) in if List.mem f used then None else Some f in
   let first rules = List.find_map (fun r -> r ()) rules in
   let ( => ) find go () = Option.map (fun x () -> go x) (find ()) in
   match
@@ -518,10 +528,28 @@ and state stack m z used goals (s : Seq.t) : D.t option =
         goal => (fun g -> follow z g goals s);
         (fun () -> position ~branch:true m s) => go_position;
         (fun () -> List.nth_opt splits 0) => go;
-        use ~last:true => go_use ]
+        use ~last:true => go_use;
+        asked_frame => (fun f -> add (Frame m) s (fun s' -> if Seq.equal s' s then step stack m z goals s' else state stack m z (f :: used) goals s')) ]
   with
   | Some continue -> continue ()
   | None -> step stack m z goals s
+
+(** The values compared in s: (t, t', strict) for t' < t (strict) or
+    t' <= t in the antecedent, both values (0 <= t, 0 <= t'). On a path
+    through the step from s, t' is smaller than t, or not larger, as in the
+    thread pairs of the kernel ([Kernel.tp_rule], which checks them again). *)
+and compared (s : Seq.t) : smaller =
+  let vs = values s in
+  List.concat_map
+    (fun t ->
+      List.filter_map
+        (fun t' ->
+          if t' = t then None
+          else if FS.mem (Lab (eps, Cmp (Lt, t', t))) s.ante then Some (t, t', true)
+          else if FS.mem (Lab (eps, Cmp (Le, t', t))) s.ante then Some (t, t', false)
+          else None)
+        vs)
+    vs
 
 (** 3. The step to a state next to m. *)
 and step stack m z goals (s : Seq.t) =
@@ -532,7 +560,7 @@ and step stack m z goals (s : Seq.t) =
   add (Leave m) s @@ fun s ->
   List.find_map
     (fun u ->
-      attempt (fun () -> add (Enter (m, u)) s (enter stack u z goals)))
+      attempt (fun () -> add (Enter (m, u)) s (fun s -> enter ~smaller:(compared s) stack u z goals s)))
     (first @ others)
   |? fun () -> if !theory.modal then None else !theory.prove s
 

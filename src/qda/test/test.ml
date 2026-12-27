@@ -654,6 +654,32 @@ let () =
   List.iter (fun n -> Sys.remove (Filename.concat dir n)) ("kr.repeat" :: with_axiom @ List.map (fun n -> n ^ ".verified") with_axiom);
   Sys.remove (Filename.concat dir "kl.qda.md.verified");
   verified "link: a file not proved" [ "kc.qda.md"; "kl.qda.md" ] false;
+  (* assumptions in two files that form a cycle (F ends if G does, and the
+     other way round): discharged by a proof from the facts about the calls,
+     with n smaller on the cycle F, G, F; not if G may call F with any n
+     (kh: G calls F with n + 1, and the recursion does not end) *)
+  let ends p = "&tar == " ^ p ^ " && <0>(0 <= n) -> <#>TRUE" in
+  let step p = "&tar == " ^ p ^ " && <0>(0 <= n) && [any](<0>TRUE -> <#>TRUE) -> <#>TRUE" in
+  write "kf.repeat" "extern G(n)\n\nfn F(n)\n  0 if n <= 0 return\n  1 m = n - 1\n  2 call G(m)\n";
+  write "kf.qda.md"
+    ("program \"kf.repeat\";\nassume gEnds:\n  " ^ ends "G" ^ ";\nassert fStep:\n  " ^ step "F"
+   ^ ";\nassert fCalls:\n  &tar == F -> exists<0> e. [any](<any>TRUE -> &tar == G && <0>(0 <= n && n < @e n));\nassert fEnds by gEnds:\n  "
+   ^ ends "F" ^ ";\n");
+  write "kg.repeat" "extern F(n)\n\nfn G(n)\n  0 call F(n)\n";
+  write "kg.qda.md"
+    ("program \"kg.repeat\";\nassume fEnds:\n  " ^ ends "F" ^ ";\nassert gStep:\n  " ^ step "G"
+   ^ ";\nassert gCalls:\n  " ^ "&tar == G && <0>(0 <= n) -> exists<0> e. [any](<any>TRUE -> &tar == F && <0>(0 <= n && n <= @e n))"
+   ^ ";\nassert gEnds by fEnds:\n  " ^ ends "G" ^ ";\n");
+  write "kh.repeat" "extern F(n)\n\nfn G(n)\n  0 m = n + 1\n  1 call F(m)\n";
+  write "kh.qda.md"
+    ("program \"kh.repeat\";\nassume fEnds:\n  " ^ ends "F" ^ ";\nassert gStep:\n  " ^ step "G"
+   ^ ";\nassert gCalls:\n  &tar == G && <0>(0 <= n) -> [any](<any>TRUE -> &tar == F && <0>(0 <= n));\nassert gEnds by fEnds:\n  " ^ ends "G" ^ ";\n");
+  let cycle = [ "kf.qda.md"; "kg.qda.md"; "kh.qda.md" ] in
+  List.iter (fun n -> write_text (n ^ ".verified") (Parse.record_text (Parse.file_sum (Filename.concat dir n)))) cycle;
+  verified "link: assumptions that form a cycle, discharged with progress" [ "kf.qda.md"; "kg.qda.md" ] true;
+  verified "link: assumptions that form a cycle without progress" [ "kf.qda.md"; "kh.qda.md" ] false;
+  List.iter (fun n -> Sys.remove (Filename.concat dir n))
+    ([ "kf.repeat"; "kg.repeat"; "kh.repeat" ] @ cycle @ List.map (fun n -> n ^ ".verified") cycle);
   List.iter (fun n -> Sys.remove (Filename.concat dir n))
     ([ "kn.repeat"; "ka.repeat"; "kl.repeat"; "kc.repeat"; "kp.repeat"; "k1.repeat"; "k2.repeat"; "k3.repeat" ] @ proved
     @ List.filter_map (fun n -> if n = "kl.qda.md" then None else Some (n ^ ".verified")) proved);

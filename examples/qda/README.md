@@ -29,6 +29,12 @@ Three small programs about a bank account, each with a new concept:
 
 * `mutual/`: `mutual.qda.md` (`mutual.repeat`): mutual recursion; F and G call
   each other, and each assertion is proved with the other one at its call
+* `mutual_link/`: a mutual recursion as in `mutual/`, with F and G in files
+  of their own, `mutual_link_f.qda.md` (`mutual_link_f.repeat`) and
+  `mutual_link_g.qda.md` (`mutual_link_g.repeat`), each with the other one as
+  unknown code: each proves that its procedure ends if the other one does,
+  and `cyclist qda link` of both discharges these assumptions, which form a
+  cycle, by a proof with the progress of `n` on the cycle F, G, F
 * `pingpong/`: `pingpong.qda.md` (`pingpong.repeat`): two loops that call each
   other, with two contracts that need each other, as one assertion joined by
   `&&`
@@ -54,7 +60,7 @@ Three small programs about a bank account, each with a new concept:
   and two recursive calls
 * `reuse/`: `reuse.qda.md` (`reuse.repeat`): what follows by logic and
   arithmetic from assertions before it, without the program; contracts that
-  are joined in one assertion
+  are joined in one assertion; an assertion at every frame below (`[any*]`)
 * `cases/`: `cases.qda.md` (`cases.repeat`): contracts that cover all cases
   only together, and case distinctions that are not needed
 * `copy/`: `copy.qda.md` (`copy.repeat`): what is known about the next
@@ -222,13 +228,14 @@ program of a negative test includes the program of the example (`include`)
 and adds the changed procedure, and the procedures that lead to it, under
 new names (`_BUG`); its input file has the assertions that fail, with the
 contracts of the loops, also those that are still proved. Where unknown code
-calls the changed procedure back (`sum_wrongstep`,
-`count_compositions_noprogress`), the program is a copy, as the callback
-keeps its name. The negative tests of `modal/` are formulas that are not
-valid; their text gives the countermodels.
+calls the changed procedure back (`mutual_link_g_noprogress`,
+`sum_wrongstep`, `count_compositions_noprogress`), the program is a copy, as
+the callback keeps its name. The negative tests of `modal/` are formulas that
+are not valid; their text gives the countermodels.
 
 | File | Change |
 |---|---|
+| `basics/mutual_link/mutual_link_g_noprogress.qda.md` / `.repeat` | G calls F with `n + 1`: `gCalls` does not hold, so `cyclist qda link` with `mutual_link_f.qda.md` does not discharge `gEnds` and `fEnds` |
 | `basics/pingpong/pingpong_wrong.qda.md` | the contract of PING says that `r` does not increase, but `PING(1, r)` adds 1 |
 | `basics/twice/twice_wrong.qda.md` | two wrong assertions: `old` instead of `mid` (sorting twice is not the identity) and `mid` bound to line 0 |
 | `basics/min/min_wrong.qda.md` | `aRes` assumes `a >= b` instead of `a <= b`; `minPost` with the branches of `?:` swapped |

@@ -164,7 +164,7 @@ let theory ~hyps (s : Seq.t) : CT.theory =
   in
   let add moment (s : Seq.t) k =
     match (moment : CT.moment) with
-    | Node _ -> k s
+    | Node _ | Frame _ -> k s
     | Exists f -> ask f s k
     | Leave m -> ask_all (first_goals s m @ next_goals s) s k
     | Enter (m, u) ->

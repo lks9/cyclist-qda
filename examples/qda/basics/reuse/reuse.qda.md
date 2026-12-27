@@ -95,3 +95,16 @@ assert callServer by serverPost, positive, notNegative, ordered, both, fromZero,
 assert ownFrame by serverPost, ordered, fromZero, small:
   &tar == SERVER -> <#>(x <= 10);
 ```
+
+An assertion holds at every frame, so at every frame below one, too
+(`[any*]`): for one about a procedure, at the frames of the procedure, and
+for one that names none, at every state.
+
+```qda
+assert serverBelow by serverPost:
+  [any*](&tar == SERVER -> <#>(0 < x && 0 < y));
+assume entryBound:
+  <0>TRUE -> <0>(x < 100);
+assert entryBelow by entryBound:
+  [any*](<0>TRUE -> <0>(x < 100));
+```

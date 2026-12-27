@@ -1,0 +1,6 @@
+// G of mutual_link: G calls F, which is unknown code here.
+
+extern F(n)
+
+fn G(n)
+  0 call F(n)
