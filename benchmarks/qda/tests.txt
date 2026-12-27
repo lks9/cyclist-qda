@@ -44,7 +44,7 @@ basics/mutual_link/mutual_link_g.qda.md: gStep gCalls gEnds
 basics/pingpong/pingpong.qda.md: signs
 basics/unknown/unknown.qda.md: returned sameValue after second
 basics/nested_calls/nested_calls.qda.md: lastNote notBelowZero keepsX someLeaf allBelow
-basics/reuse/reuse.qda.md: positive notNegative both fromOne noCall nextPositive nextArith fifth lastReturn returnArith someReturn someArith boxOnce evenOdd useEven callServer ownFrame serverBelow entryBelow
+basics/reuse/reuse.qda.md: positive notNegative both fromOne noCall nextPositive nextArith fifth lastReturn returnArith someReturn someArith boxOnce evenOdd useEven callServer ownFrame smallEleven callEleven positiveBelow entryBelow
 basics/cases/cases.qda.md: range notPositive known decided
 basics/copy/copy.qda.md: copySmaller copyFromThree
 basics/drain/drain.qda.md: drainKeep drainLess

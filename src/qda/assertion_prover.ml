@@ -55,18 +55,18 @@ let from ?(below = false) known (f : form) =
 (** From now on, f can be used: the lemma [name] is Q(w) => @w f. For the calls,
     the contract => @w f is better: it is usable at frames not known to be
     reached. If f joins several contracts, each of them is used instead. *)
-let rec offer ?(by_logic = false) ?source name f =
+let rec offer ?source name f =
   let source = Option.value source ~default:name in
   match Contract_prover.joined f with
   | [] ->
       let call = "call." ^ name in
       let known = match instance_at name f (sv Lemmas.wv) with Some d -> Lemmas.register_cyclic call d | None -> false in
-      Lemmas.add_assertion ~source name f ~by_logic ~call:(if known then call else name)
+      Lemmas.add_assertion ~source name f ~call:(if known then call else name)
   | contracts ->
       List.iteri
         (fun i g ->
           let part = Printf.sprintf "%s.%d" name (i + 1) in
-          match from (fun _ _ -> [ name ]) g with Some d when Lemmas.register_cyclic part d -> offer ~by_logic ~source part g | _ -> ())
+          match from (fun _ _ -> [ name ]) g with Some d when Lemmas.register_cyclic part d -> offer ~source part g | _ -> ())
         contracts
 
 (** Q(w) => @w f by logic, from what was proved or assumed before at w. *)
@@ -77,12 +77,11 @@ let by_logic =
       List.map fst (List.filter here (Lemmas.assertions ())))
 
 (** After a proof [d] of Q(w) => @w f: f can be used from now on (its
-    lemma, contracts and parts), and => @eps f, the root form. [by_logic]:
-    [d] is a proof by logic from other assertions. *)
-let accept name (f : form) ~by_logic (d : D.t) : D.t option =
+    lemma, contracts and parts), and => @eps f, the root form. *)
+let accept name (f : form) (d : D.t) : D.t option =
   if not (Lemmas.register_cyclic name d) then None
   else (
-    offer ~by_logic name f;
+    offer name f;
     let root = Seq.mk [] [ Lab (eps, f) ] in
     step_by root K.root (fun p -> Lemmas.apply p name [ (Lemmas.wv, eps) ] (function [] -> Some [] | _ -> None)))
 

@@ -192,8 +192,8 @@ applies:
    without a procedure (`examples/qda/basics/reuse/reuse.qda.md`). An assertion that
    is true in every program needs none of it (`second` in
    `examples/qda/basics/unknown/unknown.qda.md`). In a file without a program, this is
-   all. What is proved in this step is no assumption later: what follows from
-   it, follows from the others.
+   all. What is proved in this step is used later like any other assertion
+   (also where `by` names it, but not those it was proved from).
 
    These assertions hold at every frame, so the tableau uses them at every
    state it reaches, as a modal tableau uses global assumptions: those

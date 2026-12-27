@@ -145,9 +145,8 @@ let by_program name (f : form) =
 (** f for any frame, by logic from the assertions before it or else with the
     program; then => @eps f. *)
 let prove_formula name (f : form) =
-  let logic = Assertion_prover.by_logic f in
-  match Proof_helpers.(logic |? fun () -> by_program name f) with
-  | Some d -> Assertion_prover.accept name f ~by_logic:(logic <> None) d
+  match Proof_helpers.(Assertion_prover.by_logic f |? fun () -> by_program name f) with
+  | Some d -> Assertion_prover.accept name f d
   | None -> None
 
 (** Where the proof is now, for the report of one that is stopped: the most

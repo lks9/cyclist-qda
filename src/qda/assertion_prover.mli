@@ -8,8 +8,8 @@
 val by_logic : Ast.form -> Deriv.t option
 
 (** After a proof [d] of Q(w) => @w f: f can be used from now on, and the
-    derivation of => @eps f. [by_logic]: [d] is a proof by logic. *)
-val accept : string -> Ast.form -> by_logic:bool -> Deriv.t -> Deriv.t option
+    derivation of => @eps f. *)
+val accept : string -> Ast.form -> Deriv.t -> Deriv.t option
 
 (** f is assumed: from now on it can be used, without a proof. *)
 val assume : string -> Ast.form -> unit

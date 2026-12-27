@@ -96,13 +96,23 @@ assert ownFrame by serverPost, ordered, fromZero, small:
   &tar == SERVER -> <#>(x <= 10);
 ```
 
+What follows by logic is used like any other assertion, also as the
+contract of a call.
+
+```qda
+assert smallEleven by small:
+  [any*](&tar == SERVER -> <#>(x < 11));
+assert callEleven by smallEleven:
+  &tar == MAIN -> <1>(x < 11);
+```
+
 An assertion holds at every frame, so at every frame below one, too
 (`[any*]`): for one about a procedure, at the frames of the procedure, and
 for one that names none, at every state.
 
 ```qda
-assert serverBelow by serverPost:
-  [any*](&tar == SERVER -> <#>(0 < x && 0 < y));
+assert positiveBelow by positive:
+  [any*](&tar == SERVER -> <#>(0 < x));
 assume entryBound:
   <0>TRUE -> <0>(x < 100);
 assert entryBelow by entryBound:

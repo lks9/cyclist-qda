@@ -118,14 +118,14 @@ let about_below (f : form) =
       match (Plan.pre_proc a, Plan.pre_proc ga) with Some p, Some g -> p <> g | _ -> false)
   | _ -> false
 
-let add_assertion ?source name f ~by_logic ~call =
+let add_assertion ?source name f ~call =
   let source = Option.value source ~default:name in
   let add l x = l := !l @ [ x ] in
   Hashtbl.replace source_of name source;
   Hashtbl.replace source_of call source;
   let proc = match f with Imp (a, _) -> Plan.pre_proc a | _ -> None in
   let iterations = Plan.about_iterations f in
-  if not by_logic then add all_assertions (name, proc);
+  add all_assertions (name, proc);
   Option.iter (fun b -> add all_specifications (name, b)) (Plan.body_spec_of !K.prog f);
   match (proc, f) with
   | Some p, Imp (_, psi) ->
@@ -135,4 +135,4 @@ let add_assertion ?source name f ~by_logic ~call =
       (* what says how the frame ends would hide its body *)
       let cself = about_below f || not (iterations || Symex_prover.has_dia ~ending:true psi) in
       add all_contracts { cname = call; cproc = proc; cself }
-  | _ -> if not (by_logic || iterations) then add all_contracts { cname = call; cproc = None; cself = true }
+  | _ -> if not iterations then add all_contracts { cname = call; cproc = None; cself = true }
