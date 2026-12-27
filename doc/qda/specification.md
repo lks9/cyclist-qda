@@ -40,10 +40,15 @@ program "insertion_sort.repeat";
 ```
 ````
 
-The text around the blocks and all other code blocks are ignored. The blocks
-have no comments: the text explains them. The checksum of a proved file is
-that of its `qda` blocks, so a proof stays valid if only the text changes. An
-example with much explanation is
+The text around the blocks, inline code (`` `assert a: TRUE;` ``) and all
+other code blocks are ignored, also a block of `qda` inside another code
+block, as in the example above. A block of formulas starts with
+a line ```` ```qda ```` alone, at the start of the line; one that would
+not be read, as one indented (in a list item), one with `~~~qda` or one
+with more words after `qda`, is an error. The blocks have no comments:
+the text explains them. The checksum of a proved file is that of its `qda`
+blocks, so a proof stays valid if only the text changes. An example with
+much explanation is
 [`atm.qda.md`](../../examples/qda/interactive/atm/atm.qda.md).
 
 The examples below show only the content of such a block:

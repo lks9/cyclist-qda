@@ -421,6 +421,14 @@ let () =
   fails_with "an error at its line of the file" "7:" ("Text.\n\n" ^ program ^ "```qda\nassert a TRUE;\n```\n");
   fails_with "a code block that does not end" "4:1: this code block does not end" (program ^ "```qda\nassert a: TRUE;\n");
   fails_with "a file without formulas" "1:1: no formulas" "assert a: TRUE;\n";
+  let not_read = ": this code block is not read" in
+  fails_with "an indented code block of qda" ("7:1" ^ not_read) (program ^ "\n1. An item:\n\n   ```qda\n   assert a: TRUE;\n   ```\n");
+  fails_with "a code block ~~~qda" ("4:1" ^ not_read) (program ^ "~~~qda\nassert a: TRUE;\n~~~\n");
+  fails_with "a code block of qda with more words" ("4:1" ^ not_read) (program ^ "```qda x\nassert a: TRUE;\n```\n");
+  write_text "t.qda.md" (program ^ "Text `assert a: TRUE;` and ```qda assert b: TRUE;```.\n\n````markdown\n  ```qda\n~~~qda\n````\n");
+  report
+    (match Parse.parse_input_file file with i -> i.goals = [] | exception Parse.Parse_error _ -> false)
+    "inline code and a code block of qda in another block are text" "";
   fails_with "a comment in the formulas" "5:17:" (program ^ "```qda\nassert a: TRUE; // why\n```\n");
   fails_with "a comment /* */ in the formulas" "5:11:" (program ^ "```qda\nassert a: /* why */ TRUE;\n```\n");
   fails_with "a by clause of an assumption" "5:10: an assumption has no by clause" (program ^ "```qda\nassume a by b: TRUE;\n```\n");

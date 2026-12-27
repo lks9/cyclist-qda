@@ -805,7 +805,9 @@ let split_options s =
       ```
 
     in the order of the file; the rest is explanation, also code blocks of
-    other languages. All but the formulas is blanked out, newlines kept, so
+    other languages and inline code. A code block of qda that would not be
+    read, as one indented, one with ~~~ or one with more words after qda,
+    is an error. All but the formulas is blanked out, newlines kept, so
     that the positions in messages are those of the file. *)
 let formulas f s =
   let fail line msg = raise (Parse_error (Printf.sprintf "%s:%d:1: %s" f line msg)) in
@@ -820,6 +822,16 @@ let formulas f s =
         let info = String.trim (String.sub l n (String.length l - n)) in
         match !block with
         | None ->
+            (* a fence of qda in another form: its formulas would be ignored *)
+            let ind = let k = String.length l in let rec go i = if i < k && (l.[i] = ' ' || l.[i] = '\t') then go (i + 1) else i in go 0 in
+            let rest = String.sub l ind (String.length l - ind) in
+            let run c = let k = String.length rest in let rec go i = if i < k && rest.[i] = c then go (i + 1) else i in go 0 in
+            let fc, k = if run '`' >= 3 then ('`', run '`') else ('~', run '~') in
+            (if k >= 3 then
+               let info' = String.trim (String.sub rest k (String.length rest - k)) in
+               let first = match String.split_on_char ' ' (String.map (fun c -> if c = '\t' then ' ' else c) info') with w :: _ -> w | [] -> "" in
+               if first = "qda" && (fc = '~' || not (String.contains info' '`')) && not (ind = 0 && fc = '`' && info' = "qda") then
+                 fail (i + 1) "this code block is not read: a code block of formulas starts with ```qda alone, at the start of the line");
             if n >= 3 && not (String.contains info '`') then (
               block := Some (i + 1, n, info = "qda");
               if info = "qda" then found := true);
