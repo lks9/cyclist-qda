@@ -19,18 +19,19 @@ type lemma = {
 let proved : (string, lemma) Hashtbl.t = Hashtbl.create 64
 let find name = Hashtbl.find_opt proved name
 
-let register ?(hyps = []) name seq origin =
+let register ?(hyps = []) ?root name seq origin =
   (match origin with
   | Basic d | Cyclic d ->
       if not (Seq.equal seq d.D.seq) then failwith ("register " ^ name ^ ": the derivation is of another sequent");
-      D.register_lemma name d
+      D.register_lemma ?root name d
   | Assumed -> K.assume_lemma name seq);
   (match origin with
   | Cyclic d when D.uses_program d -> Warn.report "%s: a program rule in a cyclic proof" name
   | _ -> ());
   Hashtbl.replace proved name { name; seq; origin; hyps }
 
-let register_cyclic name (d : D.t) = D.check d && (register name d.seq (Cyclic d); true)
+let register_cyclic ?root name (d : D.t) =
+  D.check d && match register ?root name d.seq (Cyclic d) with () -> true | exception D.Mismatch m -> Warn.report "%s" m; false
 
 let wv = "_w"
 let general f = Seq.mk [ mkQ (sv wv) ] [ lab (sv wv) f ]

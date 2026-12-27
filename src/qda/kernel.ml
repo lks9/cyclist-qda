@@ -65,17 +65,27 @@ module FS = Seq.FS
 let prog : program ref = ref { procs = []; externs = []; vars = []; names = [] }
 
 (** Proved sequents that may be used by [lemma]. A sequent is registered
-    only after its proof has been checked. *)
-type lemma = { lname : string; lseq : Seq.t }
+    only after its proof has been checked. [lrests]: the assumptions and
+    assertions of the input it rests on: itself for an assumption or the
+    proof of an assertion, otherwise those that the lemmas used in its proof
+    rest on. *)
+type lemma = { lname : string; lseq : Seq.t; lrests : string list }
 
 let lemmas : (string, lemma) Hashtbl.t = Hashtbl.create 64
-let register_lemma name seq = Hashtbl.replace lemmas name { lname = name; lseq = seq }
+let register_lemma name seq rests = Hashtbl.replace lemmas name { lname = name; lseq = seq; lrests = rests }
 let find_lemma name = Hashtbl.find_opt lemmas name
 let assumptions : string list ref = ref []
 
 let assume_lemma name seq =
   assumptions := !assumptions @ [ name ];
-  register_lemma name seq
+  register_lemma name seq [ name ]
+
+(** The assertion being proved, and the assumptions and assertions it names
+    (by): only lemmas that rest on these are used. None: no assertion is
+    being proved, any lemma is used. *)
+let proving : (string * string list) option ref = ref None
+
+let usable rests = match !proving with None -> true | Some (g, using) -> List.for_all (fun r -> r = g || List.mem r using) rests
 
 (* ------------------------------------------------------------------------- *)
 (* Thread pairs (Def. 4.8 of Graetz 2027)                                   *)
@@ -452,9 +462,13 @@ let mem_r ?mu ?letter (s : Seq.t) f =
 let lemma_seq name = match find_lemma name with Some l -> l.lseq | None -> fail "lemma %s is not proved" name
 
 (** A proved lemma: its sequent, without premises. An instance in another
-    sequent follows by subst and wk (Deriv.lemma). *)
+    sequent follows by subst and wk (Deriv.lemma). Only a lemma that rests on
+    what the assertion being proved names ([proving]). *)
 let lemma (s : Seq.t) name =
   if not (Seq.equal s (lemma_seq name)) then fail "lemma %s: another sequent" name;
+  (match find_lemma name with
+  | Some l when not (usable l.lrests) -> fail "lemma %s rests on %s, which the assertion does not name" name (String.concat ", " l.lrests)
+  | _ -> ());
   axiom ~kind:(Lemma name) s ("lemma " ^ name)
 
 (* ------------------------------------------------------------------------- *)
@@ -1268,7 +1282,16 @@ module Derivation = struct
     | prf -> if backlinks d = 0 then true else Proof.check prf
     | exception Mismatch _ -> false
 
-  let register_lemma name (d : t) =
+  (** What the lemmas used in d rest on. *)
+  let rests (d : t) =
+    let rec used acc d = match d.step with Rule ({ kind = Lemma n; _ }, ks) -> List.fold_left used (n :: acc) ks | Rule (_, ks) -> List.fold_left used acc ks | _ -> acc in
+    List.sort_uniq compare (List.concat_map (fun n -> match find_lemma n with Some l -> l.lrests | None -> raise (Mismatch ("lemma " ^ n ^ " is not proved"))) (used [] d))
+
+  let register_lemma ?(root = false) name (d : t) =
     if not (check d) then raise (Mismatch ("lemma " ^ name ^ " is not proved"));
-    register_lemma name d.seq
+    let rs = rests d in
+    if root then (
+      (match !proving with Some (g, _) when g = name -> () | _ -> raise (Mismatch ("lemma " ^ name ^ ": not the assertion being proved")));
+      if not (usable rs) then raise (Mismatch ("lemma " ^ name ^ " rests on " ^ String.concat ", " rs ^ ", which it does not name")));
+    register_lemma name d.seq (if root then [ name ] else rs)
 end

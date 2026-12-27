@@ -56,7 +56,7 @@ the two proving layers:
 | :--- | :--- |
 | **logical** | Fig. 1 (`id`, `wk`, `subst`, `cut`, `->L`, `->R`, `arith`, membership rules including `in-eps-L` and `prefix`, label and binder rules), abbreviation definitions, and derived rules built solely from them. |
 | **program** | The other rules of Fig. 2 (see [Program Rules](#program-rules)), including at a `repeat` (see [The `repeat` Statement](#the-repeat-statement)); `re*, arith`; and any derived rule whose derivation uses a program rule. |
-| **lemma** | A proved sequent (`Kernel.lemma`), its instances by `subst` and `wk` (`Deriv.lemma`), and the derived lemma rule built on it. |
+| **lemma** | A proved sequent (`Kernel.lemma`), its instances by `subst` and `wk` (`Deriv.lemma`), and the derived lemma rule built on it. While an assertion is proved, only a lemma that rests on what it names after `by`. |
 
 * The **cyclic prover** uses no `program` rule.
 * The **symbolic execution prover** (`Symex_prover`) uses no `lemma`
@@ -508,12 +508,15 @@ these:
   all (`program_of_texts`, also for several `program` statements and for
   the files linked); and the checksum of a file (`file_sum`: its
   formulas, its program with its includes, and the files it reads).
-* The `by` filter (`Lemmas.only`, set by `Prove.prove_goal`): the proof of
-  an assertion uses only itself and the assumptions and assertions that
-  its `by` names. The kernel does not check this, as its lemma table
-  (`Kernel.lemmas`) holds every lemma of the run; but what an assertion
-  rests on (`rests_on`, and so the hypotheses `R` and the discharge in
-  `Link`) goes by its `by`.
+* The `by` lists given to the kernel (`Kernel.proving`, set by
+  `Prove.prove_goal`): the kernel then applies only lemmas that rest on
+  the assertion being proved and the assumptions and assertions its `by`
+  names (`Kernel.lemma`), and registers its proof as resting on itself
+  only (`Derivation.register_lemma ~root`). A lemma rests on itself if it
+  is an assumption or the proof of an assertion, otherwise on what the
+  lemmas used in its proof rest on, which the kernel records. What an
+  assertion rests on (`rests_on`, and so the hypotheses `R` and the
+  discharge in `Link`) goes by its `by`.
 * `Link`: which assertion discharges which assumption (in rounds, only by
   assertions whose own assumptions are discharged), that the programs of
   all files given and read are linked, and one definition of each

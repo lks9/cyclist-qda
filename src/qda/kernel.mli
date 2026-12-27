@@ -31,7 +31,7 @@ module FS = Seq.FS
 
 val prog : Program.program ref
 
-type lemma = private { lname : string; lseq : Seq.t }
+type lemma = private { lname : string; lseq : Seq.t; lrests : string list }
 
 (** Register an assumption of the input (assume name: phi) as a lemma
     without proof: trusted, like the program and the axioms. Results are
@@ -41,6 +41,12 @@ val assume_lemma : string -> Seq.t -> unit
 val assumptions : string list ref
 
 val find_lemma : string -> lemma option
+
+(** The assertion being proved, and the assumptions and assertions it names
+    (by): [lemma] applies only a lemma that rests on these, and only the
+    proof of this assertion is registered as resting on itself. None: no
+    assertion is being proved, any lemma is applied. *)
+val proving : (string * string list) option ref
 
 val require_ante : Seq.t -> FS.elt -> string -> unit
 
@@ -274,6 +280,9 @@ module Derivation : sig
 
   (** Register the sequent of a proof as a lemma for [lemma]; raises
       [Mismatch] if [check] fails. The only way to register a proved
-      lemma. *)
-  val register_lemma : string -> t -> unit
+      lemma. It rests on what the lemmas used in the proof rest on; with
+      [root], the proof of the assertion being proved ([proving]), on
+      itself, and only if the proof rests on nothing that it does not
+      name. *)
+  val register_lemma : ?root:bool -> string -> t -> unit
 end

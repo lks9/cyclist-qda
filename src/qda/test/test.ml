@@ -57,6 +57,23 @@ let () =
       let sc = K.make_schema "bad lemma" ~conc:(Seq.mk [ d ] []) ~prems:[] K.PLeaf in
       let e = { K.no_inst with i_sf = [ ("?D0", a) ] } in
       K.apply sc e s [ K.lemma (Seq.mk [] [ a ]) "L" ]);
+  (* by: while an assertion is proved, only lemmas that rest on what it names
+     are applied; a lemma rests on the assumptions and assertions its proof
+     uses (Lb on La), the proof of an assertion on itself *)
+  K.assume_lemma "La" (Seq.mk [] [ a ]);
+  let sb = Seq.mk [ b ] [ a; b ] in
+  let proving g using f = K.proving := Some (g, using); Fun.protect ~finally:(fun () -> K.proving := None) f in
+  Deriv.register_lemma "Lb" (Deriv.lemma sb "La" ~st:[] ~lv:[]);
+  rejects "by: a lemma that the assertion does not name" (fun () -> proving "g" [] (fun () -> K.lemma (Seq.mk [] [ a ]) "La"));
+  accepts "by: a lemma that the assertion names" (fun () -> ignore (proving "g" [ "La" ] (fun () -> K.lemma (Seq.mk [] [ a ]) "La")));
+  rejects "by: a lemma whose proof uses one that the assertion does not name" (fun () -> proving "g" [ "Lb" ] (fun () -> K.lemma sb "Lb"));
+  accepts "by: a lemma whose proof uses only what the assertion names" (fun () -> ignore (proving "g" [ "La" ] (fun () -> K.lemma sb "Lb")));
+  let d = Deriv.lemma sb "La" ~st:[] ~lv:[] in
+  rejects "by: the proof of an assertion that uses what it does not name" (fun () -> proving "h" [] (fun () -> Deriv.register_lemma ~root:true "h" d));
+  rejects "by: the proof of another assertion than the one being proved" (fun () -> proving "g" [ "La" ] (fun () -> Deriv.register_lemma ~root:true "h" d));
+  accepts "by: the proof of an assertion rests on itself" (fun () ->
+      proving "g" [ "La" ] (fun () -> Deriv.register_lemma ~root:true "g" d);
+      match K.find_lemma "g" with Some l when l.lrests = [ "g" ] -> () | _ -> K.fail "g does not rest on itself only");
 
   (* derivations of schemas *)
   (* Q-var holds for a variable only: in a schema, on an eigenvariable of a

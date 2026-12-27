@@ -194,10 +194,11 @@ let prove_goal ?steps ?timeout (g : Parse.goal) =
   Symex_prover.assertion := g.gname;
   Symex_prover.current := None;
   Lemmas.only := Some (g.gname :: g.gusing);
+  Kernel.proving := Some (g.gname, g.gusing);
   let t0 = Unix.gettimeofday () and s0 = !Smt.steps_count and r0 = !Smt.rlimit_used in
   let o =
     Fun.protect
-      ~finally:(fun () -> Lemmas.only := None)
+      ~finally:(fun () -> Lemmas.only := None; Kernel.proving := None)
       (fun () ->
         match Smt.with_budget ?secs:timeout steps (fun () -> prove_formula g.gname g.gform) with
         | Some d -> Proved d

@@ -69,6 +69,14 @@ let rec offer ?source name f =
           match from (fun _ _ -> [ name ]) g with Some d when Lemmas.register_cyclic part d -> offer ~source part g | _ -> ())
         contracts
 
+(* The lemmas that [offer] derives rest on the assertion alone: they are
+   derived with only it visible, whatever the proof that offers it names. *)
+let offer_alone name f =
+  let only = !Lemmas.only and proving = !Kernel.proving in
+  Lemmas.only := Some [ name ];
+  Kernel.proving := Some (name, []);
+  Fun.protect ~finally:(fun () -> Lemmas.only := only; Kernel.proving := proving) (fun () -> offer name f)
+
 (** Q(w) => @w f by logic, from what was proved or assumed before at w. *)
 let by_logic =
   from ~below:true (fun m s ->
@@ -79,12 +87,12 @@ let by_logic =
 (** After a proof [d] of Q(w) => @w f: f can be used from now on (its
     lemma, contracts and parts), and => @eps f, the root form. *)
 let accept name (f : form) (d : D.t) : D.t option =
-  if not (Lemmas.register_cyclic name d) then None
+  if not (Lemmas.register_cyclic ~root:true name d) then None
   else (
-    offer name f;
+    offer_alone name f;
     let root = Seq.mk [] [ Lab (eps, f) ] in
     step_by root K.root (fun p -> Lemmas.apply p name [ (Lemmas.wv, eps) ] (function [] -> Some [] | _ -> None)))
 
 let assume name (f : form) =
   Lemmas.register name (Lemmas.general f) Assumed;
-  offer name f
+  offer_alone name f
