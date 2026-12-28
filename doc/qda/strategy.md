@@ -189,9 +189,9 @@ applies:
 
 1. **Logic:** by the [tableau](#the-tableau-cyclic_tableau) without the
    program, from what was proved or assumed before for the same procedure, or
-   without a procedure (`examples/qda/basics/reuse/reuse.qda.md`). An assertion that
+   without a procedure (`examples/qda/features/reuse/reuse.qda.md`). An assertion that
    is true in every program needs none of it (`second` in
-   `examples/qda/basics/unknown/unknown.qda.md`). In a file without a program, this is
+   `examples/qda/features/unknown/unknown.qda.md`). In a file without a program, this is
    all. What is proved in this step is used later like any other assertion
    (also where `by` names it, but not those it was proved from).
 
@@ -202,7 +202,7 @@ applies:
    their antecedent decides nothing, and they would only cost case
    distinctions). This gives `[any*] P` from `P`, and the cycle of a
    recursion through unknown code from facts about one call each
-   (`examples/qda/basics/mutual_link/`, by `cyclist qda link`).
+   (`examples/qda/modularity/mutual_link/`, by `cyclist qda link`).
 
    If no step of the tableau proves a sequent, the values at the states known
    may be enough: `0 <= x` follows from `0 < x` after the same call, and
@@ -220,12 +220,12 @@ applies:
 If one fails, the next one is tried; 3 and 4 exclude each other. What holds in
 all iterations or nested calls (`[$*.0] I`, `[3*.0] I`) is not a contract for
 2, but that some of them reaches a state (`<3*.1> p`) is: this needs a value
-that gets smaller (`examples/qda/basics/nested_calls/nested_calls.qda.md`). A variant
+that gets smaller (`examples/qda/features/nested_calls/nested_calls.qda.md`). A variant
 assertion is about one iteration or call, so it goes from 1 to 3 directly.
 
 A proved assertion `&tar == F && ... -> ...` is then assumed at the frames of `F`,
 and so is one that is assumed or read from another file
-(`examples/qda/basics/drain/drain_end.qda.md`):
+(`examples/qda/features/drain/drain_end.qda.md`):
 
 * A **contract** is a hypothesis of the basic dependent assertions at the calls
   of `F`.
@@ -252,7 +252,7 @@ Before handing a sequent to `Symex_prover`:
    iteration or recursive call) is added as one hypothesis
    `@x forall[any*] r. @r psi[r/z]`. It is derived by `forall-R` with a fresh
    `r in x.(any*)` and the contract at `r` (as `[•*]` before the contract of
-   `print` in (3) of Grätz 2025; `examples/qda/basics/foo/foo.qda.md`).
+   `print` in (3) of Grätz 2025; `examples/qda/simple_programs/foo/foo.qda.md`).
    `Symex_prover` instantiates it at the frames of the callee that it reaches
    (see [Frames Below a Frame](#frames-below-a-frame-any)), so the call sites
    need not be known in advance. At `x` itself, only what does not say how the
@@ -409,7 +409,7 @@ assert both:
   (&tar == PING && <0>pre -> psi) && (&tar == PONG && <0>pre' -> psi');
 ```
 
-(`examples/qda/basics/pingpong/pingpong.qda.md`; with `||`:
+(`examples/qda/features/pingpong/pingpong.qda.md`; with `||`:
 `examples/qda/arith/lex_loops/lex_loops.qda.md`).
 
 Such a group is not needed if one contract is enough, as the other procedures are
@@ -486,7 +486,7 @@ the `R_j` hold. So for each `R_j`, the next frame `y` is *any* frame in
 `m.(any*)` that is a frame of `G_j` with `pre_j` and `c_j`. What `c_j` says about
 `t < @e t` answers the question whether `t` is smaller at `y`. The contract of
 `G_j` at `y` is proved by a link or a new node as above, or it is a contract
-proved before (`examples/qda/callbacks/fold/sum.qda.md`).
+proved before (`examples/qda/modularity/array_sum/sum.qda.md`).
 
 * A procedure with a body specification that is on a cycle with the contract to
   be proved gets the contract `&tar == F && <0>pre -> psi`, if none is proved yet.
@@ -501,15 +501,16 @@ proved contracts), there is only the first node, without links: by `->R`, the
 specification and `->L`, each `R_j` at `w` follows by `exists-alpha-R` with
 the witness `w.0` (`Q(w.0)` by a basic dependent assertion, rule `frame`),
 `[alpha]R` with a fresh frame `sigma` in `w.(any*)`, and the contract of `G_j`
-at `sigma` (`childrenPost` in `examples/qda/callbacks/tree_count/tree_count.qda.md`).
+at `sigma` (`childrenPost` in `examples/qda/modularity/tree_count/tree_count.qda.md`).
 
 #### Callbacks by a Path
 
 For unknown code (`extern F`), `R_j` may use a relation `alpha` other than
 `any*`, such as `[1.$*.1](&tar == G_j && <0>pre_j -> psi_j)`: the calls of
 `G_j` by a library procedure through its loop
-(`examples/qda/callbacks/fold_range/fold_range.qda.md`: line 1, the iterations of the
-loop, its line 1), as a client sees the library (`count_compositions.qda.md`).
+(`examples/qda/modularity/count_compositions/fold_range.qda.md`: line 1,
+the iterations of the loop, its line 1), as a client sees the library
+(`count_compositions.qda.md`).
 
 * The next frame is then any `sigma in y.alpha` of `G_j`, and this membership
   stays an atom (it is not decomposed).
@@ -525,8 +526,9 @@ loop, its line 1), as a client sees the library (`count_compositions.qda.md`).
 A box conjunct `[alpha] phi` in the antecedent of an assertion
 `&tar == F && <0>pre && ... -> psi` about a procedure with a body (e.g.,
 `[$*.1](\StepPre(i, n) -> \StepPost(acc))` of `loopPost` in
-`examples/qda/callbacks/fold_range/fold_range.qda.md`) is part of `F`'s precondition: it
-is in each node and in the contracts assumed at the calls.
+`examples/qda/modularity/count_compositions/fold_range.qda.md`) is part of
+`F`'s precondition: it is in each node and in the contracts assumed at the
+calls.
 
 Where such a hypothesis is applied at a frame `y` below a frame `w` with the
 same box, `@y [beta] phi` follows from `@w [alpha] phi` if `y` is a word below
@@ -543,7 +545,7 @@ In the cyclic prover, such a goal stays whole for `Symex_prover`.
 
 A contract of a loop that needs such a hypothesis states it itself, with the path
 from its own frame: `[1.$*.1.$*.1]` at `SORT` is `[$*.1.$*.1]` at `LOOP` and
-`[$*.1]` at `INSERT` (`examples/qda/sorting/sort_api/insertion_sort.qda.md`).
+`[$*.1]` at `INSERT` (`examples/qda/modularity/sort_api/insertion_sort.qda.md`).
 
 ### Frames Below a Frame (`[any*]`)
 
@@ -618,7 +620,7 @@ step:
    executed instead. If no antecedent follows, but one of them must
    hold (`x < 0` in one contract, `0 <= x` in another one), these are the cases,
    as few as possible (any such choice). This is one question to Z3, and it
-   comes last (`examples/qda/basics/cases/cases.qda.md`).
+   comes last (`examples/qda/features/cases/cases.qda.md`).
 4. **Frame well-formedness:** Derives `Q(tau)` from `@tau &tar == G` via
    `tar-Q`. A known state without a child (a return state or a line that is
    not a call) is no frame: `@tau &tar != G` for each `G` it is compared

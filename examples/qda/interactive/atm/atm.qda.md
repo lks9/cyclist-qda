@@ -1,8 +1,7 @@
 # The Security of the Cash Machine
 
 The security of the cash machine ([`atm.repeat`](atm.repeat)): what the
-bank, the owner of the machine and the customer must be able to rely on. Not
-verified yet.
+bank, the owner of the machine and the customer must be able to rely on.
 
 Every iteration of `ATM` serves one customer and is a frame of `ATM`. So each
 assertion holds for every customer, and nothing in it can be left over from

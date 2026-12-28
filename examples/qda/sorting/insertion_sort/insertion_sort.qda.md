@@ -1,7 +1,7 @@
 # Insertion Sort
 
-Insertion sort with dependent assertions: contr `SORT` and the assertions of
-Graetz 2027.
+Insertion sort with dependent assertions, as in Graetz 2027: the contract of
+`SORT` (`sortPost`), proved from the contracts of its loops.
 
 Every assertion is a QDA formula; `define` introduces abbreviations. The loops
 `LOOP` and `INSERT` have contracts; the variants are read off the exit

@@ -347,7 +347,7 @@ Termination usually requires no manual variant:
 An input file may declare predicates, abbreviations without a definition, and
 trusted assumptions about them and about unknown code (`extern` procedures;
 see [repeat.md](repeat.md#unknown-code-extern)). The interface
-`examples/qda/sorting/sort_api/sort_api.qda.md` of a sort `SORT(a, len)`
+`examples/qda/modularity/sort_api/sort_api.qda.md` of a sort `SORT(a, len)`
 by an order `\Ord` of which only two assumptions are known, and by a
 comparison `CMP(a, i, j, c)` of the caller (both `extern` in its program):
 
@@ -413,21 +413,20 @@ options --proof-steps 220000 --unroll 5;
 
 File-level options are included in the file's verification checksum and are
 printed in the output (`options: ...`). See
-`examples/qda/sorting/sort_api/wrong_cmp_spec.qda.md`. A file may also give
-`--jobs`. A word `$NAME` is the value of the environment variable `NAME`
-(nothing if it is not set; no shell is run): `options $QDA_PARALLEL;`
+`examples/qda/modularity/sort_api/negatives/wrongcmp_spec.qda.md`. A file may
+also give `--jobs`. A word `$NAME` is the value of the environment variable
+`NAME` (nothing if it is not set; no shell is run): `options $QDA_PARALLEL;`
 in `examples/qda/interactive/atm/atm.qda.md` proves its assertions in parallel
-when the test suite sets `QDA_PARALLEL="--jobs N"`, and one by one
-otherwise.
+when the test suite sets `QDA_PARALLEL="--jobs N"`, and one by one otherwise.
 
 ---
 
 ## Modular Verification (`use_proved`)
 
 Specifications proved in another `.qda.md` file can be imported and
-instantiated (`examples/qda/sorting/sort_api/ascending.qda.md` reads the
-interface `sort_api.qda.md`, `examples/qda/callbacks/fold/sum.qda.md` reads
-the library `fold.qda.md`):
+instantiated (`examples/qda/modularity/sort_api/ascending.qda.md` reads the
+interface `sort_api.qda.md`, `examples/qda/modularity/array_sum/sum.qda.md`
+reads the library `fold.qda.md`):
 
 ```qda
 program "ascending.repeat";
@@ -471,8 +470,8 @@ proves (see the
   about it by `assert NAME;`).
 * **Single-load restriction:** Each file is read at most once per input
   file. Reaching the same file twice—via a cycle or by two ways—is an error
-  (`examples/qda/callbacks/fold/sum_twice.qda.md` reads `sum.qda.md`, which reads
-  `fold.qda.md`).
+  (`examples/qda/modularity/array_sum/sum_twice.qda.md` reads `sum.qda.md`,
+  which reads `fold.qda.md`).
 * **Checksum verification:** Every imported file must be verified (tracked by
   its `.verified` record of the trust version and the checksum; see
   [cli.md](cli.md#when-a-proof-fails)). The final verdict lists any
@@ -605,19 +604,20 @@ assume childrenBody:
 * **Procedures with a body:** When stated for a procedure with a concrete
   body, the body specification is proved from its code and then used
   in place of the code; it comes first in the file. See
-  `examples/qda/callbacks/tree_count/`, and
-  `examples/qda/callbacks/fold/sum.qda.md` and
-  `examples/qda/callbacks/fold/fold.qda.md` for a library procedure that
+  `examples/qda/modularity/tree_count/`, and
+  `examples/qda/modularity/array_sum/sum.qda.md` and
+  `examples/qda/modularity/array_sum/fold.qda.md` for a library procedure that
   calls back a procedure of the program.
 * **Path-specific callbacks:** A hypothesis may restrict callbacks to a
   specific path, `[alpha](&tar == G && <0>pre -> psi)`—for example,
   `[1.$*.1]` for calls to `STEP` across the loop of the library procedure
-  `FOLD_RANGE` (`examples/qda/callbacks/fold_range/fold_range.qda.md`), or
+  `FOLD_RANGE`
+  (`examples/qda/modularity/count_compositions/fold_range.qda.md`), or
   `[1.$*.1.$*.1]` for the calls of `CMP` in `insertion_sort.qda.md` (see the
   walk-through above), or `[(2 | 4)*.1.4.$*.1.0]` for those of the
   recursive `QSORT` in `quicksort.qda.md`. For unknown code (`FOLD_RANGE` in
-  `examples/qda/callbacks/fold_range/count_compositions.qda.md`, which reads the
-  library), this serves as a body specification for those calls, and `STEP`
+  `examples/qda/modularity/count_compositions/count_compositions.qda.md`,
+  which reads the library), this serves as a body specification for those calls, and `STEP`
   may call `FOLD_RANGE` back: a recursion through the library, with progress
   established by a contract of the library about the same calls (`rangeBound`;
   see [strategy.md](strategy.md#callbacks-by-a-path)).

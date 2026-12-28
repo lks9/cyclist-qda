@@ -1,4 +1,0 @@
-// One body of A: A sets x to 1.
-
-fn A(x)
-  0 x = 1

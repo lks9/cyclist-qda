@@ -634,8 +634,8 @@ let () =
   | Error m -> report true "link: a file read about other code" ("rejected (" ^ m ^ ")")
   | Ok _ -> report false "link: a file read about other code" "accepted");
   verified "link: a code file given" [ "kc.qda.md"; "kl.repeat" ] false;
-  (* two files read about two bodies of A (examples/qda/callbacks/two_bodies/):
-     the client is not linked *)
+  (* two bodies of A: neither the two files nor a client that reads both
+     are linked *)
   write "ku1.repeat" "fn A(x)\n  0 x = 1\n";
   write "ku2.repeat" "fn A(x)\n  0 x = 2\n";
   write "kuc.repeat" "extern A(x)\n\nfn M(y)\n  0 call A(ref y)\n";
@@ -645,6 +645,9 @@ let () =
     "program \"kuc.repeat\";\nuse_proved \"ku1.qda.md\";\nuse_proved \"ku2.qda.md\";\nassert setThree by setOne, setTwo:\n  &tar == A -> <#>(x == 3);\n";
   let two_bodies = [ "ku1.qda.md"; "ku2.qda.md"; "kuc.qda.md" ] in
   List.iter (fun n -> write_text (n ^ ".verified") (Parse.record_text (Parse.file_sum (Filename.concat dir n)))) two_bodies;
+  (match linked [ "ku1.qda.md"; "ku2.qda.md" ] with
+  | Error m -> report true "link: two files with two bodies of a procedure" ("rejected (" ^ m ^ ")")
+  | Ok _ -> report false "link: two files with two bodies of a procedure" "accepted");
   (match linked [ "kuc.qda.md" ] with
   | Error m -> report true "link: files read about two bodies of a procedure" ("rejected (" ^ m ^ ")")
   | Ok _ -> report false "link: files read about two bodies of a procedure" "accepted");

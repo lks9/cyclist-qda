@@ -1,0 +1,22 @@
+// NEGATIVE TEST: B_BUG does not decrease m (m = m + 0): with n = 1 at
+// every iteration, B_BUG repeats without end.
+// Two loops that call each other. In each iteration n decreases for the call,
+// then m decreases and n gets any value.
+
+include "../lex_loops.repeat";
+
+fn A_BUG(m, n)
+  0 if m <= 0 || n <= 0 return
+  1 n = n - 1
+  2 call B_BUG(m, n)
+  3 m = m - 1
+  4 n = rand
+  $ repeat
+
+fn B_BUG(m, n)
+  0 if m <= 0 || n <= 0 return
+  1 n = n - 1
+  2 call A_BUG(m, n)
+  3 m = m + 0
+  4 n = rand
+  $ repeat

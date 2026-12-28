@@ -1,0 +1,23 @@
+// NEGATIVE TEST: the inner call of ACKN_BUG has n + 1 instead of n - 1, so
+// it keeps m and increases n: the recursion does not end for 0 < m.
+// Ackermann's function. The only conditional is "if c return", so the
+// case m > 0 is the procedure ACKN; ACK and ACKN call each other. The
+// recursion terminates by the lexicographic order on (m, n): every call
+// from ACKN decreases m, or keeps m and decreases n; the call from ACK to
+// ACKN keeps both.
+
+include "../ackermann.repeat";
+
+fn ACK_BUG(m, n, r)
+  0 r = n + 1
+  1 if m <= 0 return
+  2 call ACKN_BUG(m, n, ref r)
+
+fn ACKN_BUG(m, n, r)
+  0 k = m - 1
+  1 j = 1
+  2 call ACK_BUG(k, j, ref r)
+  3 if n <= 0 return
+  4 j = n + 1
+  5 call ACK_BUG(m, j, ref t)
+  6 call ACK_BUG(k, t, ref r)

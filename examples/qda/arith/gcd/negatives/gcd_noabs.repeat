@@ -1,0 +1,6 @@
+// NEGATIVE: gcd_mod.repeat without abs: a negative a stays negative.
+
+include "../gcd_mod.repeat";
+
+fn GCD_BUG(a, b)
+  0 call EUCLID(ref a, ref b)

@@ -1,0 +1,49 @@
+// Quicksort (Lomuto partitioning, as in ../../sorting/quick/quick.repeat)
+// by an external comparison CMP(a, i, j, ref c), for the interface of
+// sort_api.repeat. The pivot a[h] stays in place while PLOOP runs, so
+// STEP compares it with a[j] by CMP(a, h, j, ref c); piv is its value,
+// which only occurs in the contracts.
+
+extern CMP(a, i, j, c)
+
+fn SORT(a, len)
+  0 if len <= 1 return
+  1 lo = 0
+  2 call QSORT(ref a, lo, len)
+
+fn QSORT(a, lo, hi)
+  0 if hi <= lo + 1 return
+  1 call PART(ref a, lo, hi, ref p)
+  2 call QSORT(ref a, lo, p)
+  3 q = p + 1
+  4 call QSORT(ref a, q, hi)
+
+fn PART(a, lo, hi, p)
+  0 h = hi - 1
+  1 piv = a[h]
+  2 i = lo
+  3 j = lo
+  4 call PLOOP(ref a, h, ref i, j, piv, lo)
+  5 call SWAP(ref a, i, h, lo, hi)
+  6 p = i
+
+// swaps a[x] and a[y]; lo and hi only occur in its contract
+fn SWAP(a, x, y, lo, hi)
+  0 val = a[x]
+  1 a[x] = a[y]
+  2 a[y] = val
+
+fn PLOOP(a, h, i, j, piv, lo)
+  0 if h <= j return
+  1 call STEP(ref a, ref i, j, piv, lo, h)
+  2 j = j + 1
+  $ repeat
+
+// moves a[j] to the front if it is below the pivot a[h]
+fn STEP(a, i, j, piv, lo, h)
+  0 call CMP(a, h, j, ref c)
+  1 if c == 1 return
+  2 val = a[i]
+  3 a[i] = a[j]
+  4 a[j] = val
+  5 i = i + 1
