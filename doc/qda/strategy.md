@@ -10,7 +10,7 @@ References refer to [README.md](README.md#references).
 * [A Worked Example: `isqrt.qda.md`](#a-worked-example-isqrtqdamd)
 * [The Order of the Attempts (`Prove`)](#the-order-of-the-attempts-prove)
 * [Reading Program & Assertions (`Plan`)](#reading-program--assertions-plan)
-* [The Tableau (`Cyclic_tableau`)](#the-tableau-cyclic_tableau)
+* [The Cyclic Tableau (`Modal_prover`)](#the-cyclic-tableau-modal_prover)
   * [The Program as a Theory](#the-program-as-a-theory)
   * [Invariants](#invariants)
 * [Contracts](#contracts)
@@ -46,7 +46,7 @@ The cyclic prover consists of these modules, each using only those above it:
 | :--- | :--- |
 | `Proof_helpers` | Small steps of derivations, without a search. |
 | `Lemmas` | Keeps what is proved or assumed, and what each assertion is used for. |
-| `Cyclic_tableau` | The [tableau](#the-tableau-cyclic_tableau); makes all cycles. |
+| `Modal_prover` | The [cyclic tableau](#the-cyclic-tableau-modal_prover) for the modal part; makes all cycles; `Iteration_prover`, `Contract_prover` and `Assertion_prover` are built on it. |
 | `Basic_assertions` | Asks `Symex_prover`: proves a [basic dependent assertion](#preparing-a-leaf-for-symex_prover) as a lemma. |
 | `Iteration_prover` | The program as the theory of the tableau, for assertions about iterations, such as [invariants](#invariants). |
 | `Contract_prover` | The program as the theory of the tableau, for [contracts](#contracts). |
@@ -187,7 +187,7 @@ assumptions and assertions it names; with `--jobs`, several at a time, each in
 a process of its own. An assertion is proved by the first of these that
 applies:
 
-1. **Logic:** by the [tableau](#the-tableau-cyclic_tableau) without the
+1. **Logic:** by the [tableau](#the-cyclic-tableau-modal_prover) without the
    program, from what was proved or assumed before for the same procedure, or
    without a procedure (`examples/qda/features/reuse/reuse.qda.md`). An assertion that
    is true in every program needs none of it (`second` in
@@ -213,7 +213,7 @@ applies:
    or of one with a [body specification](#body-specifications--callbacks): as
    in [Contracts](#contracts).
 3. **An assertion about iterations** of a loop or nested calls (a path with
-   `*`): by the [tableau](#the-tableau-cyclic_tableau) with the program as its
+   `*`): by the [tableau](#the-cyclic-tableau-modal_prover) with the program as its
    [theory](#the-program-as-a-theory).
 4. **Any other assertion**: by one question to `Symex_prover`.
 
@@ -303,13 +303,13 @@ plan only makes a proof fail.
 
 ---
 
-## The Tableau (`Cyclic_tableau`)
+## The Cyclic Tableau (`Modal_prover`)
 
 A tableau for the modal part of QDA, the modalities over paths and named
 states: a modality is unfolded letter by letter, from a state to the next one,
 until a sequent is reached again. It knows nothing about programs. Without a
 program, it proves the formulas in `examples/qda/modal/`. The comment at the
-top of `cyclic_tableau.ml` explains each step, and why nothing is lost by it.
+top of `modal_prover.ml` explains each step, and why nothing is lost by it.
 
 1. **Split:** A formula about the current state `m` is split by its first letter:
    `[a*]p` is `p` and `[a][a*]p`. What says that there is a state (`<a>p`,
@@ -368,7 +368,7 @@ state what holds at its return:
 ## Contracts
 
 A contract of a loop or a recursive procedure is proved by the
-[tableau](#the-tableau-cyclic_tableau), too, with the same nodes and links. A
+[tableau](#the-cyclic-tableau-modal_prover), too, with the same nodes and links. A
 `repeat` is a call. The theory (`Contract_prover`) chooses the calls, and says
 which values get smaller on the way to them: a link is allowed if a value gets
 smaller, as for an invariant if a way gets shorter.
@@ -457,7 +457,7 @@ between. `exists<0> e.` after the arrow names the entry of `G` itself.
 ### Diamonds Over Iterations
 
 * **Box consequent** (`[$*.0] chi`): an invariant, proved by the
-  [tableau](#the-tableau-cyclic_tableau).
+  [tableau](#the-cyclic-tableau-modal_prover).
 * **Diamond consequent** (`<$*.1.2> chi`: some iteration reaches a state,
   `examples/qda/interactive/phone/phone.qda.md`): a contract like any other. The
   contract assumed at the call `u.$` provides `<$*.1.2> chi` at `u.$`, and the

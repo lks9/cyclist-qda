@@ -1,7 +1,6 @@
 (** Contracts of loops and recursive procedures, also of those with a body
-    specification: the tableau ([Cyclic_tableau]), with the program as its
-    theory. The cycles are over the calls (a repeat is one): a value gets
-    smaller. *)
+    specification: the tableau ([Modal_prover]), with the program as its theory.
+    The cycles are over the calls (a repeat is one): a value gets smaller. *)
 
 val edges : (int * int) list ref
 (** The calls that unknown code can make, by the body specifications of the file

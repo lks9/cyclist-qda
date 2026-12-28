@@ -114,7 +114,7 @@ valid.
 | `Plan` | Reads off the program its calls and exit conditions, and off the assertions their variants and body specifications. |
 | `Proof_helpers` | Small steps of derivations in the cyclic prover. |
 | `Lemmas` | What is proved or assumed, and what each assertion is used for. |
-| `Cyclic_tableau` | Tableau for the modal part of QDA (modalities over paths, named states); makes all cycles. A program is its theory, given by `Iteration_prover` and `Contract_prover`. |
+| `Modal_prover` | The cyclic tableau for the modal part of QDA (modalities over paths, named states); makes all cycles. A program is its theory, given by `Iteration_prover` and `Contract_prover`. |
 | `Basic_assertions` | Basic dependent assertions: chooses formulas and contracts for `Symex_prover`. |
 | `Iteration_prover` | Proves invariants and other assertions about iterations or nested calls. |
 | `Contract_prover` | Proves contracts of loops and recursive procedures. |

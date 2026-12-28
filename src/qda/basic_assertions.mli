@@ -44,7 +44,7 @@ val known_state :
   Deriv.t option
 (** Adds Q(x): by the states below, or else by a question. *)
 
-val values : Cyclic_tableau.theory
+val values : Modal_prover.theory
 (** The theory of the tableau without the program: only the values at the states
     known ([Symex_prover.at_known_states]). *)
 

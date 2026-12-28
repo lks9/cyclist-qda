@@ -1,8 +1,8 @@
 (** The proof steps for an assertion, without a search of their own: its proof
-    by logic from the assertions before it ([Cyclic_tableau] without the
-    program), and what makes a proved or assumed assertion usable (its contract
-    instances and parts, and the root form). Which attempt comes when is decided
-    by [Prove] (doc/qda/strategy.md). *)
+    by logic from the assertions before it ([Modal_prover] without the program),
+    and what makes a proved or assumed assertion usable (its contract instances
+    and parts, and the root form). Which attempt comes when is decided by
+    [Prove] (doc/qda/strategy.md). *)
 
 val by_logic : Ast.form -> Deriv.t option
 (** Q(w) => \@w f by logic, from what was proved or assumed before at w. *)

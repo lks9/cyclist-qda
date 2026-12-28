@@ -1,6 +1,9 @@
-(** A tableau for the modal part of QDA: the modalities over paths, with stars,
-    and named states. It makes all cycles of a proof. It knows nothing about
-    programs: this is left to a theory. *)
+(** The cyclic tableau for the modal part of QDA: the modalities over paths,
+    with stars, and named states. It makes all cycles of every proof. It knows
+    nothing about programs: this is left to a theory. The other provers are
+    built on it: [Iteration_prover] and [Contract_prover] are this tableau with
+    the program as its theory, and [Assertion_prover] uses it without the
+    program ([Basic_assertions.values]). *)
 
 open Ast
 

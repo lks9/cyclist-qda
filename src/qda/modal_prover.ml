@@ -1,7 +1,8 @@
-(* A tableau for the modal part of QDA, the modalities over paths and named
-   states: the modalities are unfolded letter by letter, from state to state,
-   until a node is reached again. All cycles of a proof are made here.
-   Nothing is known here about programs: this is left to a theory (5.).
+(* The cyclic tableau for the modal part of QDA, the modalities over paths and
+   named states: the modalities are unfolded letter by letter, from state to
+   state, until a node is reached again. All cycles of every proof are made
+   here, also for the provers built on it (see modal_prover.mli). Nothing is
+   known here about programs: this is left to a theory (5.).
 
    A node has a current state m, a variable. It contains
    - formulas about m;

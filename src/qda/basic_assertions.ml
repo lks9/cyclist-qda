@@ -412,8 +412,8 @@ let known_state ?hyps (x : st) (s : Seq.t) k =
     match
       List.find_opt
         (fun (t : st) ->
-          t.base = x.base && Cyclic_tableau.is_prefix x.path t.path)
-        (Cyclic_tableau.known s)
+          t.base = x.base && Modal_prover.is_prefix x.path t.path)
+        (Modal_prover.known s)
     with
     | Some t -> all s (K.prefix s t x) k
     | None ->
@@ -422,7 +422,7 @@ let known_state ?hyps (x : st) (s : Seq.t) k =
           k
 
 (** The theory of values: for logic without the program. *)
-let values : Cyclic_tableau.theory =
+let values : Modal_prover.theory =
   {
     owns = (fun _ -> false);
     add = (fun _ s k -> k s);

@@ -46,17 +46,17 @@ let from ?(below = false) known (f : form) =
   in
   let add moment s k =
     match moment with
-    | Cyclic_tableau.Node (m, _) when below && m <> w ->
+    | Modal_prover.Node (m, _) when below && m <> w ->
         Lemmas.add_hypotheses s
           (at m (List.filter (fun n -> not (about_proc n)) (known m s)))
           k
-    | Cyclic_tableau.Frame m when below && m <> w && K.tar_of s m <> None ->
+    | Modal_prover.Frame m when below && m <> w && K.tar_of s m <> None ->
         Lemmas.add_hypotheses s (at m (List.filter about_proc (known m s))) k
     | _ -> k s
   in
   let theory = { Basic_assertions.values with add } in
   let prove (s : Seq.t) =
-    Lemmas.add_hypotheses s (at w (known w s)) (Cyclic_tableau.prover theory w)
+    Lemmas.add_hypotheses s (at w (known w s)) (Modal_prover.prover theory w)
   in
   match f with
   | Imp _ ->

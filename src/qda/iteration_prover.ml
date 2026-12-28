@@ -1,7 +1,7 @@
 (* Assertions about iterations (see iteration_prover.mli): the program as the theory
    of the tableau.
 
-   [Cyclic_tableau] only knows modal logic. What it needs to know about the
+   [Modal_prover] only knows modal logic. What it needs to know about the
    program is chosen here, and each question is a basic dependent assertion:
 
    - before the step from m: does the goal hold at the next place of z? For z
@@ -23,7 +23,7 @@ open Proof_helpers
 module K = Derived
 module D = Deriv
 module FS = Seq.FS
-module CT = Cyclic_tableau
+module MP = Modal_prover
 
 let tr fmt = trace_as "iterations" fmt
 
@@ -126,7 +126,7 @@ let goal_about (s : Seq.t) z =
   let forms side =
     List.filter_map (function
       | Lab (t, g) as f
-        when about_z f && f <> mkQ z && not (CT.has_goal ~owns side g) ->
+        when about_z f && f <> mkQ z && not (MP.has_goal ~owns side g) ->
           Some (At (t, g))
       | _ -> None)
   in
@@ -161,10 +161,10 @@ let first_goals (s : Seq.t) m =
     (function
       | Lab (t, g)
         when t <> m
-             && List.mem t (CT.known s)
-             && t.base = m.base && CT.under s m t && CT.has_goal ~owns R g ->
+             && List.mem t (MP.known s)
+             && t.base = m.base && MP.under s m t && MP.has_goal ~owns R g ->
           let g = go g in
-          if CT.has_goal ~owns R g then None else Some (norm_sf (Lab (t, g)))
+          if MP.has_goal ~owns R g then None else Some (norm_sf (Lab (t, g)))
       | _ -> None)
     (Seq.succ s)
 
@@ -173,14 +173,14 @@ let next_goals (s : Seq.t) =
   let source (x : st) =
     List.find_map
       (fun (y, t, r) -> match r with RStar _ when y = x -> Some t | _ -> None)
-      (CT.positions s)
+      (MP.positions s)
   in
   let rec place (t : st) =
     match source { t with path = [] } with
     | Some t' -> place (st_append t' t.path)
     | None -> t
   in
-  let known = CT.known s in
+  let known = MP.known s in
   (* t.w, if this state exists: t is known *)
   let rec split (t : st) w =
     if List.mem t known then Some (t, w)
@@ -199,7 +199,7 @@ let next_goals (s : Seq.t) =
                   let at t = subst_form ~st:[ (v, t) ] g in
                   if w = [] then norm_sf (Lab (t, at t))
                   else
-                    let x = CT.fresh "n" in
+                    let x = MP.fresh "n" in
                     let r =
                       List.fold_right
                         (fun l r ->
@@ -209,14 +209,14 @@ let next_goals (s : Seq.t) =
                     norm_sf (Lab (t, AllB (r, x, at (sv x)))))
                 (split (place t) []))
       | _ -> None)
-    (CT.positions s)
+    (MP.positions s)
 
 (* ------------------------------------------------------------------------- *)
 (* The theory                                                                *)
 (* ------------------------------------------------------------------------- *)
 
 (** The theory of the program, for the goal s. *)
-let theory ~hyps (s : Seq.t) : CT.theory =
+let theory ~hyps (s : Seq.t) : MP.theory =
   (* the invariants assumed are not for [Symex_prover], as formulas: it would use them
      at all iterations that it can reach. What they say of a state, the tableau
      adds. *)
@@ -259,7 +259,7 @@ let theory ~hyps (s : Seq.t) : CT.theory =
             | Hash -> None))
   in
   let add moment (s : Seq.t) k =
-    match (moment : CT.moment) with
+    match (moment : MP.moment) with
     | Node _ | Frame _ -> k s
     | Exists f -> ask f s k
     | Leave m -> ask_all (first_goals s m @ next_goals s) s k
@@ -282,8 +282,8 @@ let prove f =
   let hyps =
     List.filter (fun c -> not (is_invariant c)) (Lemmas.contracts ())
   in
-  let prove s0 = assume_invariants ~hyps w s0 (CT.prover (theory ~hyps s) w) in
+  let prove s0 = assume_invariants ~hyps w s0 (MP.prover (theory ~hyps s) w) in
   match Seq.succ s with
-  | [ (Lab (_, Imp _) as f) ] when CT.goal_left ~owns s ->
+  | [ (Lab (_, Imp _) as f) ] when MP.goal_left ~owns s ->
       step_by s (fun s -> K.imp_r s f) (fun s -> antecedent w s prove)
-  | _ -> CT.prover (theory ~hyps s) w s
+  | _ -> MP.prover (theory ~hyps s) w s

@@ -37,7 +37,7 @@ open Proof_helpers
 module K = Derived
 module D = Deriv
 module FS = Seq.FS
-module CT = Cyclic_tableau
+module MP = Modal_prover
 
 let tr fmt = trace_as "contracts" fmt
 let uv = "_u"
@@ -152,7 +152,7 @@ let rec comparisons old (s : Seq.t) k =
   | None -> k s
 
 (** The values of s that are not larger than one of the values [ts]. *)
-let smaller ts (s : Seq.t) : CT.smaller =
+let smaller ts (s : Seq.t) : MP.smaller =
   let there op t' t = FS.mem (Lab (eps, Cmp (op, t', t))) s.ante in
   List.concat_map
     (fun t ->
@@ -161,7 +161,7 @@ let smaller ts (s : Seq.t) : CT.smaller =
           if there Lt t' t then Some (t, t', true)
           else if t = t' || there Le t' t then Some (t, t', false)
           else None)
-        (CT.values s))
+        (MP.values s))
     ts
 
 (** The letter of a call at line i of p: $ for the next iteration. *)
@@ -418,7 +418,7 @@ let by_contracts ~(own : st) =
     next calls are assumed, then [k] proves the goal. [prove] proves a sequent
     at a new node, or by a link. *)
 let at_node members prove m x (s : Seq.t) k =
-  let goal = FS.elements s.succ and here = CT.values s in
+  let goal = FS.elements s.succ and here = MP.values s in
   let facts = about_frame m x s in
   (* the contract of m' is assumed at y, if it is proved there *)
   let rec assuming facts path m' y (s : Seq.t) ~yes ~no =
@@ -474,7 +474,7 @@ let at_node members prove m x (s : Seq.t) k =
     comparisons old s @@ fun s ->
     signs y m'.terms s @@ fun s ->
     (* what gets smaller is for the links, not for the sequent at y *)
-    let below = CT.under s y in
+    let below = MP.under s y in
     let comparison = function
       | Lab (_, Cmp (Le, Num 0, _)) -> false
       | f ->
@@ -510,9 +510,9 @@ let at_node members prove m x (s : Seq.t) k =
           | None -> close_ s)
 
 (** The program as the theory of the tableau, for contracts. *)
-let theory members : CT.theory =
+let theory members : MP.theory =
   let add moment (s : Seq.t) k =
-    match (moment : CT.moment) with
+    match (moment : MP.moment) with
     | Node (x, prove) ->
         at_node members prove
           (List.find (fun m -> K.tar_of s x = Some m.p.id) members)
@@ -764,7 +764,7 @@ let prove_all name (cs : (int * form * form) list) : (form * D.t) list option =
   let group = List.map (fun (n, _, _) -> n) all in
   let members = List.map (member ~fixed ~group) all in
   let members = List.map (with_ways name members) members in
-  let prove = CT.prover (theory members) and w = sv Lemmas.wv in
+  let prove = MP.prover (theory members) and w = sv Lemmas.wv in
   let at_any_frame m =
     let f = contract_of m in
     let d =
@@ -811,7 +811,7 @@ let directly name (f : form) =
       let w = sv Lemmas.wv in
       let rec cut_all ds (s : Seq.t) =
         match ds with
-        | [] -> CT.prover Basic_assertions.values w s
+        | [] -> MP.prover Basic_assertions.values w s
         | (g, d) :: ds ->
             cut_with s (lab w g)
               ~first:(fun p -> weaken p d.D.seq (fun _ -> Some d))
