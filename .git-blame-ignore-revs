@@ -1,0 +1,6 @@
+# Commits that only change the layout of the code, skipped by git blame:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+# (GitHub reads this file by itself.)
+
+# qda: formatted by ocamlformat, with the settings of the project
+049435097de599935736e19f51fef82e9d0b2ccc
