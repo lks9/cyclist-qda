@@ -62,6 +62,3 @@ benchmarks/sl_disproof/results/
 benchmarks/qda/results/
 *qda-results-*.tar.gz
 benchmarks/slmc/stats/
-# The baselines for `make check-trace`, kept despite *.log above; their
-# counterparts proof-trace.new.log stay ignored.
-!/benchmarks/**/proof-trace.log
