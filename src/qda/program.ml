@@ -10,34 +10,36 @@ type arg = ByVal of string | ByRef of string
 let arg_var = function ByVal y | ByRef y -> y
 
 (** Statements. Program expressions and conditions are represented by QDA
-    terms/formulas that use only Num, Var, Add, Sub, Mul, Div, Mod, Neg,
-    Abs, Cond, Ite and boolean combinations of comparisons. *)
+    terms/formulas that use only Num, Var, Add, Sub, Mul, Div, Mod, Neg, Abs,
+    Cond, Ite and boolean combinations of comparisons. *)
 type stmt =
-  | Call of int * arg list  (** call G(a1..am), G the number of a procedure (names) *)
+  | Call of int * arg list
+      (** call G(a1..am), G the number of a procedure (names) *)
   | Assign of string * term * term  (** x[e1] = e2 *)
   | IfRet of form  (** if c return *)
   | End  (** the end: the frame returns (implicit, added by Parse) *)
   | Repeat
       (** repeat, only as the last line: like a call of the procedure itself
-          with every variable passed by reference (an extension of
-          Graetz 2027, doc/qda/calculus.md) *)
+          with every variable passed by reference (an extension of Graetz 2027,
+          doc/qda/calculus.md) *)
 
 type proc = {
   name : string;
   id : int;
   params : string list;
   body : stmt array;
-      (** F[0..n-1]; the last line is a repeat or the end, which Parse
-          adds after the last statement (Def. 2.2 of Graetz 2027). *)
+      (** F[0..n-1]; the last line is a repeat or the end, which Parse adds
+          after the last statement (Def. 2.2 of Graetz 2027). *)
 }
 
 type program = {
   procs : proc list;
   vars : string list;
-  externs : proc list;  (** extern F(p1..pm): parameters, no body (unknown code) *)
+  externs : proc list;
+      (** extern F(p1..pm): parameters, no body (unknown code) *)
   names : (string * int) list;
-      (** Proc: every procedure (fn and extern), with the number that
-          represents it in Call, &tar == F and Exec *)
+      (** Proc: every procedure (fn and extern), with the number that represents
+          it in Call, &tar == F and Exec *)
 }
 
 let n_of p = Array.length p.body
@@ -45,14 +47,14 @@ let n_of p = Array.length p.body
 (** F[i] for i < n_F; [None] (end) otherwise. *)
 let stmt_at p i = if 0 <= i && i < n_of p then Some p.body.(i) else None
 
-(** A procedure declared by extern F(p1..pm) is unknown code (App. F of
-    Graetz 2027: a procedure without description of its body): its parameters
-    are known, so the rewrite rules for parameters and arguments apply at its
-    calls, but no program rule applies in its frames; the call need not
-    return, and its parameters are arbitrary at the return. A proved assertion
-    thus holds for every program that gives the extern procedures some bodies
-    (input, output and other unknown code are calls of such procedures).
-    [declared] means: declared with a body (fn). *)
+(** A procedure declared by extern F(p1..pm) is unknown code (App. F of Graetz
+    2027: a procedure without description of its body): its parameters are
+    known, so the rewrite rules for parameters and arguments apply at its calls,
+    but no program rule applies in its frames; the call need not return, and its
+    parameters are arbitrary at the return. A proved assertion thus holds for
+    every program that gives the extern procedures some bodies (input, output
+    and other unknown code are calls of such procedures). [declared] means:
+    declared with a body (fn). *)
 let declared prog id = List.exists (fun p -> p.id = id) prog.procs
 
 let is_extern prog id = List.exists (fun p -> p.id = id) prog.externs
@@ -70,7 +72,8 @@ let rec vars_t acc = function
   | Num _ | LV _ | Tar | LocTar _ -> acc
   | AtT (_, t) | Neg t | Abs t -> vars_t acc t
   | Loc (_, x, i) -> vars_t (if List.mem x acc then acc else x :: acc) i
-  | Add (a, b) | Sub (a, b) | Mul (a, b) | Div (a, b) | Mod (a, b) -> vars_t (vars_t acc a) b
+  | Add (a, b) | Sub (a, b) | Mul (a, b) | Div (a, b) | Mod (a, b) ->
+      vars_t (vars_t acc a) b
   | Cond f -> vars_f acc f
   | Ite (f, a, b) -> vars_t (vars_t (vars_f acc f) a) b
   | Sel (d, i) -> vars_t (vars_d acc d) i
@@ -82,8 +85,14 @@ and vars_d acc = function
 and vars_f acc = function
   | Cmp (_, a, b) -> vars_t (vars_t acc a) b
   | Tru | Fls | Nom _ -> acc
-  | Not g | At (_, g) | ExB (_, _, g) | AllB (_, _, g) | ExI (_, g) | AllI (_, g)
-  | Dia (_, g) | Box (_, g) ->
+  | Not g
+  | At (_, g)
+  | ExB (_, _, g)
+  | AllB (_, _, g)
+  | ExI (_, g)
+  | AllI (_, g)
+  | Dia (_, g)
+  | Box (_, g) ->
       vars_f acc g
   | And (a, b) | Or (a, b) | Imp (a, b) | Iff (a, b) -> vars_f (vars_f acc a) b
   | Perm (a, b, l, h) ->
@@ -91,7 +100,8 @@ and vars_f acc = function
       vars_t (vars_t (d (d acc a) b) l) h
   | Meta (_, _, ts) | Pred (_, ts) -> List.fold_left vars_t acc ts
 
-let find_proc_by_name prog name = List.find_opt (fun p -> p.name = name) prog.procs
+let find_proc_by_name prog name =
+  List.find_opt (fun p -> p.name = name) prog.procs
 
 let program_vars procs =
   let add acc x = if List.mem x acc then acc else x :: acc in
@@ -111,7 +121,11 @@ let program_vars procs =
 
 let string_of_stmt ?(names = []) = function
   | Call (n, args) ->
-      let target = match List.find_opt (fun (_, v) -> v = n) names with Some (x, _) -> x | None -> string_of_int n in
+      let target =
+        match List.find_opt (fun (_, v) -> v = n) names with
+        | Some (x, _) -> x
+        | None -> string_of_int n
+      in
       "call " ^ target ^ "("
       ^ String.concat ", "
           (List.map (function ByVal y -> y | ByRef y -> "ref " ^ y) args)

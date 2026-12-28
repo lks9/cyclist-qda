@@ -50,7 +50,10 @@ let rec rn_t g t =
   | Ite (f, a, b) -> Ite (rn_f g f, r a, r b)
   | Sel (d, i) -> Sel (rn_d g d, r i)
 
-and rn_d g = function DCur x -> DCur x | DAt (s, x) -> DAt (s, x) | DUpd (d, i, v) -> DUpd (rn_d g d, rn_t g i, rn_t g v)
+and rn_d g = function
+  | DCur x -> DCur x
+  | DAt (s, x) -> DAt (s, x)
+  | DUpd (d, i, v) -> DUpd (rn_d g d, rn_t g i, rn_t g v)
 
 and rn_f g f =
   let r = rn_f g and t = rn_t g in
@@ -86,9 +89,18 @@ let canon f = try Unix.realpath f with Unix.Unix_error _ -> f
    relative to the file that reads it), the input parsed, the files it reads
    (canonical), and for a file read (not given) the first file that reads
    it, and its checksum before it was parsed (None: not computable) *)
-type file = { path : string; key : string; inp : Parse.input; reads : string list; reader : string option; sum : string option }
+type file = {
+  path : string;
+  key : string;
+  inp : Parse.input;
+  reads : string list;
+  reader : string option;
+  sum : string option;
+}
 
-let sum_of path = try Some (Parse.file_sum path) with Parse.Parse_error _ | Sys_error _ -> None
+let sum_of path =
+  try Some (Parse.file_sum path)
+  with Parse.Parse_error _ | Sys_error _ -> None
 
 (* a file in the report: its name, without the directories *)
 let nm = Filename.basename
@@ -100,10 +112,15 @@ let reached (given : string list) : file list =
     let key = canon path in
     if not (List.exists (fun f -> f.key = key) !files) then (
       let sum = sum_of path in
-      let inp = try Parse.parse_input_file path with Parse.Parse_error m -> raise (Link_error m) in
+      let inp =
+        try Parse.parse_input_file path
+        with Parse.Parse_error m -> raise (Link_error m)
+      in
       let rel g = Parse.relative_to path g in
       let reads = List.map rel inp.files_read in
-      files := !files @ [ { path; key; inp; reads = List.map canon reads; reader; sum } ];
+      files :=
+        !files
+        @ [ { path; key; inp; reads = List.map canon reads; reader; sum } ];
       List.iter (visit (Some path)) reads)
   in
   List.iter (visit None) given;
@@ -112,26 +129,52 @@ let reached (given : string list) : file list =
     (fun f ->
       List.iter
         (fun r ->
-          match List.find_opt (fun g -> g.key <> f.key && List.mem r g.inp.defined_predicates) !files with
-          | Some g -> raise (Link_error (Printf.sprintf "%s is defined in two files: %s and %s" r (nm g.path) (nm f.path)))
+          match
+            List.find_opt
+              (fun g -> g.key <> f.key && List.mem r g.inp.defined_predicates)
+              !files
+          with
+          | Some g ->
+              raise
+                (Link_error
+                   (Printf.sprintf "%s is defined in two files: %s and %s" r
+                      (nm g.path) (nm f.path)))
           | None -> ())
         f.inp.defined_predicates)
     !files;
   let keys = List.map canon given in
-  List.map (fun f -> if List.mem f.key keys then { f with reader = None } else f) !files
+  List.map
+    (fun f -> if List.mem f.key keys then { f with reader = None } else f)
+    !files
 
 (* ------------------------------------------------------------------------- *)
 (* Assumptions and assertions                                                *)
 (* ------------------------------------------------------------------------- *)
 
 (* an assumption or assertion of a file (its own, not one read) *)
-type item = { file : file; name : string; form : form; assumption : bool; helper : bool; using : string list }
+type item = {
+  file : file;
+  name : string;
+  form : form;
+  assumption : bool;
+  helper : bool;
+  using : string list;
+}
 
 let own (f : file) =
   List.filter_map
     (fun (g : Parse.goal) ->
       if g.gassume && g.gfile <> None then None
-      else Some { file = f; name = g.gname; form = g.gform; assumption = g.gassume; helper = g.ghelper; using = g.gusing })
+      else
+        Some
+          {
+            file = f;
+            name = g.gname;
+            form = g.gform;
+            assumption = g.gassume;
+            helper = g.ghelper;
+            using = g.gusing;
+          })
     f.inp.goals
 
 (* the files that [f] reads, directly or not (without [f]) *)
@@ -140,7 +183,9 @@ let closure (files : file list) (f : file) =
     | [] -> seen
     | k :: rest when List.mem k seen -> go seen rest
     | k :: rest -> (
-        match List.find_opt (fun g -> g.key = k) files with Some g -> go (k :: seen) (g.reads @ rest) | None -> go (k :: seen) rest)
+        match List.find_opt (fun g -> g.key = k) files with
+        | Some g -> go (k :: seen) (g.reads @ rest)
+        | None -> go (k :: seen) rest)
   in
   List.filter (( <> ) f.key) (go [] f.reads)
 
@@ -154,8 +199,12 @@ let rests_on (files : file list) (items : item list) (a : item) : item list =
         let c = closure files f in
         List.find_opt (fun i -> List.mem i.file.key c && i.name = n) items
   in
-  let named (i : item) = List.filter_map (resolve i.file) (List.filter (( <> ) i.name) i.using) in
-  Parse.rests_on (fun (i : item) -> if i.assumption then None else Some (named i)) (named a)
+  let named (i : item) =
+    List.filter_map (resolve i.file) (List.filter (( <> ) i.name) i.using)
+  in
+  Parse.rests_on
+    (fun (i : item) -> if i.assumption then None else Some (named i))
+    (named a)
 
 (* ------------------------------------------------------------------------- *)
 (* Linking                                                                   *)
@@ -171,14 +220,25 @@ let runs = ref 0
    includes too counts once, Parse) *)
 let code_files (files : string list) =
   let program f =
-    if Parse.is_input_file f then (
-      match Parse.program_files_of f with [] -> raise (Link_error (f ^ ": names no program")) | ps -> ps)
+    if Parse.is_input_file f then
+      match Parse.program_files_of f with
+      | [] -> raise (Link_error (f ^ ": names no program"))
+      | ps -> ps
     else if Filename.check_suffix f ".repeat" then [ f ]
     else raise (Link_error (f ^ ": expected a .qda.md or .repeat file"))
   in
-  let files = List.fold_left (fun acc f -> if List.exists (fun g -> canon g = canon f) acc then acc else acc @ [ f ]) [] files in
+  let files =
+    List.fold_left
+      (fun acc f ->
+        if List.exists (fun g -> canon g = canon f) acc then acc
+        else acc @ [ f ])
+      [] files
+  in
   let ps = List.map program files in
-  let rfiles = try Ok (reached (List.filter Parse.is_input_file files)) with Link_error m -> Error m in
+  let rfiles =
+    try Ok (reached (List.filter Parse.is_input_file files))
+    with Link_error m -> Error m
+  in
   let read_code =
     match rfiles with
     | Error _ -> []
@@ -187,45 +247,61 @@ let code_files (files : string list) =
           (fun acc f ->
             acc
             @ List.filter_map
-                (fun p -> if List.exists (fun q -> canon q = canon p) (List.concat ps @ List.map fst acc) then None else Some (p, f))
+                (fun p ->
+                  if
+                    List.exists
+                      (fun q -> canon q = canon p)
+                      (List.concat ps @ List.map fst acc)
+                  then None
+                  else Some (p, f))
                 f.inp.program_files)
           [] fs
   in
   (files, ps, rfiles, read_code)
 
-(** The program of [files] linked, without a report and without
-    verification (cyclist qda run --unsafe); an error raises [Link_error]
-    or [Parse.Parse_error]. *)
+(** The program of [files] linked, without a report and without verification
+    (cyclist qda run --unsafe); an error raises [Link_error] or
+    [Parse.Parse_error]. *)
 let linked_program (files : string list) : Program.program =
   let _, ps, rfiles, read_code = code_files files in
   (match rfiles with Error m -> raise (Link_error m) | Ok _ -> ());
   Parse.parse_program_files (List.concat ps @ List.map fst read_code)
 
-(** Links the programs of [files] (.repeat, or .qda.md for the program it
-    names, and the programs of the files read), prints the report, and gives
-    the linked program and whether it is verified (the verdict VERIFIED,
-    else FAILURE). *)
 (* --prove-recursive: the input files given and those they read whose proof is
    missing or outdated, each proved by a run of cyclist qda prove of its own,
    the files read first *)
+
+(** Links the programs of [files] (.repeat, or .qda.md for the program it names,
+    and the programs of the files read), prints the report, and gives the linked
+    program and whether it is verified (the verdict VERIFIED, else FAILURE). *)
 let prove_first (o : Prove.opts) (files : string list) =
   let fs = reached (List.filter Parse.is_input_file files) in
   let visited = ref [] and ran = ref false in
   let rec visit (f : file) =
     if not (List.mem f.key !visited) then (
       visited := f.key :: !visited;
-      List.iter (fun k -> Option.iter visit (List.find_opt (fun g -> g.key = k) fs)) f.reads;
+      List.iter
+        (fun k -> Option.iter visit (List.find_opt (fun g -> g.key = k) fs))
+        f.reads;
       if Parse.not_verified f.path <> None then (
         ran := true;
         Printf.printf "...proving %s\n%!" (nm f.path);
-        let args = [ Sys.executable_name; "qda"; "prove" ] @ Prove.args_of { o with prove_recursive = false } @ [ f.path ] in
-        let pid = Unix.create_process Sys.executable_name (Array.of_list args) Unix.stdin Unix.stdout Unix.stderr in
+        let args =
+          [ Sys.executable_name; "qda"; "prove" ]
+          @ Prove.args_of { o with prove_recursive = false }
+          @ [ f.path ]
+        in
+        let pid =
+          Unix.create_process Sys.executable_name (Array.of_list args)
+            Unix.stdin Unix.stdout Unix.stderr
+        in
         ignore (Unix.waitpid [] pid)))
   in
   List.iter visit fs;
   if !ran then print_endline "...linking"
 
-let rec link ?(opts = Prove.no_opts) (files : string list) : (Program.program * bool, string) result =
+let rec link ?(opts = Prove.no_opts) (files : string list) :
+    (Program.program * bool, string) result =
   (* every report ends with a verdict: an error that ends the linking is
      reported above a FAILURE *)
   match
@@ -237,13 +313,20 @@ let rec link ?(opts = Prove.no_opts) (files : string list) : (Program.program * 
       Prove.error m;
       Error m
 
-and link_files (opts : Prove.opts) (files : string list) : Program.program * bool =
+and link_files (opts : Prove.opts) (files : string list) :
+    Program.program * bool =
   let files, ps, rfiles, read_code = code_files files in
   (* 1, 2: the code files linked, listed first, each once: the program of an
      input file given or read (its code is verified there), or a .repeat
      file given that no input file reached names (its source lacks specs) *)
   let named p =
-    match rfiles with Ok fs -> List.find_opt (fun g -> List.exists (fun q -> canon q = canon p) g.inp.program_files) fs | Error _ -> None
+    match rfiles with
+    | Ok fs ->
+        List.find_opt
+          (fun g ->
+            List.exists (fun q -> canon q = canon p) g.inp.program_files)
+          fs
+    | Error _ -> None
   in
   let listed = ref [] in
   let no_specs =
@@ -253,13 +336,24 @@ and link_files (opts : Prove.opts) (files : string list) : Program.program * boo
         else (
           listed := canon p :: !listed;
           match (Parse.is_input_file f, named p) with
-          | true, _ -> Prove.status `Ok (nm p) ("specified by " ^ nm f) []; None
-          | false, Some g -> Prove.status `Ok (nm p) ("specified by " ^ nm g.path) []; None
-          | false, None -> Prove.status `Fail (nm p) "no specs" [ "provide .qda.md file" ]; Some p))
-      (List.concat (List.map2 (fun f ps -> List.map (fun p -> (f, p)) ps) files ps))
+          | true, _ ->
+              Prove.status `Ok (nm p) ("specified by " ^ nm f) [];
+              None
+          | false, Some g ->
+              Prove.status `Ok (nm p) ("specified by " ^ nm g.path) [];
+              None
+          | false, None ->
+              Prove.status `Fail (nm p) "no specs" [ "provide .qda.md file" ];
+              Some p))
+      (List.concat
+         (List.map2 (fun f ps -> List.map (fun p -> (f, p)) ps) files ps))
   in
-  List.iter (fun (p, f) -> Prove.status `Ok (nm p) ("specified by " ^ nm f.path) []) read_code;
-  let rfiles = match rfiles with Ok fs -> fs | Error m -> raise (Link_error m) in
+  List.iter
+    (fun (p, f) -> Prove.status `Ok (nm p) ("specified by " ^ nm f.path) [])
+    read_code;
+  let rfiles =
+    match rfiles with Ok fs -> fs | Error m -> raise (Link_error m)
+  in
   let ps = List.concat ps @ List.map fst read_code in
   let prog = Parse.parse_program_files ps in
   let alone = List.map (fun p -> (p, Parse.parse_program_files [ p ])) ps in
@@ -268,8 +362,19 @@ and link_files (opts : Prove.opts) (files : string list) : Program.program * boo
   let missing =
     List.map
       (fun (q : Program.proc) ->
-        let decl = List.find_map (fun (p, (pr : Program.program)) -> if List.exists (fun (r : Program.proc) -> r.name = q.name) pr.externs then Some p else None) alone in
-        Prove.status `Fail q.name "no code" [ "declared in " ^ nm (Option.value decl ~default:"?") ];
+        let decl =
+          List.find_map
+            (fun (p, (pr : Program.program)) ->
+              if
+                List.exists
+                  (fun (r : Program.proc) -> r.name = q.name)
+                  pr.externs
+              then Some p
+              else None)
+            alone
+        in
+        Prove.status `Fail q.name "no code"
+          [ "declared in " ^ nm (Option.value decl ~default:"?") ];
         q.name)
       prog.externs
   in
@@ -278,20 +383,39 @@ and link_files (opts : Prove.opts) (files : string list) : Program.program * boo
     List.filter_map
       (fun f ->
         let why = Parse.not_verified f.path in
-        Prove.proof_line ~notes:(match f.reader with Some r -> [ "read by " ^ nm r ] | None -> []) (nm f.path) why;
+        Prove.proof_line
+          ~notes:
+            (match f.reader with Some r -> [ "read by " ^ nm r ] | None -> [])
+          (nm f.path) why;
         Option.map (fun (w, _) -> nm f.path ^ ": " ^ w) why)
       rfiles
   in
   (* 4: the assumptions discharged, with every procedure unknown code: the
      procedures of the linked program and of the files *)
   let decls = ref [] in
-  let declare (q : Program.proc) = if not (List.mem_assoc q.name !decls) then decls := !decls @ [ (q.name, q.params) ] in
+  let declare (q : Program.proc) =
+    if not (List.mem_assoc q.name !decls) then
+      decls := !decls @ [ (q.name, q.params) ]
+  in
   List.iter declare (prog.procs @ prog.externs);
-  List.iter (fun f -> List.iter declare (f.inp.program.procs @ f.inp.program.externs)) rfiles;
-  let unknown = Parse.build_program "<linked program, as unknown code>" [] !decls in
-  let proc_name (i : item) n = List.find_map (fun (x, k) -> if k = n then Some x else None) i.file.inp.program.names in
+  List.iter
+    (fun f -> List.iter declare (f.inp.program.procs @ f.inp.program.externs))
+    rfiles;
+  let unknown =
+    Parse.build_program "<linked program, as unknown code>" [] !decls
+  in
+  let proc_name (i : item) n =
+    List.find_map
+      (fun (x, k) -> if k = n then Some x else None)
+      i.file.inp.program.names
+  in
   let renamed (i : item) =
-    rn_f (fun n -> match proc_name i n with Some x -> List.assoc x unknown.names | None -> n) i.form
+    rn_f
+      (fun n ->
+        match proc_name i n with
+        | Some x -> List.assoc x unknown.names
+        | None -> n)
+      i.form
   in
   let items = List.concat_map own rfiles in
   let assumptions = List.filter (fun i -> i.assumption) items in
@@ -299,19 +423,46 @@ and link_files (opts : Prove.opts) (files : string list) : Program.program * boo
      are not used; a helper only through the main assertions that rest on
      it) *)
   let proved (i : item) = Parse.not_verified i.file.path = None in
-  let n_proved = List.length (List.filter (fun i -> not i.assumption && proved i) items) in
+  let n_proved =
+    List.length (List.filter (fun i -> (not i.assumption) && proved i) items)
+  in
   let assertions =
-    List.filter_map (fun i -> if i.assumption || i.helper || not (proved i) then None else Some (i, rests_on rfiles items i)) items
+    List.filter_map
+      (fun i ->
+        if i.assumption || i.helper || not (proved i) then None
+        else Some (i, rests_on rfiles items i))
+      items
   in
   (* unique names for the prover; the files are numbered *)
-  let index (f : file) = let rec go k = function [] -> 0 | g :: r -> if g.key = f.key then k else go (k + 1) r in go 0 rfiles in
+  let index (f : file) =
+    let rec go k = function
+      | [] -> 0
+      | g :: r -> if g.key = f.key then k else go (k + 1) r
+    in
+    go 0 rfiles
+  in
   incr runs;
-  let uname (i : item) = Printf.sprintf "%s/%d.%d" i.name !runs (index i.file) in
+  let uname (i : item) =
+    Printf.sprintf "%s/%d.%d" i.name !runs (index i.file)
+  in
   (* what a proof used: the names of each file *)
   let by_names (l : item list) =
-    let paths = List.fold_left (fun acc (i : item) -> if List.mem i.file.path acc then acc else acc @ [ i.file.path ]) [] l in
+    let paths =
+      List.fold_left
+        (fun acc (i : item) ->
+          if List.mem i.file.path acc then acc else acc @ [ i.file.path ])
+        [] l
+    in
     String.concat "; "
-      (List.map (fun p -> String.concat ", " (List.filter_map (fun (i : item) -> if i.file.path = p then Some i.name else None) l) ^ " of " ^ nm p) paths)
+      (List.map
+         (fun p ->
+           String.concat ", "
+             (List.filter_map
+                (fun (i : item) ->
+                  if i.file.path = p then Some i.name else None)
+                l)
+           ^ " of " ^ nm p)
+         paths)
   in
   let discharged = ref [] in
   let last = Hashtbl.create 16 in
@@ -334,7 +485,8 @@ and link_files (opts : Prove.opts) (files : string list) : Program.program * boo
               assertions
           with
           | Some (a, _) ->
-              Prove.status `Ok (subject u) "discharged" [ "by " ^ a.name ^ " of " ^ nm a.file.path ];
+              Prove.status `Ok (subject u) "discharged"
+                [ "by " ^ a.name ^ " of " ^ nm a.file.path ];
               discharged := u :: !discharged;
               true
           | None -> progress)
@@ -344,22 +496,43 @@ and link_files (opts : Prove.opts) (files : string list) : Program.program * boo
   instances ();
   if List.exists (fun u -> not (List.memq u !discharged)) assumptions then (
     Kernel.prog := unknown;
-    Smt.predicates := List.sort_uniq compare (List.concat_map (fun f -> f.inp.predicates) rfiles);
-    (try ignore (Derived.check_fixed ()) with Kernel.Inapplicable m -> raise (Link_error ("a derived rule is not justified: " ^ m)));
+    Smt.predicates :=
+      List.sort_uniq compare
+        (List.concat_map (fun f -> f.inp.predicates) rfiles);
+    (try ignore (Derived.check_fixed ())
+     with Kernel.Inapplicable m ->
+       raise (Link_error ("a derived rule is not justified: " ^ m)));
     let attempt = ref 0 in
     (* rounds: each with the assertions that rest only on what is
        discharged, and what is discharged; the proofs of a round (with
        --jobs at the same time) are made as those of assertions *)
     let rec round () =
       let usable =
-        List.filter_map (fun (a, on) -> if List.for_all (fun u -> List.memq u !discharged) on then Some a else None) assertions @ !discharged
+        List.filter_map
+          (fun (a, on) ->
+            if List.for_all (fun u -> List.memq u !discharged) on then Some a
+            else None)
+          assertions
+        @ !discharged
       in
       let hyps = List.map (fun i -> (uname i, renamed i)) usable in
-      let todo = List.filter (fun u -> not (List.memq u !discharged)) assumptions in
-      let numbered = List.map (fun u -> incr attempt; (u, !attempt)) todo in
+      let todo =
+        List.filter (fun u -> not (List.memq u !discharged)) assumptions
+      in
+      let numbered =
+        List.map
+          (fun u ->
+            incr attempt;
+            (u, !attempt))
+          todo
+      in
       let results =
-        Prove.parallel_map (Option.value ~default:1 opts.jobs)
-          (fun (u, k) -> Prove.proves_from opts hyps ~shown:u.name (Printf.sprintf "%s?%d" (uname u) k) (renamed u))
+        Prove.parallel_map
+          (Option.value ~default:1 opts.jobs)
+          (fun (u, k) ->
+            Prove.proves_from opts hyps ~shown:u.name
+              (Printf.sprintf "%s?%d" (uname u) k)
+              (renamed u))
           numbered
       in
       let progress =
@@ -368,25 +541,41 @@ and link_files (opts : Prove.opts) (files : string list) : Program.program * boo
             Hashtbl.replace last (u.name, u.file.key) (kind, c);
             match kind with
             | `Proved ->
-                let by = List.filter (fun i -> List.mem (uname i) used) usable in
-                Prove.status `Ok (subject u) "discharged" [ Prove.cost_text c false; (if by = [] then "valid" else "by " ^ by_names by) ];
+                let by =
+                  List.filter (fun i -> List.mem (uname i) used) usable
+                in
+                Prove.status `Ok (subject u) "discharged"
+                  [
+                    Prove.cost_text c false;
+                    (if by = [] then "valid" else "by " ^ by_names by);
+                  ];
                 print_string derivation;
                 discharged := u :: !discharged;
                 true
             | _ -> progress)
           false todo results
       in
-      let progress = progress && (instances (); true) in
+      let progress =
+        progress
+        &&
+        (instances ();
+         true)
+      in
       if progress then round ()
     in
     round ());
-  let remaining = List.filter (fun u -> not (List.memq u !discharged)) assumptions in
+  let remaining =
+    List.filter (fun u -> not (List.memq u !discharged)) assumptions
+  in
   (* an assumption not discharged: the outcome of its last proof *)
   List.iter
     (fun u ->
       match Hashtbl.find_opt last (u.name, u.file.key) with
-      | Some (`Timed_out, c) -> Prove.status `Fail (subject u) "timeout" [ Prove.cost_text c false ]
-      | Some (_, c) -> Prove.status `Fail (subject u) "not discharged" [ Prove.cost_text c true ]
+      | Some (`Timed_out, c) ->
+          Prove.status `Fail (subject u) "timeout" [ Prove.cost_text c false ]
+      | Some (_, c) ->
+          Prove.status `Fail (subject u) "not discharged"
+            [ Prove.cost_text c true ]
       | None -> Prove.status `Fail (subject u) "not discharged" [])
     remaining;
   (* the verdict, in the words of cyclist qda prove: VERIFIED, else
@@ -394,7 +583,8 @@ and link_files (opts : Prove.opts) (files : string list) : Program.program * boo
   let counts =
     String.concat ", "
       (List.filter_map
-         (fun (n, w) -> if n > 0 then Some (Printf.sprintf "%d %s" n w) else None)
+         (fun (n, w) ->
+           if n > 0 then Some (Printf.sprintf "%d %s" n w) else None)
          [ (n_proved, "proved"); (List.length !discharged, "discharged") ])
   in
   let left = List.map (fun u -> u.name) remaining in
@@ -402,14 +592,21 @@ and link_files (opts : Prove.opts) (files : string list) : Program.program * boo
      checksums are the same as before they were parsed *)
   let changed =
     List.filter_map
-      (fun f -> let now = sum_of f.path in if now = None || now <> f.sum then Some (nm f.path ^ ": changed during the link") else None)
+      (fun f ->
+        let now = sum_of f.path in
+        if now = None || now <> f.sum then
+          Some (nm f.path ^ ": changed during the link")
+        else None)
       rfiles
   in
   let why =
-    (match List.length no_specs with 0 -> [] | n -> [ Printf.sprintf "%d without specs" n ])
-    @ (match List.length missing with 0 -> [] | n -> [ Printf.sprintf "%d without code" n ])
-    @ unproved
-    @ changed
+    (match List.length no_specs with
+      | 0 -> []
+      | n -> [ Printf.sprintf "%d without specs" n ])
+    @ (match List.length missing with
+      | 0 -> []
+      | n -> [ Printf.sprintf "%d without code" n ])
+    @ unproved @ changed
     @ if left = [] then [] else [ "not discharged: " ^ Prove.some_names left ]
   in
   Prove.verdict (if why = [] then "VERIFIED" else "FAILURE") (counts :: why);
@@ -418,41 +615,65 @@ and link_files (opts : Prove.opts) (files : string list) : Program.program * boo
 
 let cmd =
   let files =
-    Arg.(non_empty & pos_all file [] & info [] ~docv:"FILE" ~doc:"A program (.repeat) or an input file (.qda.md) whose program is linked.")
+    Arg.(
+      non_empty & pos_all file []
+      & info [] ~docv:"FILE"
+          ~doc:
+            "A program (.repeat) or an input file (.qda.md) whose program is \
+             linked.")
   in
   Cmd.v
     (Cmd.info "link"
-       ~exits:(Prove.exits ~ok:"with the verdict VERIFIED." ~failure:"with the verdict FAILURE.")
-       ~doc:"Link programs, check that they fit together, and verify the linked program."
+       ~exits:
+         (Prove.exits ~ok:"with the verdict VERIFIED."
+            ~failure:"with the verdict FAILURE.")
+       ~doc:
+         "Link programs, check that they fit together, and verify the linked \
+          program."
        ~man:
          [
            `S Manpage.s_description;
-           `P "Links the programs (.repeat), given directly or by the input files (.qda.md) that name them, and \
-               the programs of the files these read by use_proved: a \
-               procedure extern in one has the body of another. Every declaration of a procedure must have the \
-               same parameters, every procedure has a body (an extern procedure implemented nowhere has no code: a missing \
-               implementation), in one file only, the file where its fn is written (a \
-               file included, linked or given twice counts once).";
-           `P "The input files given and the files they read by use_proved must be proved (with the checksum of \
-               their present contents) and about the code linked. Every assumption of these files must be \
-               discharged: by a main assertion of the same name in a file proved that reads it (assert NAME;), \
-               or proved from their main assertions (not the helpers) with every procedure unknown code, from \
-               assertions that do not rest on the assumption. Then the linked program is VERIFIED: \
-               every assertion of these files holds for it. Otherwise the verdict is FAILURE: with a source \
-               (.repeat) given that lacks specs (no input file reached names it), an input file not proved, or \
-               an assumption left. The exit status is 0 with VERIFIED, 1 with FAILURE, and 2 with an error \
-               (a file not accepted or not linked).";
+           `P
+             "Links the programs (.repeat), given directly or by the input \
+              files (.qda.md) that name them, and the programs of the files \
+              these read by use_proved: a procedure extern in one has the body \
+              of another. Every declaration of a procedure must have the same \
+              parameters, every procedure has a body (an extern procedure \
+              implemented nowhere has no code: a missing implementation), in \
+              one file only, the file where its fn is written (a file \
+              included, linked or given twice counts once).";
+           `P
+             "The input files given and the files they read by use_proved must \
+              be proved (with the checksum of their present contents) and \
+              about the code linked. Every assumption of these files must be \
+              discharged: by a main assertion of the same name in a file \
+              proved that reads it (assert NAME;), or proved from their main \
+              assertions (not the helpers) with every procedure unknown code, \
+              from assertions that do not rest on the assumption. Then the \
+              linked program is VERIFIED: every assertion of these files holds \
+              for it. Otherwise the verdict is FAILURE: with a source \
+              (.repeat) given that lacks specs (no input file reached names \
+              it), an input file not proved, or an assumption left. The exit \
+              status is 0 with VERIFIED, 1 with FAILURE, and 2 with an error \
+              (a file not accepted or not linked).";
            `S Manpage.s_options;
-           `P "The options of $(b,cyclist qda prove) (see $(b,cyclist qda prove --help)). The proofs that discharge \
-               the assumptions are made with them, as those of assertions (without a program). With \
-               $(b,--prove-recursive), the input files given and the files they read whose proof is missing or \
-               outdated are proved first, each by a run of $(b,cyclist qda prove) with these options, the files \
-               read first.";
+           `P
+             "The options of $(b,cyclist qda prove) (see $(b,cyclist qda prove \
+              --help)). The proofs that discharge the assumptions are made \
+              with them, as those of assertions (without a program). With \
+              $(b,--prove-recursive), the input files given and the files they \
+              read whose proof is missing or outdated are proved first, each \
+              by a run of $(b,cyclist qda prove) with these options, the files \
+              read first.";
          ])
     Term.(
       ret
         (const (fun (opts : Prove.opts) files ->
              if opts.silent then Prove.silence ();
              Prove.setup opts;
-             match link ~opts files with Error _ -> exit 2 | Ok (_, false) -> exit 1 | Ok (_, true) -> `Ok ())
-        $ Prove.opts_term ~hidden:true $ files))
+             match link ~opts files with
+             | Error _ -> exit 2
+             | Ok (_, false) -> exit 1
+             | Ok (_, true) -> `Ok ())
+        $ Prove.opts_term ~hidden:true
+        $ files))

@@ -71,8 +71,12 @@ let () =
   let argv = Qda.Prove.with_file_options Sys.argv in
   (* cyclist qda: the exit statuses of Unix, 2 for an error of the command
      line or an internal one (cmdliner: 124 and 125) *)
-  if Array.length argv > 1 && argv.(1) = "qda" then (
+  if Array.length argv > 1 && argv.(1) = "qda" then
     (* --silent: also no message about an error of the command line *)
-    let err = if Array.mem "--silent" argv then Some (Format.make_formatter (fun _ _ _ -> ()) ignore) else None in
-    exit (match Cmd.eval_value ?err ~argv main with Ok _ -> 0 | Error _ -> 2))
+    let err =
+      if Array.mem "--silent" argv then
+        Some (Format.make_formatter (fun _ _ _ -> ()) ignore)
+      else None
+    in
+    exit (match Cmd.eval_value ?err ~argv main with Ok _ -> 0 | Error _ -> 2)
   else exit (Cmd.eval ~argv main)

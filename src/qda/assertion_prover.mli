@@ -1,15 +1,15 @@
-(** The proof steps for an assertion, without a search of their own: its
-    proof by logic from the assertions before it ([Cyclic_tableau] without
-    the program), and what makes a proved or assumed assertion usable (its
-    contract instances and parts, and the root form). Which attempt comes
-    when is decided by [Prove] (doc/qda/strategy.md). *)
+(** The proof steps for an assertion, without a search of their own: its proof
+    by logic from the assertions before it ([Cyclic_tableau] without the
+    program), and what makes a proved or assumed assertion usable (its contract
+    instances and parts, and the root form). Which attempt comes when is decided
+    by [Prove] (doc/qda/strategy.md). *)
 
-(** Q(w) => @w f by logic, from what was proved or assumed before at w. *)
 val by_logic : Ast.form -> Deriv.t option
+(** Q(w) => \@w f by logic, from what was proved or assumed before at w. *)
 
-(** After a proof [d] of Q(w) => @w f: f can be used from now on, and the
-    derivation of => @eps f. *)
 val accept : string -> Ast.form -> Deriv.t -> Deriv.t option
+(** After a proof [d] of Q(w) => \@w f: f can be used from now on, and the
+    derivation of => \@eps f. *)
 
-(** f is assumed: from now on it can be used, without a proof. *)
 val assume : string -> Ast.form -> unit
+(** f is assumed: from now on it can be used, without a proof. *)
