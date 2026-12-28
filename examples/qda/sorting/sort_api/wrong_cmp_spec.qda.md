@@ -1,12 +1,12 @@
 # Sorting with a Wrong Contract of the Comparison
 
-**Negative test:** [`adt_sort.qda.md`](adt_sort.qda.md) with `\cmpSpec` the
-wrong way round: `c = 1` iff `a[j]` is not above `a[i]`. Then `CMP` says 1
-where `SORT` must swap, and the array is not sorted in `\Ord`; it is still a
-permutation.
+**Negative test:** [`insertion_sort.qda.md`](insertion_sort.qda.md) with
+`\cmpSpec` the wrong way round: `c = 1` iff `a[j]` is not above `a[i]`. Then
+`CMP` says 1 where `SORT` must swap, and the array is not sorted in `\Ord`; it
+is still a permutation.
 
 ```qda
-program "adt_sort.repeat";
+program "insertion_sort.repeat";
 predicate \Ord(x, y);
 assume ordTrans: forall x. forall y. forall z. (\Ord(x, y) && \Ord(y, z) -> \Ord(x, z));
 assume ordTotal: forall x. forall y. (\Ord(x, y) || \Ord(y, x));
@@ -15,7 +15,6 @@ define \cmpSpec(c, a, j, i) :=
     &tar == CMP -> exists<0> old. <#>(c == 1 <-> \Ord(@old (a[j]), @old (a[i])));
 define \SortSpec(a, len) :=
     exists<0> old. <#>(\Sorted(a, 0, @old len) && Perm(a, @old a, 0, @old len));
-define \adtSortSpec(a, len) := &tar == SORT -> \SortSpec(a, len);
 define \InsertPre(p, pos, a) := 1 <= pos && pos <= @p pos && \Sorted(a, 0, pos)
                        && \Sorted(a, pos, @p pos + 1)
                        && (pos < @p pos -> \Ord(a[pos-1], a[pos+1]));
@@ -38,6 +37,6 @@ assert loopPerm by insertKeep:
   &tar == LOOP && [$*.1.$*.1] \cmpSpec(c, a, j, i) && <0>(1 <= pos)
     -> exists<0> e. <#>Perm(a, @e a, 0, @e len);
 
-assert adtSortBody:
+assert sortBody:
   &tar == SORT && [1.$*.1.$*.1] \cmpSpec(c, a, j, i) -> \SortSpec(a, len);
 ```

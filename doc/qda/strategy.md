@@ -543,7 +543,7 @@ In the cyclic prover, such a goal stays whole for `Symex_prover`.
 
 A contract of a loop that needs such a hypothesis states it itself, with the path
 from its own frame: `[1.$*.1.$*.1]` at `SORT` is `[$*.1.$*.1]` at `LOOP` and
-`[$*.1]` at `INSERT` (`examples/qda/sorting/adt_sort/adt_sort.qda.md`).
+`[$*.1]` at `INSERT` (`examples/qda/sorting/sort_api/insertion_sort.qda.md`).
 
 ### Frames Below a Frame (`[any*]`)
 

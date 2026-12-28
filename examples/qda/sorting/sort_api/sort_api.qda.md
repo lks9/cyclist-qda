@@ -5,28 +5,28 @@ any total order: `\Ord` is a predicate on integers without a definition, of
 which only transitivity and totality are assumed (so also total preorders,
 e.g. a comparison by a key, where different elements may be equivalent;
 reflexivity follows from totality, antisymmetry is not needed). Both
-procedures are unknown code here (`adt_sort_api.repeat`), and nothing is
+procedures are unknown code here (`sort_api.repeat`), and nothing is
 proved: this file only states what an implementation of each of them must
 satisfy, as assumptions.
 
-* A library implements `SORT` and proves `adtSortBody` from its code
-  (`assert adtSortBody by ...;`): insertion sort in
-  [`adt_sort.qda.md`](adt_sort.qda.md), quicksort in
-  [`adt_qsort.qda.md`](adt_qsort.qda.md).
+* A library implements `SORT` and proves `sortBody` from its code
+  (`assert sortBody by ...;`): insertion sort in
+  [`insertion_sort.qda.md`](insertion_sort.qda.md), quicksort in
+  [`quicksort.qda.md`](quicksort.qda.md).
 * A client implements `CMP` and defines `\Ord`, proves the assumptions about
   `\Ord` for it (`assert ordTrans;`, `assert ordTotal;`) and `cmpPost` for
-  its `CMP` (`assert cmpPost;`), and uses `adtSortBody` for the result of
-  `SORT`: [`adt_sort_asc.qda.md`](adt_sort_asc.qda.md) and
-  [`adt_sort_desc.qda.md`](adt_sort_desc.qda.md).
-* A main program calls `SORT` and uses `adtSortBody` and `cmpPost`:
-  [`adt_sort_main.qda.md`](adt_sort_main.qda.md).
+  its `CMP` (`assert cmpPost;`), and uses `sortBody` for the result of
+  `SORT`: [`ascending.qda.md`](ascending.qda.md) and
+  [`descending.qda.md`](descending.qda.md).
+* A main program calls `SORT` and uses `sortBody` and `cmpPost`:
+  [`main.qda.md`](main.qda.md).
 
 `cyclist qda link` of a client and a library (and a main program)
 discharges each assumption by the assertion of the same name
 (`VERIFIED`); either client and either library may be linked.
 
 ```qda
-program "adt_sort_api.repeat";
+program "sort_api.repeat";
 
 predicate \Ord(x, y);
 
@@ -53,7 +53,6 @@ The contract of a sort `SORT(a, len)`.
 ```qda
 define \SortSpec(a, len) :=
     exists<0> old. <#>(\Sorted(a, 0, @old len) && Perm(a, @old a, 0, @old len));
-define \adtSortSpec(a, len) := &tar == SORT -> \SortSpec(a, len);
 ```
 
 Every frame of `CMP` below is a comparison, at every state.
@@ -67,6 +66,6 @@ assume cmpPost:
 frames of `CMP` are not known here; an implementation knows their paths).
 
 ```qda
-assume adtSortBody:
+assume sortBody:
   &tar == SORT && [any*] \cmpSpec(c, a, i, j) -> \SortSpec(a, len);
 ```

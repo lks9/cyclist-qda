@@ -1,17 +1,17 @@
 # Quicksort for Any Order
 
 Quicksort (Lomuto partitioning, as in
-[`../quick/qsort.qda.md`](../quick/qsort.qda.md)) by a comparison `CMP`
-of the caller (unknown code), an implementation of `SORT` for the interface
-[`adt_sort_api.qda.md`](adt_sort_api.qda.md), which it reads (`use_proved`),
-as [`adt_sort.qda.md`](adt_sort.qda.md) does for insertion sort. The proof
-is that of `../quick/qsort.qda.md` with `\Ord` in place of `<=`; unlike
+[`../quick/qsort.qda.md`](../quick/qsort.qda.md)) by a comparison `CMP` of the
+caller (unknown code), an implementation of `SORT` for the interface
+[`sort_api.qda.md`](sort_api.qda.md), which it reads (`use_proved`), as
+[`insertion_sort.qda.md`](insertion_sort.qda.md) does for insertion sort. The
+proof is that of `../quick/qsort.qda.md` with `\Ord` in place of `<=`; unlike
 insertion sort, it needs both assumptions about `\Ord`.
 
 ```qda
-program "adt_qsort.repeat";
+program "quicksort.repeat";
 
-use_proved "adt_sort_api.qda.md";
+use_proved "sort_api.qda.md";
 
 define \Down(l, a, old) := forall k. (k < l -> a[k] == @old (a[k]));
 define \Up(h, a, old)   := forall k. (h <= k -> a[k] == @old (a[k]));
@@ -125,8 +125,8 @@ assert_helper qsortBody by qsSort:
 ```
 
 So it sorts if all frames of `CMP` below are comparisons: the assumption
-`adtSortBody` of the interface.
+`sortBody` of the interface.
 
 ```qda
-assert adtSortBody by qsortBody;
+assert sortBody by qsortBody;
 ```

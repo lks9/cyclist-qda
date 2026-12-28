@@ -1,6 +1,6 @@
 // The main program of the sort for any order: it sorts an array of six
-// numbers by SORT, which adt_sort.repeat or adt_qsort.repeat implements,
-// with the comparison CMP of adt_sort_asc.repeat or adt_sort_desc.repeat.
+// numbers by SORT, which insertion_sort.repeat or quicksort.repeat implements,
+// with the comparison CMP of ascending.repeat or descending.repeat.
 
 extern CMP(a, i, j, c)
 extern SORT(a, len)

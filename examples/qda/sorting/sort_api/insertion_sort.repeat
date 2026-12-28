@@ -2,9 +2,9 @@
 // compares the elements a[i] and a[j] in some total order. CMP is extern:
 // unknown code with known parameters (the elements may be values of any
 // type, e.g. of an algebraic data type, represented by integers). What it
-// does is only known from the contract cmpSpec of adt_sort_api.qda.md, which
+// does is only known from the contract cmpSpec of sort_api.qda.md, which
 // names its parameters: an implementation of the library procedure SORT of
-// adt_sort_api.repeat, with the comparison of its caller.
+// sort_api.repeat, with the comparison of its caller.
 
 extern CMP(a, i, j, c)
 

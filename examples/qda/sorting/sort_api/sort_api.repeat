@@ -1,0 +1,7 @@
+// The interface of a sort by a comparison of the caller: both procedures
+// are extern (unknown code with known parameters). sort_api.qda.md
+// states what is assumed of them; insertion_sort.repeat and quicksort.repeat
+// implement SORT, ascending.repeat and descending.repeat implement CMP.
+
+extern CMP(a, i, j, c)
+extern SORT(a, len)

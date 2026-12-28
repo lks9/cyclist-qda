@@ -1,7 +1,0 @@
-// The interface of a sort by a comparison of the caller: both procedures
-// are extern (unknown code with known parameters). adt_sort_api.qda.md
-// states what is assumed of them; adt_sort.repeat and adt_qsort.repeat
-// implement SORT, adt_sort_asc.repeat and adt_sort_desc.repeat implement CMP.
-
-extern CMP(a, i, j, c)
-extern SORT(a, len)

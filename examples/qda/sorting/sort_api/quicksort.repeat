@@ -1,6 +1,6 @@
 // Quicksort (Lomuto partitioning, as in ../quick/quick.repeat) by an
 // external comparison CMP(a, i, j, ref c), for the interface of
-// adt_sort_api.repeat. The pivot a[h] stays in place while PLOOP runs, so
+// sort_api.repeat. The pivot a[h] stays in place while PLOOP runs, so
 // STEP compares it with a[j] by CMP(a, h, j, ref c); piv is its value,
 // which only occurs in the contracts.
 

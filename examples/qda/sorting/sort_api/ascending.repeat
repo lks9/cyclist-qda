@@ -1,4 +1,4 @@
-// A program that uses the library procedure SORT of adt_sort_api.repeat,
+// A program that uses the library procedure SORT of sort_api.repeat,
 // with its own comparison CMP: c = 1 iff a[i] <= a[j], so SORT sorts in
 // ascending order.
 

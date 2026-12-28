@@ -31,13 +31,12 @@ callbacks/fold/fold.qda.md: foldBody
 callbacks/fold_range/fold_range.qda.md: loopPost loopKeep loopBound rangePost rangeBound
 callbacks/fold_range/count_compositions.qda.md: stepPost countPost
 callbacks/fold/sum_twice.qda.md: twicePost
-sorting/cmp_sort/cmp_sort.qda.md: cmpSpec insertSort insertKeep loopSort loopPerm cSortPost
-sorting/adt_sort/adt_sort_api.qda.md:
-sorting/adt_sort/adt_sort.qda.md: insertSort insertKeep loopSort loopPerm insertionBody adtSortBody
-sorting/adt_sort/adt_qsort.qda.md: ploopSplit ploopKeep partBounds partFrame partPerm partSplit qsKept qsSort qsortBody adtSortBody
-sorting/adt_sort/adt_sort_asc.qda.md: ordTrans ordTotal cmpPost adtSortPost
-sorting/adt_sort/adt_sort_desc.qda.md: ordTrans ordTotal cmpPost adtSortPost
-sorting/adt_sort/adt_sort_main.qda.md: mainReturns
+sorting/sort_api/sort_api.qda.md:
+sorting/sort_api/insertion_sort.qda.md: insertSort insertKeep loopSort loopPerm insertionBody sortBody
+sorting/sort_api/quicksort.qda.md: ploopSplit ploopKeep partBounds partFrame partPerm partSplit qsKept qsSort qsortBody sortBody
+sorting/sort_api/ascending.qda.md: ordTrans ordTotal cmpPost sortPost
+sorting/sort_api/descending.qda.md: ordTrans ordTotal cmpPost sortPost
+sorting/sort_api/main.qda.md: mainReturns
 basics/mutual/mutual.qda.md: fDouble gDouble
 basics/mutual_link/mutual_link_f.qda.md: fStep fCalls fEnds
 basics/mutual_link/mutual_link_g.qda.md: gStep gCalls gEnds
@@ -102,9 +101,8 @@ interactive/dice/dice_wrongidx.qda.md:
 interactive/dice/dice_offbyone.qda.md:
 basics/foo/foo_noprint.qda.md:
 basics/foo/foo_nobreak.qda.md:
-sorting/cmp_sort/cmp_wrongcmp.qda.md: insertKeep loopPerm
-sorting/adt_sort/adt_wrongcmp.qda.md: ordTotal ordTrans
-sorting/adt_sort/adt_wrongrely.qda.md: insertKeep loopPerm
+sorting/sort_api/wrong_cmp.qda.md: ordTotal ordTrans
+sorting/sort_api/wrong_cmp_spec.qda.md: insertKeep loopPerm
 sorting/mergesort/merge_wrongcmp.qda.md: hloopPost halfPost cloopPost
 modal/modal/modal_wrong.qda.md:
 modal/loop_pattern/loop_noend.qda.md:

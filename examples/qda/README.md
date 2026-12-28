@@ -108,36 +108,32 @@ Three small programs about a bank account, each with a new concept:
   (`one_pass.repeat`): one pass of bubble sort written out, 8 conditional
   swaps in a row: the maximum, by execution, and the permutation, from a
   contract of the swap
-* `cmp_sort/`: `cmp_sort.qda.md` (`cmp_sort.repeat`): insertion sort by a
-  comparison procedure CMP; the sort uses the contract of CMP (`cmpSpec`) at
-  its calls, not its body
-* `adt_sort/`: a sort for any order by a comparison of the caller, in parts
+* `sort_api/`: a sort for any order by a comparison of the caller, in parts
   that `cyclist qda link` puts together:
-  - `adt_sort_api.qda.md` (`adt_sort_api.repeat`): the interface of a sort
-    SORT by a comparison CMP of the caller (both extern), for an order `\Ord`
-    between integers, a predicate without a definition (assumed: transitivity
-    and totality), so the elements may be of any type. Nothing is proved: it
+  - `sort_api.qda.md` (`sort_api.repeat`): the interface of a sort SORT by a
+    comparison CMP of the caller (both extern), for an order `\Ord` between
+    integers, a predicate without a definition (assumed: transitivity and
+    totality), so the elements may be of any type. Nothing is proved: it
     assumes `cmpPost`, that every frame of CMP below is a comparison in `\Ord`
-    (`\cmpSpec`), and `adtSortBody`, that SORT sorts if so
-  - `adt_sort.qda.md` (`adt_sort.repeat`), `adt_qsort.qda.md`
-    (`adt_qsort.repeat`): libraries that implement SORT for the interface,
-    insertion sort and quicksort, with CMP unknown code; they prove
-    `adtSortBody` from the code of SORT (`assert adtSortBody by ...;`), by
-    contracts with the hypothesis that the calls of CMP on their paths
-    (`1.$*.1.$*.1`, `(2 | 4)*.1.4.$*.1.0` through the recursion of QSORT)
-    satisfy `\cmpSpec`. Insertion sort needs only the totality of `\Ord`
-  - `adt_sort_asc.qda.md`, `adt_sort_desc.qda.md` (`adt_sort_asc.repeat`,
-    `adt_sort_desc.repeat`): clients of the interface with SORT unknown and an
+    (`\cmpSpec`), and `sortBody`, that SORT sorts if so
+  - `insertion_sort.qda.md` (`insertion_sort.repeat`), `quicksort.qda.md`
+    (`quicksort.repeat`): libraries that implement SORT for the interface,
+    insertion sort and quicksort, with CMP unknown code; they prove `sortBody`
+    from the code of SORT (`assert sortBody by ...;`), by contracts with the
+    hypothesis that the calls of CMP on their paths (`1.$*.1.$*.1`,
+    `(2 | 4)*.1.4.$*.1.0` through the recursion of QSORT) satisfy
+    `\cmpSpec`. Insertion sort needs only the totality of `\Ord`
+  - `ascending.qda.md`, `descending.qda.md` (`ascending.repeat`,
+    `descending.repeat`): clients of the interface with SORT unknown and an
     implementation of CMP each, for sorting in ascending and in descending
     order: they define `\Ord`, prove the assumptions about it (`assert
     ordTrans;`) and that their CMP is a comparison (`assert cmpPost;`), and
-    from them and `adtSortBody` the result of SORT
-  - `adt_sort_main.qda.md` (`adt_sort_main.repeat`): the main program MAIN,
-    without input, which sorts an array of six numbers by SORT; it reads only
-    the interface, and returns normally by `adtSortBody` and `cmpPost`.
-    `cyclist qda link adt_sort_main.qda.md adt_sort_asc.qda.md
-    adt_qsort.qda.md` links it with a client and a library (each of the two),
-    and `cyclist qda run` runs the result
+    from them and `sortBody` the result of SORT
+  - `main.qda.md` (`main.repeat`): the main program MAIN, without input, which
+    sorts an array of six numbers by SORT; it reads only the interface, and
+    returns normally by `sortBody` and `cmpPost`. `cyclist qda link
+    main.qda.md ascending.qda.md quicksort.qda.md` links it with a client and
+    a library (each of the two), and `cyclist qda run` runs the result
 
 ## Interactive programs: input and output by unknown code (`interactive/`)
 
@@ -259,9 +255,8 @@ are not valid; their text gives the countermodels.
 | `sorting/selection_sort/sel_weak_invariant.qda.md` | the contract `selSort` of SEL without `\Part(a, i, len)` in the precondition: it does not hold |
 | `sorting/quick/qsort_loop.qda.md` / `.repeat` | QSORT calls itself with the same bounds (non-terminating recursion) |
 | `sorting/mergesort/merge_wrongcmp.qda.md` / `.repeat` | TRYL takes the larger head (`a[i] < a[j]` instead of `a[j] < a[i]`): the merge is not sorted |
-| `sorting/cmp_sort/cmp_wrongcmp.qda.md` / `.repeat` | CMP compares the wrong way round (`a[i] <= a[i-1]`): its contract does not hold and the array is not sorted |
-| `sorting/adt_sort/adt_wrongcmp.qda.md` (uses `adt_sort_desc.repeat`) | a client of the sort interface with `\Ord` ascending but CMP descending: `cmpPost` does not hold, so the hypothesis of `adtSortBody` is not known; only the assumptions about `\Ord` are proved |
-| `sorting/adt_sort/adt_wrongrely.qda.md` (uses `adt_sort.repeat`) | `\cmpSpec` the wrong way round (`c == 1` iff `\Ord(a[j], a[i])`): SORT does not sort in `\Ord` |
+| `sorting/sort_api/wrong_cmp.qda.md` (uses `descending.repeat`) | a client of the sort interface with `\Ord` ascending but CMP descending: `cmpPost` does not hold, so the hypothesis of `sortBody` is not known; only the assumptions about `\Ord` are proved |
+| `sorting/sort_api/wrong_cmp_spec.qda.md` (uses `insertion_sort.repeat`) | `\cmpSpec` the wrong way round (`c == 1` iff `\Ord(a[j], a[i])`): SORT does not sort in `\Ord` |
 | `callbacks/tree_count/tree_count_nodec.qda.md` | the body specification admits calls of COUNT back with the same height: `countPost` (termination) is not proved |
 | `callbacks/tree_count/tree_count_impl_nodec.qda.md` / `.repeat` | CHILDREN calls COUNT back with the same height: `childrenBody`, `countPost` and `childrenPost` are not proved |
 | `callbacks/tree_count/tree_count_siblings_nobound.qda.md` | without the bound `0 <= height` for CHILDREN: it may call itself back without end, `countPost` is not proved |

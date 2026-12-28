@@ -87,9 +87,9 @@ then the subject, what holds of it, and the details in brackets:
      ...)` — Proved under the listed unproved assumptions, here about the
      environment of `examples/qda/interactive/phone/phone.qda.md` (under one
      about predicates, as `ordTotal` in
-     `examples/qda/sorting/adt_sort/adt_sort.qda.md`, the result holds for
-     every meaning of the predicates that satisfies it). `cyclist qda link`
-     discharges them
+     `examples/qda/sorting/sort_api/insertion_sort.qda.md`, the result holds
+     for every meaning of the predicates that satisfies it). `cyclist qda
+     link` discharges them
      ([repeat.md](repeat.md#linking-programs-cyclist-qda-link)).
    * `CONDITIONALLY VERIFIED (2 proved | link to verify)` —
      A file read by `use_proved` is about another program: the result
@@ -101,9 +101,9 @@ then the subject, what holds of it, and the details in brackets:
      false (see [When a Proof Fails](#when-a-proof-fails)). Soundness implies
      FAILURE when hitting e.g. the limit of loop unrolling without closing the
      proof, *unlike* in bounded model checking.
-   * `FAILURE (5 proved | adt_sort_api.qda.md: no proof)` — The assertions
+   * `FAILURE (5 proved | sort_api.qda.md: no proof)` — The assertions
      are proved, but a file read by `use_proved` is not. It is
-     `adt_sort_api.qda.md: outdated proof` if this file, its program or a file
+     `sort_api.qda.md: outdated proof` if this file, its program or a file
      that it reads was changed after its proof.
    * `FAILURE (1 error)` — `FILE` is not accepted: a syntax error, an error
      in its options or in a file it reads, reported above the verdict, as

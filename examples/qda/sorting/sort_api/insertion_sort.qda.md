@@ -2,17 +2,17 @@
 
 Insertion sort by a comparison `CMP` of the caller (unknown code), an
 implementation of `SORT` for the interface
-[`adt_sort_api.qda.md`](adt_sort_api.qda.md), which it reads (`use_proved`):
+[`sort_api.qda.md`](sort_api.qda.md), which it reads (`use_proved`):
 the predicate `\Ord`, its assumptions, and the contracts `\cmpSpec` and
-`\SortSpec` come from there. `SORT` is a library procedure: `adtSortBody` is
+`\SortSpec` come from there. `SORT` is a library procedure: `sortBody` is
 proved from its code. It holds for every interpretation of `\Ord` that
 satisfies `ordTotal` (the only assumption needed) and every implementation
 of `CMP` that satisfies `\cmpSpec`.
 
 ```qda
-program "adt_sort.repeat";
+program "insertion_sort.repeat";
 
-use_proved "adt_sort_api.qda.md";
+use_proved "sort_api.qda.md";
 ```
 
 `CMP` is a comparison: unknown code here, so this is a precondition of each
@@ -67,8 +67,8 @@ assert_helper insertionBody by insertSort, insertKeep, loopSort, loopPerm:
 ```
 
 So it sorts if all frames of `CMP` below are comparisons: the assumption
-`adtSortBody` of the interface.
+`sortBody` of the interface.
 
 ```qda
-assert adtSortBody by insertionBody;
+assert sortBody by insertionBody;
 ```
