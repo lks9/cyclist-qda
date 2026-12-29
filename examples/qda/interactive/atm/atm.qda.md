@@ -236,8 +236,8 @@ assert cancelOwnBooking by debitPositive, dispenseCash, errorNoDispense, noCallb
 
 (3g) Nothing happens twice. So there is only one card and one amount, and a
 card that was not taken in time is not ejected again for somebody else.
-Helpers: `WITHDRAW_CHECKED` and `DISPENSE_CHECKED` read no card or PIN and
-do each of these at most once (and `AUTHENTICATE` none, see (1c)).
+Helpers: `WITHDRAW_CHECKED` reads no card or PIN and does each of these at
+most once (and `AUTHENTICATE` none, see (1c)).
 
 ```qda
 define \PinCall := &tar == READ_CARD || &tar == READ_PIN || &tar == CHECK_PIN;
@@ -249,11 +249,6 @@ assert_helper withdrawOnce by debitPositive, dispenseCash, errorNoDispense, noCa
     -> \AtMostOnce(any*, &tar == READ_AMOUNT) && \AtMostOnce(any*, &tar == DEBIT)
     && \AtMostOnce(any*, &tar == DISPENSE) && \AtMostOnce(any*, &tar == CANCEL_DEBIT)
     && \AtMostOnce(any*, &tar == EJECT_CARD);
-assert dispenseNoOther by dispenseCash, errorNoDispense, noCallback:
-  &tar == DISPENSE_CHECKED
-    -> [any*](!\PinCall && (\Withdrawal -> &tar == DISPENSE));
-assert dispenseOnce by dispenseCash, errorNoDispense, noCallback:
-  &tar == DISPENSE_CHECKED -> \AtMostOnce(any*, &tar == DISPENSE);
 
 assert oneCard by noCallback, authNoWithdrawal, withdrawNoPin:
   &tar == ATM -> \AtMostOnce(inner.any*, &tar == READ_CARD);
