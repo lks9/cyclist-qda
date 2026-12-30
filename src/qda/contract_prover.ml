@@ -106,37 +106,39 @@ let rec signs x terms (s : Seq.t) k =
             | None -> None)
 
 (** What is said on the left of all states in m.r ([r]phi) is brought to the
-    state ext x path, but for the formulas [but]. *)
+    state ext x path, step by step ([Modal_prover.box_step]), but for the
+    formulas [but]. *)
 let rec carry ~but (x : st) path (s : Seq.t) k =
-  let rec open_ seen (s : Seq.t) =
-    let box = function
-      | Lab (t, Box (r, _)) as f
-        when t = x
-             && (not (K.is_letter r))
-             && not (List.mem f seen || List.mem f but) ->
-          Option.map (fun (a, _) -> (f, a)) (try_ (fun () -> K.by_letter s f))
-      | _ -> None
-    in
-    match List.find_map box (Seq.ante s) with
-    | Some (f, a) -> all s a (open_ (f :: seen))
-    | None -> use [] s
-  and use used (s : Seq.t) =
-    match path with
-    | [] -> k s
-    | l :: path -> (
-        let y = x +/ l in
+  match path with
+  | [] -> k s
+  | l :: path ->
+      let y = x +/ l in
+      let rec use used (s : Seq.t) =
         let here = function
-          | Lab (t, Box (r, _)) as f
-            when t = x && K.is_letter r
-                 && not (List.mem f used || List.mem f but) ->
-              Option.map (fun a -> (f, a)) (try_ (fun () -> K.witness_l s f y))
+          | Lab (t, Box _) as f
+            when t = x && not (List.mem f used || List.mem f but) -> (
+              match MP.box_step s f y (RLet l) with
+              | Some (h, first) when not (Seq.equal (Seq.add_ante [ h ] s) s) ->
+                  Some (f, h, first)
+              | _ -> None)
           | _ -> None
         in
         match List.find_map here (Seq.ante s) with
-        | Some (f, a) -> all s a (use (f :: used))
-        | None -> carry ~but y path s k)
-  in
-  open_ [] s
+        | Some (f, h, first) -> (
+            let a = K.cut s h in
+            match a.prems with
+            | [ (p1, _, _); (p2, _, _) ] -> (
+                match first p1 with
+                | Some d1 ->
+                    Option.map
+                      (fun d2 -> D.rule s a [ d1; d2 ])
+                      (use (f :: used) p2)
+                (* what cannot be carried stays *)
+                | None -> use (f :: used) s)
+            | _ -> None)
+        | None -> carry ~but y path s k
+      in
+      use [] s
 
 (** Comparisons joined by /\ are split. *)
 let rec comparisons old (s : Seq.t) k =
@@ -414,6 +416,13 @@ let by_contracts ~(own : st) =
 (* The theory                                                                *)
 (* ------------------------------------------------------------------------- *)
 
+(** The procedures whose contract could not be assumed at a next frame (no value
+    gets smaller on the way there): the questions to [Symex_prover] below do not
+    enter them again. Unrolling them would end only if the branches decide the
+    number of iterations, and the other steps of the order of the attempts
+    (doc/qda/strategy.md) are left for that. *)
+let not_entered : int list ref = ref []
+
 (** 2. to 4. at the node x, a frame of m with A and 0 <= t: the contracts of the
     next calls are assumed, then [k] proves the goal. [prove] proves a sequent
     at a new node, or by a link. *)
@@ -429,6 +438,14 @@ let at_node members prove m x (s : Seq.t) k =
         match weaken p1 p (next_frame facts path m' y) with
         | Some d ->
             Option.map (fun d2 -> D.rule s cut [ d; d2 ]) (yes contract p2)
+        | None when m'.spec = None ->
+            tr "no contract at %s of %s, not entered again" (string_of_st y)
+              m'.p.name;
+            let saved = !not_entered in
+            not_entered := m'.p.id :: saved;
+            Fun.protect
+              ~finally:(fun () -> not_entered := saved)
+              (fun () -> no s)
         | None ->
             tr "no contract at %s of %s" (string_of_st y) m'.p.name;
             no s)
@@ -519,7 +536,8 @@ let theory members : MP.theory =
           x s k
     | _ -> k s
   in
-  { owns = (fun _ -> true); add; prove = Basic_assertions.ask; modal = true }
+  let prove s = Basic_assertions.ask ~no_reentry:!not_entered s in
+  { owns = (fun _ -> true); add; prove; modal = true }
 
 (* ------------------------------------------------------------------------- *)
 (* The contracts of an assertion                                             *)

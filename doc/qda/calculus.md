@@ -410,6 +410,19 @@ sequent-formula metavariables.
   `forall-alpha-L` with a witness `tau'` whose membership `tau' in tau.alpha`
   is not in `Gamma` but derivable: a cut with it, the first premise a leaf
   closed by the membership axioms (as in the caption of Fig. 1).
+* **One-point (`one_point`):** `forall k. (G -> P)` in `Gamma` with the
+  guard `G` of the form `t == k` or `<0>(t == k)`: the instance with the only
+  value `G` allows, `t` at `tau` or at `tau.0` (`forall-k-L`).
+* **Quantifiers over values moved inward (`inward`, `inward_tac`):** for a
+  formula `forall ks. phi` in `Gamma` with value quantifiers, its next form:
+  a modality or binder of `l.alpha` in `phi` at its state `tau.l`, if that
+  is known (one of `alpha` at `tau.l`, now under the quantifiers); a rigid
+  antecedent moved into a box (`G -> [r]C` is `[r](G -> C)`); the
+  quantifiers moved under a box (`forall ks. [r]C` is `[r] forall ks. C`,
+  as the values are the same at every state). `inward_tac` derives the new
+  form from the old by taking both apart with the rules above; symbolic
+  execution uses it as a cut whose first premise is that derivation (not a
+  schema, as derived rules do not nest in schemas).
 * **Syntactic prefix:** For a syntactic prefix `tau' = tau.v`, a cut with
   `tau' in tau.v` (a leaf closed by the membership axioms) and `prefix`.
 * **Membership axioms:** An atom `tau' in tau.alpha` of `Delta` derived from

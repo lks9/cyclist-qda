@@ -1001,6 +1001,30 @@ let term_witness (s : Seq.t) f t =
         s []
   | _ -> Kernel.term_witness s f t
 
+(** The one-point rule as an instance of forall-k-L: for forall k. (G -> P) in
+    the antecedent, where the guard G is t == k or <0>(t == k) (k not in t), the
+    instance with the only value that G allows, \@tau t or \@tau.0 t (forall k.
+    (t == k -> P) is equivalent to P[t/k]). *)
+let one_point (s : Seq.t) f =
+  let value tau k g =
+    let free t = List.mem k (snd (fv_form (Cmp (Le, t, t)))) in
+    match g with
+    | Cmp (Eq, t, LV k') when k' = k && not (free t) -> Some (dist_t tau t)
+    | Cmp (Eq, LV k', t) when k' = k && not (free t) -> Some (dist_t tau t)
+    | _ -> None
+  in
+  match f with
+  | Lab (tau, AllI (k, Imp (g, _))) -> (
+      let w =
+        match g with
+        | Dia (RLet (L 0), g') -> value (st_append tau [ L 0 ]) k g'
+        | g' -> value tau k g'
+      in
+      match w with
+      | Some w -> term_witness s f w
+      | None -> fail "one-point: no guard t == k")
+  | _ -> fail "one-point: not forall k. (G -> P)"
+
 (* ------------------------------------------------------------------------- *)
 (* prefix for a syntactic prefix                                             *)
 (* ------------------------------------------------------------------------- *)
@@ -1043,243 +1067,8 @@ let prefix (s : Seq.t) t' t =
     let _, leaves = instance sc e s in
     apply sc e s (List.map mem_ax leaves))
 
-(* ------------------------------------------------------------------------- *)
-(* Modalities by their first letter                                          *)
-(* ------------------------------------------------------------------------- *)
-
-(* <alpha>P and [alpha]P for a relation alpha that is not a letter are split
-   by the first letter of alpha: [alpha]P is the conjunction of P, if eps is
-   in alpha, and of [l][beta_1]...[beta_n]P for the ways to begin alpha with
-   the letter l (the partial derivatives of alpha); <alpha>P the dual
-   disjunction. As [a*]P: P and [a][a*]P. *)
-
+(** A letter, any or inner: a relation of one step. *)
 let is_letter = function RLet _ | RAny | RInner -> true | _ -> false
-let modality dual r g = if dual then Dia (r, g) else Box (r, g)
-
-(* the modalities in a schema, from primitive rules: [opened] goes to a new
-   state (<r> in the antecedent, [r] in the succedent), [used] to a state x
-   in t.r, with a derivation [m] of the membership *)
-let forget fs (k : tac) : tac =
- fun s ->
-  wk_to
-    {
-      Seq.ante = List.fold_right Seq.FS.remove fs s.Seq.ante;
-      succ = List.fold_right Seq.FS.remove fs s.Seq.succ;
-    }
-    k s
-
-let opened f x (k : tac) : tac =
-  let go g k s =
-    by1 (Kernel.binder_l ~fresh:x s g) (fun s -> by1 (q_var s x) k)
-  in
-  match f with
-  | Lab (_, Dia _) -> unf f (go (defn f) (forget [ f ] k))
-  | Lab (t, Box (r, p)) ->
-      let d1 = defn f
-      and dia = lab t (Dia (r, Not p))
-      and n = lab (sv x) (Not p) in
-      unf f
-        (unf d1
-           (impr (defn d1)
-              (unf dia
-                 (go (defn dia)
-                    (unf n
-                       (impl (defn n)
-                          (forget [ f; d1; dia; n; defn n ] k)
-                          close))))))
-  | _ -> fail "opened"
-
-let used f x (m : tac) (k : tac) : tac =
-  match f with
-  | Lab (t, Dia (r, _)) ->
-      cut_
-        (Mem (x, t, r))
-        m
-        (unf f (fun s -> by1 (Kernel.witness_r s (defn f) x) k))
-  | Lab (t, Box (r, p)) ->
-      let d1 = defn f and dia = lab t (Dia (r, Not p)) and n = lab x (Not p) in
-      cut_
-        (Mem (x, t, r))
-        m
-        (unf f
-           (unf d1
-              (impl (defn d1)
-                 (unf dia (fun s ->
-                      by1
-                        (Kernel.witness_r s (defn dia) x)
-                        (unf n
-                           (impr (defn n) (forget [ d1; defn d1; dia; n ] k)))))
-                 close)))
-  | _ -> fail "used"
-
-(* tau' in tau.alpha in the succedent, from the atoms of the antecedent *)
-let member : tac =
- fun s ->
-  match derivable_member s with
-  | Some ((Mem (t', t, r) as g), m, atoms) ->
-      wk_to (mk atoms [ g ]) (build_member atoms t' t r m) s
-  | _ -> fail "member"
-
-(* the first letter of the memberships x1 in t.r1, x2 in x1.r2, ...: [k]
-   gets the sequents where r1 is a letter or no membership is left *)
-let first_letter t (k : tac) : tac =
-  let n = ref 0 in
-  let fresh () =
-    incr n;
-    "?m" ^ string_of_int !n
-  in
-  let rec go : tac =
-   fun s ->
-    Smt.step ();
-    (* an empty iteration *)
-    if FS.exists (function Mem _ as f -> FS.mem f s.succ | _ -> false) s.ante
-    then close s
-    else
-      match
-        List.find_opt
-          (function
-            | Mem (_, t', r) -> t' = t && not (is_letter r) | _ -> false)
-          (FS.elements s.ante)
-      with
-      | None -> k s
-      | Some (Mem (_, _, r) as f) -> (
-          match r with
-          | REmpty -> ax (mem_empty_l s)
-          | REps -> by1 (rep s f) (fun p -> wk_to (Seq.rem_ante f p) go p)
-          | RSeq _ ->
-              let v = fresh () in
-              by1 (mem_l ~fresh:v s f) (fun s -> by1 (q_var s v) go)
-          | RAlt _ -> by2 (mem_l s f) go go
-          | RStar _ ->
-              let v = fresh () in
-              by2 (star_l ~fresh:v s f) go (fun s -> by1 (q_var s v) go)
-          | _ -> fail "first letter")
-      | Some _ -> assert false
-  in
-  go
-
-(* the memberships from t on: x1 in t.r1, x2 in x1.r2, ... *)
-let rec memberships t (s : Seq.t) =
-  match
-    List.find_opt
-      (function Mem (x, t', _) -> t' = t && x <> t | _ -> false)
-      (FS.elements s.ante)
-  with
-  | Some (Mem (x, _, r)) -> (x, r) :: memberships x s
-  | _ -> []
-
-let letter_parts : (string, form list) Hashtbl.t = Hashtbl.create 64
-
-(** The parts of <r>P (dual) or [r]P, as formulas in ?P. *)
-let parts dual r =
-  let key = word_key r ^ if dual then "<" else "[" in
-  match Hashtbl.find_opt letter_parts key with
-  | Some l -> l
-  | None ->
-      let f = lab t_ (modality dual r p0) in
-      let s = if dual then mk [ f ] [] else mk [] [ f ] in
-      let acc = ref [] in
-      let k s =
-        let g =
-          List.fold_right
-            (fun (_, r) g -> modality dual r g)
-            (memberships t_ s) p0
-        in
-        if not (List.mem g !acc) then acc := g :: !acc;
-        PLeaf
-      in
-      ignore (opened f "?x" (first_letter t_ k) s);
-      let l = List.rev !acc in
-      Hashtbl.replace letter_parts key l;
-      l
-
-(* the side on which the modality goes to a new state: a premise for each
-   part; on the other side: one premise with all parts *)
-let letter_schema dual r left =
-  schema
-    (Printf.sprintf "letter %s%s%s" (word_key r)
-       (if dual then "<" else "[")
-       (if left then "L" else "R"))
-    (fun () ->
-      let f = lab t_ (modality dual r p0) in
-      let gs = List.map (lab t_) (parts dual r) in
-      let name =
-        (if dual then "<alpha>" else "[alpha]")
-        ^ (if left then "L" else "R")
-        ^ " by letters"
-      in
-      let side fs = if left then mk fs [] else mk [] fs in
-      if left = dual then
-        let prems = List.map (fun g -> side [ g ]) gs in
-        let leaf_ s =
-          (* the part g of this case proves the goal *)
-          let ms = memberships t_ s in
-          let g =
-            lab t_ (List.fold_right (fun (_, r) g -> modality dual r g) ms p0)
-          in
-          let rec index i = function
-            | h :: hs -> if h = g then i else index (i + 1) hs
-            | [] -> fail "part"
-          in
-          let i = index 0 gs in
-          let rec along h = function
-            | [] -> close
-            | (x, _) :: ms -> (
-                match h with
-                | Lab (_, (Dia (_, p) | Box (_, p))) ->
-                    used h x close (along (lab x p) ms)
-                | _ -> fail "part")
-          in
-          if ms = [] then prem i (List.nth prems i) s
-          else if left then cut_ g (along g ms) (prem i (List.nth prems i)) s
-          else cut_ g (prem i (List.nth prems i)) (along g ms) s
-        in
-        (name, side [ f ], prems, opened f "?x" (first_letter t_ leaf_))
-      else
-        let q = mkQ t_ in
-        let add_q (s : Seq.t) = Seq.add_ante [ q ] s in
-        let p = add_q (side gs) in
-        let rec all = function
-          | [] -> prem 0 p
-          | g :: rest ->
-              (* f and the part g: go to the states of g, and use f there *)
-              let n = ref 0 in
-              let rec along h t =
-                match h with
-                | Lab (_, (Dia (_, b) | Box (_, b))) ->
-                    incr n;
-                    let x = "?y" ^ string_of_int !n in
-                    opened h x (along (lab (sv x) b) (sv x))
-                | _ -> used f t member close
-              in
-              if left then cut_ g (along g t_) (all rest)
-              else cut_ g (all rest) (along g t_)
-        in
-        (name, add_q (side [ f ]), [ p ], all gs))
-
-(** [f], a modality of a relation that is not a letter, by its first letters;
-    with the parts of each premise. *)
-let by_letter (s : Seq.t) f =
-  match f with
-  | Lab (tau, ((Dia (r, phi) | Box (r, phi)) as g)) when not (is_letter r) ->
-      let dual = match g with Dia _ -> true | _ -> false in
-      let left = FS.mem f s.ante in
-      let e =
-        {
-          no_inst with
-          i_st = [ ("?t", tau) ];
-          i_fm = [ ("?P", ([], [], phi)) ];
-        }
-      in
-      let rec inst = function
-        | Dia (r, h) -> Dia (r, inst h)
-        | Box (r, h) -> Box (r, inst h)
-        | _ -> phi
-      in
-      let gs = List.map (fun g -> lab tau (inst g)) (parts dual r) in
-      ( apply (letter_schema dual r left) e s [],
-        if left = dual then List.map (fun g -> [ g ]) gs else [ gs ] )
-  | _ -> fail "by letter"
 
 (* <r>P in the succedent is [r]!P in the antecedent, exists<r> s. P is
    forall[r] s. !P: a cut with it *)
@@ -1416,3 +1205,200 @@ let check_fixed () =
     ];
   Hashtbl.fold (fun key sc acc -> (key, sc) :: acc) schemas []
   |> List.sort compare |> List.map snd
+
+(* ------------------------------------------------------------------------- *)
+(* Quantifiers over values moved inward                                      *)
+(* ------------------------------------------------------------------------- *)
+
+(* For a hypothesis @t forall ks. phi with a prefix of quantifiers over values
+   (the values are the same at every state), the next form in which they are
+   moved inward, if there is one:
+   - a modality of l.alpha (<>, [], exists<>, forall[]), for a letter l,
+     outside the modalities of phi, is @t.l of the modality of alpha, if t.l
+     is known (one-point for the state; the body of a binder stays at t);
+     with alpha = eps, it is its formula (relations that begin with a choice
+     or a star are not handled);
+   - a rigid antecedent moves into a box: G -> [r]C is [r](G -> C);
+   - the prefix moves under a box (Barcan): forall ks. [r]C is [r] forall ks. C.
+   Each is an equivalence; [inward_tac] derives the new form from the old. *)
+let inward (s : Seq.t) f =
+  let rec strip = function
+    | AllI (k, p) ->
+        let ks, b = strip p in
+        (k :: ks, b)
+    | p -> ([], p)
+  in
+  let wrap ks b = List.fold_right (fun k b -> AllI (k, b)) ks b in
+  match f with
+  | Lab (t, phi) when nonrigid f -> (
+      let ks, b = strip phi in
+      if ks = [] then None
+      else
+        (* the first letter l of a relation l.alpha, and alpha *)
+        let rec first = function
+          | RLet l -> Some (l, REps)
+          | RSeq (a, b) -> (
+              match first a with
+              | Some (l, REps) -> Some (l, b)
+              | Some (l, a') -> Some (l, RSeq (a', b))
+              | None -> None)
+          | _ -> None
+        in
+        let rec words t = function
+          | Imp (x, y) -> two t (fun x y -> Imp (x, y)) x y
+          | And (x, y) -> two t (fun x y -> And (x, y)) x y
+          | Or (x, y) -> two t (fun x y -> Or (x, y)) x y
+          | Not x -> Option.map (fun x -> Not x) (words t x)
+          | At (u, x) -> Option.map (fun x -> At (u, x)) (words u x)
+          | Dia (REps, a) | Box (REps, a) -> Some a
+          | ExB (REps, x, a) | AllB (REps, x, a) ->
+              Some (subst_form ~st:[ (x, t) ] a)
+          | (Dia (r, a) | Box (r, a) | ExB (r, _, a) | AllB (r, _, a)) as m -> (
+              match first r with
+              | Some (l, rest) when Seq.hasQ s (st_append t [ l ]) ->
+                  let u = st_append t [ l ] in
+                  Some
+                    (match (m, rest) with
+                    | (Dia _ | Box _), REps -> At (u, a)
+                    | Dia _, _ -> At (u, Dia (rest, a))
+                    | Box _, _ -> At (u, Box (rest, a))
+                    (* the body of a binder stays at t *)
+                    | (ExB (_, x, _) | AllB (_, x, _)), REps ->
+                        At (t, subst_form ~st:[ (x, u) ] a)
+                    | ExB (_, x, _), _ -> At (u, ExB (rest, x, At (t, a)))
+                    | AllB (_, x, _), _ -> At (u, AllB (rest, x, At (t, a)))
+                    | _ -> a)
+              | _ -> None)
+          | _ -> None
+        and two t mk x y =
+          match words t x with
+          | Some x' -> Some (mk x' y)
+          | None -> Option.map (fun y' -> mk x y') (words t y)
+        in
+        let rigid g = not (nonrigid (lab t g)) in
+        match words t b with
+        | Some b' -> Some (lab t (wrap ks b'))
+        | None -> (
+            match b with
+            | Imp (g, Box (r, c)) when rigid g ->
+                Some (lab t (wrap ks (Box (r, Imp (g, c)))))
+            | Box (r, c) -> Some (lab t (Box (r, wrap ks c)))
+            | _ -> None))
+  | _ -> None
+
+(* Gamma, f => g, Delta, for g a form of f by [inward] (or f a form of g, in an
+   antecedent), by taking both apart together: [ks] are the eigenvariables of
+   the value quantifiers of g, in order, not yet used for those of f; [xs]
+   the states of the boxes of g (state, relation, from). *)
+let rec inward_tac n ks xs f g : tac =
+ fun s ->
+  let fresh p =
+    incr n;
+    p ^ string_of_int !n
+  in
+  let added (a : app) side =
+    match prems_of a with
+    | [ p ] ->
+        let old = if side = `L then s.ante else s.succ
+        and nw = if side = `L then p.ante else p.succ in
+        FS.elements (FS.diff nw old)
+    | _ -> []
+  in
+  let only l =
+    match l with [ x ] -> x | _ -> fail "inward: one formula expected"
+  in
+  (* the states where a box on the left or a diamond on the right is used:
+     those opened here first, then all known ones *)
+  let states =
+    xs
+    @ List.filter_map
+        (function Lab (u, _) as q when isQ q -> Some u | _ -> None)
+        (FS.elements s.ante)
+  in
+  let fits rule u =
+    try
+      ignore (rule u);
+      true
+    with Inapplicable _ -> false
+  in
+  if FS.mem g s.ante then close s
+  else if (not (nonrigid f)) && not (nonrigid g) then
+    match (f, g) with
+    | Lab (_, a), Lab (_, b) -> ax (Kernel.arith ~hyps:[ a ] ~goals:[ b ] s)
+    | _ -> fail "inward: rigid"
+  else
+    match (f, g) with
+    | _, Lab (tau, AllI (k0, phi)) ->
+        (* forall-k-R, also for a rigid g (binder_r leaves those to arith) *)
+        let k = fresh "inwk" in
+        let a =
+          apply
+            (binder_r_schema "forall-k-R" REps)
+            {
+              no_inst with
+              i_st = [ ("?t", tau) ];
+              i_lv = [ ("?k", LV k) ];
+              i_fm = [ ("?P", ([], [ k0 ], phi)) ];
+            }
+            s []
+        in
+        by1 a (inward_tac n (ks @ [ k ]) xs f (only (added a `R)))
+    | _, Lab (_, (Box _ | AllB _)) ->
+        (* a new state for g's box *)
+        let x = fresh "inwx" in
+        let a = binder_r ~fresh:x s g in
+        let g' =
+          only
+            (List.filter
+               (fun f -> not (isQ f))
+               (List.filter
+                  (function Mem _ -> false | _ -> true)
+                  (added a `R)))
+        in
+        let us =
+          List.filter_map
+            (function Lab (u, _) as q when isQ q -> Some u | _ -> None)
+            (added a `L)
+          @ match g' with Lab (u, _) -> [ u ] | Mem _ -> []
+        in
+        by1 a (inward_tac n ks (us @ xs) f g')
+    | Lab (_, (Dia _ | ExB _)), _ ->
+        (* a new state for f's diamond *)
+        let x = fresh "inwx" in
+        let a = binder_l ~fresh:x s f in
+        let new_ = added a `L in
+        let f' =
+          only
+            (List.filter
+               (fun f -> not (isQ f))
+               (List.filter (function Mem _ -> false | _ -> true) new_))
+        in
+        let us =
+          List.filter_map
+            (function Lab (u, _) as q when isQ q -> Some u | _ -> None)
+            new_
+          @ match f' with Lab (u, _) -> [ u ] | Mem _ -> []
+        in
+        by1 a (inward_tac n ks (us @ xs) f' g)
+    | Lab (_, AllI _), _ when nonrigid f && ks <> [] ->
+        let a = term_witness s f (LV (List.hd ks)) in
+        by1 a (inward_tac n (List.tl ks) xs (only (added a `L)) g)
+    | Lab (_, (Box _ | AllB _)), _
+      when List.exists (fits (witness_l s f)) states ->
+        (* f's box at a state *)
+        let u = List.find (fits (witness_l s f)) states in
+        let a = witness_l s f u in
+        by1 a (inward_tac n ks xs (only (added a `L)) g)
+    | Lab (t, Imp (fa, fb)), Lab (u, Imp (ga, gb)) ->
+        let a = imp_r s g in
+        by1 a (fun s1 ->
+            by2 (imp_l s1 f)
+              (inward_tac n ks xs (lab u ga) (lab t fa))
+              (inward_tac n ks xs (lab t fb) (lab u gb)))
+    | _, Lab (_, (Dia _ | ExB _)) when List.exists (fits (witness_r s g)) states
+      ->
+        (* g's diamond at a state *)
+        let u = List.find (fits (witness_r s g)) states in
+        let a = witness_r s g u in
+        by1 a (inward_tac n ks xs f (only (added a `R)))
+    | _ -> fail "inward: no step"

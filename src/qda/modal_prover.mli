@@ -59,6 +59,17 @@ val is_prefix : letter list -> letter list -> bool
 val under : Seq.t -> st -> st -> bool
 (** [under s u t]: t is u, or below it. *)
 
+val box_step :
+  Seq.t -> sf -> st -> rel -> (sf * (Seq.t -> Deriv.t option)) option
+(** [box_step s f u e]: what [r]p (or forall[r] z. p) [f] at t says of the state
+    u that the step e reaches from t: [r']p at u, r' the derivative of r by e;
+    with the proof of a sequent that has it in the succedent. *)
+
+val local : Seq.t -> st -> Seq.t
+(** [local s m]: the part of s that a question to the theory at m is about: the
+    formulas about m and the states below, the memberships from there, and the
+    rigid formulas whose states are all there. *)
+
 val values : Seq.t -> term list
 (** The values t with 0 <= t. *)
 

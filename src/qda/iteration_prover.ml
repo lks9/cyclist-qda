@@ -234,11 +234,13 @@ let theory ~hyps (s : Seq.t) : MP.theory =
   let asked prove (s : Seq.t) =
     weaken s { s with ante = FS.filter mine s.ante } prove
   in
-  (* f is added, if it is proved *)
-  let ask f (s : Seq.t) k =
+  (* f is added, if it is proved; at the step from m, the question is about m
+     and the states below it (the branch keeps the rest) *)
+  let ask ?at f (s : Seq.t) k =
     if FS.mem f s.ante then k s
     else
-      let q = Seq.mk (Seq.ante s) [ f ] in
+      let within = match at with Some m -> MP.local s m | None -> s in
+      let q = Seq.mk (Seq.ante within) [ f ] in
       match asked (Basic_assertions.prove ~hyps) q with
       | Some d ->
           tr "  yes: %s" (string_of_sf f);
@@ -247,8 +249,10 @@ let theory ~hyps (s : Seq.t) : MP.theory =
           tr "  no: %s" (string_of_sf f);
           k s
   in
-  let rec ask_all fs s k =
-    match fs with [] -> k s | f :: fs -> ask f s (fun s -> ask_all fs s k)
+  let rec ask_all ?at fs s k =
+    match fs with
+    | [] -> k s
+    | f :: fs -> ask ?at f s (fun s -> ask_all ?at fs s k)
   in
   let callee (s : Seq.t) u =
     Option.bind (K.split_last u) (fun (m, a) ->
@@ -258,16 +262,65 @@ let theory ~hyps (s : Seq.t) : MP.theory =
             | Dollar -> Some p.id
             | Hash -> None))
   in
+  (* Before the step from m to a frame u below it (a call, also a repeat),
+     what is said of the return of m (<#>p, [#]p, or a fact at the state m.#,
+     which becomes u.#) is asked at u: a fact as it is, a goal g as
+     @u g -> @m g (then ->L, so @u g is the goal). At a repeat, the return of
+     u is that of m (calculus.md: return, re-rep-ret): the program says so,
+     not the logic. (What is said of all frames below m, [any*]p, the tableau
+     carries to u itself.) *)
+  let carried m u (s : Seq.t) k =
+    let of_return = function
+      | Lab (t, ((Dia (RLet Hash, _) | Box (RLet Hash, _)) as g)) when t = m ->
+          Some g
+      | _ -> None
+    in
+    let rec carry gs (s : Seq.t) =
+      match gs with
+      | [] -> k s
+      | g :: gs ->
+          let f = lab m (Imp (At (u, g), g)) in
+          ask ~at:m f s (fun s ->
+              match
+                if FS.mem f s.ante then try_ (fun () -> K.imp_l s f) else None
+              with
+              | Some a ->
+                  rule s a (fun i p -> if i = 0 then carry gs p else by_axiom p)
+              | None -> carry gs s)
+    in
+    let m_ret = st_append m [ Hash ] and u_ret = st_append u [ Hash ] in
+    let at_return f =
+      match f with
+      | Mem _ -> None
+      | _ ->
+          let ts = List.filter (( <> ) eps) (st_occ_sf f) in
+          if ts <> [] && List.for_all (( = ) m_ret) ts then
+            Some
+              (norm_sf (map_st_sf (fun t -> if t = m_ret then u_ret else t) f))
+          else None
+    in
+    match K.split_last u with
+    | Some (m', _) when m' = m && callee s u <> None ->
+        let facts =
+          List.map (lab u) (List.filter_map of_return (Seq.ante s))
+          @ List.filter_map at_return (Seq.ante s)
+        in
+        ask_all ~at:m facts s (fun s ->
+            carry (List.filter_map of_return (Seq.succ s)) s)
+    | _ -> k s
+  in
   let add moment (s : Seq.t) k =
     match (moment : MP.moment) with
     | Node _ | Frame _ -> k s
     | Exists f -> ask f s k
-    | Leave m -> ask_all (first_goals s m @ next_goals s) s k
+    | Leave m -> ask_all ~at:m (first_goals s m @ next_goals s) s k
     | Enter (m, u) ->
         let procedure = List.map (K.tar_eq u) (Option.to_list (callee s u)) in
-        ask_all procedure s (fun s ->
-            if K.tar_of s u <> K.tar_of s m then assume_invariants ~hyps u s k
-            else k s)
+        ask_all ~at:m procedure s (fun s ->
+            carried m u s (fun s ->
+                if K.tar_of s u <> K.tar_of s m then
+                  assume_invariants ~hyps u s k
+                else k s))
   in
   { owns; add; prove = asked (Basic_assertions.question ~hyps); modal = true }
 

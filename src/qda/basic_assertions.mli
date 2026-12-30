@@ -20,7 +20,8 @@ val prove :
     - [no_reentry]: the procedures that are not entered again inside a frame of
       theirs ([Symex_prover.prove]). *)
 
-val ask : ?hyps:Lemmas.contract list -> Seq.t -> Deriv.t option
+val ask :
+  ?hyps:Lemmas.contract list -> ?no_reentry:int list -> Seq.t -> Deriv.t option
 (** The same, with the contracts or else without any: a contract hides the body,
     where the goal may be. *)
 

@@ -499,8 +499,10 @@ let mem_l ?fresh (s : Seq.t) f =
         ]
   | _ -> fail "membership L"
 
-(** in-*-L: the source of descent. The thread value t' in t.a* progresses to t'
-    in mu.a* in the second premise (item 3 of Def. 4.8 of Graetz 2027). *)
+(** in-*-L (Fig. 1 of Graetz 2027): the source of descent. The thread value t'
+    in t.a* progresses to t' in mu.a* in the second premise (item 3 of Def.
+    4.8); that the first piece mu can be taken non-empty is an argument of the
+    soundness proof, not a formula of the premise. *)
 let star_l ?fresh (s : Seq.t) f =
   require_ante s f "in-*-L";
   match f with
@@ -513,10 +515,7 @@ let star_l ?fresh (s : Seq.t) f =
       in
       let s' = Seq.rem_ante f s in
       let p1 = Seq.add_ante [ Mem (t', t, REps) ] s' in
-      let p2 =
-        Seq.add_ante [ Mem (mu, t, a); Mem (t', mu, r) ] s'
-        |> Seq.add_succ [ Mem (mu, t, REps) ]
-      in
+      let p2 = Seq.add_ante [ Mem (mu, t, a); Mem (t', mu, r) ] s' in
       let a1, pr1 = tp_rule s p1 and a2, _ = tp_rule s p2 in
       let pp = (tag (Seq.TMem (t', t, r)), tag (Seq.TMem (t', mu, r))) in
       {

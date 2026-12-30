@@ -207,7 +207,8 @@ applies:
    If no step of the tableau proves a sequent, the values at the states known
    may be enough: `0 <= x` follows from `0 < x` after the same call, and
    everything follows if they contradict each other. `Symex_prover` asks Z3 for
-   this (`at_known_states`): the tableau itself knows no arithmetic, and no
+   this (`at_known_states`): the tableau itself uses arithmetic only to keep
+   the values of states it forgets (step 3 of the tableau), and no
    line of the program is executed.
 2. **A contract of a procedure that can reach itself** (by calls or `repeat`),
    or of one with a [body specification](#body-specifications--callbacks): as
@@ -306,25 +307,42 @@ plan only makes a proof fail.
 ## The Cyclic Tableau (`Modal_prover`)
 
 A tableau for the modal part of QDA, the modalities over paths and named
-states: a modality is unfolded letter by letter, from a state to the next one,
-until a sequent is reached again. It knows nothing about programs. Without a
-program, it proves the formulas in `examples/qda/modal/`. The comment at the
-top of `modal_prover.ml` explains each step, and why nothing is lost by it.
+states: formulas are decomposed at the current state `m`, the tableau steps
+from a state to the next one, until a node is reached again. It knows nothing
+about programs. Without a program, it proves the formulas in
+`examples/qda/modal/`. The comment at the top of `modal_prover.ml` explains
+each step.
 
-1. **Split:** A formula about the current state `m` is split by its first letter:
-   `[a*]p` is `p` and `[a][a*]p`. What says that there is a state (`<a>p`,
-   `exists<r> z` in the antecedent, `[a]p`, `forall[r] z` in the succedent)
-   gives a state below `m`, what speaks of all states is used at every state
-   known. If `A` or `B` is known to be true or false, `A -> B` and `A || B` are
-   no case distinction: one part is left, or nothing.
-2. **Follow:** One state or goal with a star is followed until it is reached or
-   left, then the next one, in turn.
-3. **Step:** `m` becomes the next state on the way there. What is not about this
-   state or below it is forgotten.
-4. **Link:** A sequent that contains one above is proved by a link to it, if
-   every endless path gets closer to some state again and again, or has a
-   value that gets smaller again and again: `t' < t` in the antecedent at a
-   step, both not negative, as in the thread pairs of the kernel.
+A branch only grows: nothing is forgotten, and states are not renamed. The
+part of a node about `m` and the states below it is its active part; the rest
+is the history.
+
+1. **Rules at `m`:** A formula about `m` is decomposed by the rules of the
+   calculus. What says that there is a state (`<a>p`, `exists<r> z` in the
+   antecedent, `[a]p`, `forall[r] z` in the succedent) gives a new state `z`
+   with `z in m.a` (or `m.w` for a word `w`), and that membership is
+   decomposed by the left membership rules (`in-*-L` and `in-u-L` branch, and
+   each case is a node). What speaks of all states is used at every known
+   state at or below `m` (`exists-alpha-R`), wherever it is said, and stays.
+   If `A` or `B` is known to be true or false, `A -> B` and `A || B` are no
+   case distinction. The branch keeps the formulas it has decomposed: one
+   that comes again is not decomposed again.
+2. **Step:** `m` becomes a state `u` next to it, `m.a` or a `z in m.a` for a
+   letter `a`. What speaks of all states is used at `u` first, as far as it
+   goes: `[r]p` at `m` gives `[r']p` at `u`, `r'` the derivative of `r` by the
+   step; then the instances at `u`.
+3. **Link:** A node whose active part repeats that of a node above, moved to
+   its state, is proved by a link to it, if every endless path gets closer to
+   some state again and again, or has a value that gets smaller again and
+   again (`t' < t`, both not negative), as in the thread pairs of the kernel.
+   If the state of the node above is a variable and all of it is in the new
+   node, the link is a substitution instance. Otherwise the node above is
+   generalized: its state becomes a new variable `x`, the states above it in
+   its active part become variables too, and of its history only what holds
+   in the new node stays. The node above follows from the generalization by
+   `subst`, and the tableau goes on from the generalization, where the new
+   node is an instance. A node whose active part repeats without a link
+   fails, so the search ends.
 
 ### The Program as a Theory
 
@@ -335,9 +353,9 @@ answers is a basic dependent assertion, proved by `Symex_prover`:
 | SMT solver | Here |
 | :--- | :--- |
 | Theory atoms | The tableau leaves formulas without iterations to the theory, also those about all frames below (`[any*] p`). |
-| Theory propagation | Before a step, the theory adds facts: the goal at the next iteration, the procedure called there, the invariants proved for it. |
+| Theory propagation | Before a step, the theory adds facts: the goal at the next iteration, the procedure called there, the invariants proved for it. Before the step from `m` to a frame `u` below it (a call; a `repeat` is one), what is said of the return of `m` (`[#] p`, `<#> p`) is asked at `u`, a goal `g` as `@u g -> @m g`; what the theory proves goes along, so a goal about `m.#` becomes one about `u.#` (at a `repeat`, the return is that of `m`: `return`, `re-rep-ret`). What is said of all frames below `m` (`[any*] p`) the tableau carries to `u` itself. |
 | New lemmas and case splits by the theory | For a [contract](#contracts), the theory asks the tableau to prove it at a call, by a link or at a new node, and then assumes it there. |
-| Theory check | When no goal about iterations is left, the theory proves the rest. |
+| Theory check | When no goal about iterations is left (no star goal, and no position with a star from `m` on), the theory proves the rest. Its questions contain the active part and the values (rigid formulas), but not the facts about which procedure runs at a state above (`n == @t &tar`). |
 
 Without the program (step 1 of the [order of the
 attempts](#the-order-of-the-attempts-prove)), the theory is only about values.
@@ -392,7 +410,14 @@ Q(m), @m &tar == F, @m.0 pre, 0 <= @m.0 t1, ..., 0 <= @m.0 tk  =>  @m psi
    endless path, with this link, has a term that gets smaller again and again and
    is never larger (the global condition of Cyclist). Otherwise `y` is a new
    node. If this succeeds, the contract is assumed at `y`. If not, nothing
-   is assumed, and `Symex_prover` executes the body of the call.
+   is assumed, and `Symex_prover` executes the body of the call, but does
+   not enter the procedure of `y` again (unless it has a body
+   specification): unrolling it would end only if the branches decide the
+   number of iterations, and that is left to the next steps of the [order of
+   the attempts](#the-order-of-the-attempts-prove). So a goal that needs no
+   later iteration is still proved here, and one that needs them fails at
+   once, also for a loop that has no variant (`requestEndsIf` in
+   `examples/qda/interactive/atm_pci/atm_pci.qda.md`).
 4. **Ask:** The goal at `m`, with the contracts assumed, is one question to
    `Symex_prover`.
 
@@ -466,7 +491,14 @@ between. `exists<0> e.` after the arrow names the entry of `G` itself.
 * **Diamond antecedent** (`<$*.2> chi` as a precondition,
   `examples/qda/interactive/dice/dice.qda.md`): `x in u.$*` is split via `in-*-L`
   (`x = u` or `x` in a later iteration) where the frame `u` is shown to stop
-  before a line or where a hypothesis is about a later iteration.
+  before a line or where a hypothesis is about a later iteration. Such a
+  precondition can also make a loop end without a variant, as the
+  membership is the thread of the cycle: `<$*>[inner](&tar == AUTHORIZE ->
+  [#]response != 1) -> ... -> <#>TRUE` (`requestEndsIf` in
+  `examples/qda/interactive/atm_pci/atm_pci.qda.md`): in the last iteration
+  the loop returns, in an earlier one the goal `<#>TRUE` goes on to the next
+  iteration (see the theory propagation in [The Program as a
+  Theory](#the-program-as-a-theory)).
 
 ### Body Specifications & Callbacks
 

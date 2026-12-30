@@ -403,7 +403,18 @@ let prove_named ?hyps ?no_reentry ~label seq =
       | None -> None)
   | None -> None
 
-let ask ?hyps (s : Seq.t) = prove ?hyps s |? fun () -> prove ~hyps:[] s
+(* The retry without contracts is for the body of a call that a contract
+   hides; the later iterations of a loop or recursion are not entered there,
+   as unrolling them ends only if the branches decide their number. *)
+let ask ?hyps ?(no_reentry = []) (s : Seq.t) =
+  prove ?hyps ~no_reentry s |? fun () ->
+  let looping =
+    List.filter_map
+      (fun (p : Program.proc) ->
+        if Plan.recursive !K.prog p then Some p.id else None)
+      !K.prog.procs
+  in
+  prove ~hyps:[] ~no_reentry:(List.sort_uniq compare (looping @ no_reentry)) s
 
 (** Q(x): by the states below, or else asked. *)
 let known_state ?hyps (x : st) (s : Seq.t) k =

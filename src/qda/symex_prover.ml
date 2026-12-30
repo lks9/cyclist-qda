@@ -660,6 +660,12 @@ let invertible (s : Seq.t) : K.app option =
             try_ (fun () -> K.binder_l ~fresh:(fresh s "r") s f)
         | Lab (_, ExI _) when K.nonrigid f ->
             try_ (fun () -> K.binder_l ~fresh:(fresh_lv s "k") s f)
+        | Lab (_, AllI (_, Imp _)) when K.nonrigid f -> (
+            match try_ (fun () -> K.one_point s f) with
+            | Some ({ prems = [ (p, _, _) ]; _ } as a)
+              when not (FS.equal p.ante s.ante) ->
+                Some a
+            | _ -> None)
         (* a step x in t.any to a letter of the frame t (in-any-L), then
               x in t.a.eps (in-a-L), then x replaced by t.a (in-eps-L) *)
         | Mem (_, _, RAny) -> try_ (fun () -> K.mem_any_l s f)
@@ -1366,6 +1372,31 @@ let rec se (unroll : st list) (s : Seq.t) : D.t option =
             | Lab (_, Box _) as f -> inherit_box s f close_trivial
             | _ -> None)));
       (fun () -> Option.map continue1 (invertible s));
+      (fun () ->
+        (* quantifiers over values moved inward (Derived.inward): a cut, its
+           first premise derived by Derived.inward_tac *)
+        let rec of_pf = function
+          | K.PRule (a, ks) -> D.rule a.K.conc a (List.map of_pf ks)
+          | _ -> raise (K.Inapplicable "inward: open leaf")
+        in
+        FS.elements s.ante
+        |> List.find_map (fun f ->
+            match K.inward s f with
+            | Some g when not (FS.mem g s.ante) -> (
+                match
+                  try_ (fun () ->
+                      let a = K.cut s g in
+                      let p1, _, _ = List.hd a.prems in
+                      (a, of_pf (K.inward_tac (ref 0) [] [] f g p1)))
+                with
+                | Some (a, d1) ->
+                    let p2, _, _ = List.nth a.prems 1 in
+                    Some
+                      (Option.map
+                         (fun d2 -> D.rule s a [ d1; d2 ])
+                         (se unroll p2))
+                | None -> None)
+            | _ -> None));
       (fun () ->
         Option.map
           (fun (a, use) ->
