@@ -1,59 +1,100 @@
-// A cash machine: for each customer, a credit card is read, and the bank
-// (extern library code; unknown here) checks the PIN at most three times.
-// After a valid PIN, the customer enters the amount. The bank debits it
-// from the card, or refuses if the balance does not cover it. Then the
-// card is ejected, and the amount is paid out if it was debited and the
-// card was taken; if the card was not taken or the payout fails (as when
-// the cash in the machine does not cover it), the booking of the debit is
-// cancelled. Then the next customer comes (ATM is an endless loop). A card
-// that is not given back (after a wrong PIN) or not taken in time stays in
-// the machine. If the customer, the bank or the hardware does not react in
-// time, this is an error. Customer input, the bank backend and the
-// hardware are extern procedures (unknown code).
+// A cash machine as the PIN security requirements of the card industry (PCI)
+// expect it: the PIN is encrypted in the PIN pad, together with the card
+// number (a PIN block), and only the bank can read it. The cash loaded is
+// recorded in the journal. For each customer, the chip card is read and the
+// amount entered; right after, the PIN is entered, and the PIN block and the
+// amount go to the bank in one request, which the bank approves (and debits),
+// declines, answers with "wrong PIN" (the customer may enter the PIN again;
+// how often is up to the bank), or answers with "keep the card". Without an
+// amount, no PIN is asked for. Once sent, the PIN block is cleared. The
+// screen shows the answer. The card is given back unless the bank keeps it;
+// an approved amount is paid out if the card was taken, with a receipt that
+// shows the last four digits of the card number and the chip application, and
+// the approval is reversed otherwise or if the payout fails. The bank's
+// answer, every payout (with the cash left) and every reversal are recorded
+// in the journal (the audit log of the machine), without the PIN block and
+// without the card number. Nothing of the card number is kept for the next
+// customer. A card that is kept or not taken in time stays in the machine. If
+// the customer, the bank or the hardware does not react in time, this is an
+// error. Customer input, the PIN pad, the bank, the hardware, the screen, the
+// receipt printer and the journal are extern procedures (unknown code).
 
-extern READ_CARD(card_number)
-extern READ_PIN(pin, timeout)
-extern CHECK_PIN(card_number, pin, error)
+extern READ_CARD(pan, pan_length, aid)
 extern READ_AMOUNT(amount)
-extern DEBIT(card_number, amount, booking_id)
-extern CANCEL_DEBIT(booking_id)
+extern READ_PIN_BLOCK(pan, pan_length, pin_block, timeout)
+extern AUTHORIZE(pan, pan_length, pin_block, amount, response, auth_id)
+extern REVERSE(auth_id)
 extern EJECT_CARD(error)
 extern DISPENSE(amount, cash, error)
+extern JOURNAL_AUTH(auth_id, amount, response)
+extern JOURNAL_PAYOUT(auth_id, amount, error, cash)
+extern JOURNAL_REVERSAL(auth_id)
+extern SHOW_ANSWER(response)
+extern PRINT_RECEIPT(last_digits, aid, amount)
+extern JOURNAL_LOAD(cash)
 
-// Endless ATM loop: one customer per iteration
+// The machine: the cash loaded is recorded, then the customers are served
 fn ATM(cash)
-    // blocks until a valid card is read
-  0 call READ_CARD(ref card_number)
-  1 tries = 3
-  2 call AUTHENTICATE(card_number, ref tries, ref pin_error)
-  3 call WITHDRAW_CHECKED(card_number, pin_error, ref cash)
+  0 call JOURNAL_LOAD(cash)
+  1 call SERVE_CUSTOMERS(ref cash)
+
+// Endless loop: one customer per iteration; only the cash is kept
+fn SERVE_CUSTOMERS(cash)
+  0 call SERVE_CUSTOMER(ref cash)
   $ repeat
 
-// Card authentication: at most tries attempts; error is 0 after
-// a valid PIN
-fn AUTHENTICATE(card_number, tries, error)
-  0 call READ_PIN(ref pin, ref error)
-  1 if error return
-  2 call CHECK_PIN(card_number, pin, ref error)
-  3 tries = tries - 1
-    // pin ok or no tries left
-  4 if !error || tries <= 0 return
+// One customer. The card number is a variable of this call, so it is gone
+// when the call returns.
+fn SERVE_CUSTOMER(cash)
+    // blocks until a card is read: the digits of its number, how many, and
+    // the identifier of the chip application (AID)
+  0 call READ_CARD(ref pan, ref pan_length, ref aid)
+    // the last four digits of the card number, for the receipt
+  1 last_digits[0] = pan[pan_length - 4]
+  2 last_digits[1] = pan[pan_length - 3]
+  3 last_digits[2] = pan[pan_length - 2]
+  4 last_digits[3] = pan[pan_length - 1]
+    // amount is 0 on timeout; then the PIN is not asked for
+  5 call READ_AMOUNT(ref amount)
+  6 call AUTHORIZE_PIN(pan, pan_length, amount, ref response, ref auth_id)
+    // the answer in the journal and on the screen
+  7 call JOURNAL_AUTH(auth_id, amount, response)
+  8 call SHOW_ANSWER(response)
+    // the card back unless the bank keeps it
+  9 error = 1
+  10 if response == 2 return
+  11 call EJECT_CARD(ref error)
+  12 if response return
+  13 call WITHDRAW_AUTHORIZED(last_digits, aid, auth_id, amount, error, ref cash)
+
+// The request to the bank with the PIN block, in attempts until the bank
+// answers other than "wrong PIN" or no PIN is entered in time. response:
+// 0 approved, 1 wrong PIN, 2 keep the card, 3 no amount or no PIN entered
+// in time (then auth_id is 0), any other: declined
+fn AUTHORIZE_PIN(pan, pan_length, amount, response, auth_id)
+  0 response = 3
+  1 auth_id = 0
+  2 if amount <= 0 return
+  3 call READ_PIN_BLOCK(pan, pan_length, ref pin_block, ref timeout)
+  4 if timeout return
+  5 call AUTHORIZE(pan, pan_length, ref pin_block, amount, ref response, ref auth_id)
+    // an answer other than "wrong PIN"
+  6 if response != 1 return
   $ repeat
 
-// Withdraw after a valid PIN: debit, eject the card, then pay out
-fn WITHDRAW_CHECKED(card_number, pin_error, cash)
-  0 if pin_error return
-  1 call READ_AMOUNT(ref amount)
-    // amount is 0 on timeout and DEBIT assigns no booking_id
-  2 call DEBIT(card_number, amount, ref booking_id)
-  3 call EJECT_CARD(ref error)
-  4 if !booking_id return
-  5 call DISPENSE_CHECKED(amount, ref cash, ref error)
+// The withdrawal after an approval: the payout, unless the card was not
+// taken (error), or else the reversal of the approval
+fn WITHDRAW_AUTHORIZED(last_digits, aid, auth_id, amount, error, cash)
+  0 call DISPENSE_CHECKED(last_digits, aid, auth_id, amount, ref cash, ref error)
     // finished unless there was an error
-  6 if !error return
-  7 call CANCEL_DEBIT(booking_id)
+  1 if !error return
+  2 call REVERSE(auth_id)
+  3 call JOURNAL_REVERSAL(auth_id)
 
-// calls DISPENSE unless there was an error before
-fn DISPENSE_CHECKED(amount, cash, error)
+// pays out unless the card was not taken, with a receipt
+fn DISPENSE_CHECKED(last_digits, aid, auth_id, amount, cash, error)
   0 if error return
   1 call DISPENSE(amount, ref cash, ref error)
+  2 call JOURNAL_PAYOUT(auth_id, amount, error, cash)
+  3 if error return
+  4 call PRINT_RECEIPT(last_digits, aid, amount)

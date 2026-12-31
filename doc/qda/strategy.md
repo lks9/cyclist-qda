@@ -422,7 +422,7 @@ Q(m), @m &tar == F, @m.0 pre, 0 <= @m.0 t1, ..., 0 <= @m.0 tk  =>  @m psi
    the attempts](#the-order-of-the-attempts-prove). So a goal that needs no
    later iteration is still proved here, and one that needs them fails at
    once, also for a loop that has no variant (`requestEndsIf` in
-   `examples/qda/interactive/atm_pci/atm_pci.qda.md`).
+   `examples/qda/interactive/atm/atm.qda.md`).
 4. **Ask:** The goal at `m`, with the contracts assumed, is one question to
    `Symex_prover`.
 
@@ -498,12 +498,11 @@ between. `exists<0> e.` after the arrow names the entry of `G` itself.
   (`x = u` or `x` in a later iteration) where the frame `u` is shown to stop
   before a line or where a hypothesis is about a later iteration. Such a
   precondition can also make a loop end without a variant, as the
-  membership is the thread of the cycle: `<$*>[inner](&tar == AUTHORIZE ->
-  [#]response != 1) -> ... -> <#>TRUE` (`requestEndsIf` in
-  `examples/qda/interactive/atm_pci/atm_pci.qda.md`): in the last iteration
-  the loop returns, in an earlier one the goal `<#>TRUE` goes on to the next
-  iteration (see the theory propagation in [The Program as a
-  Theory](#the-program-as-a-theory)).
+  membership is the thread of the cycle: `<$*>[5.#]response != 1 -> ... ->
+  <#>TRUE` (`requestEndsIf` in `examples/qda/interactive/atm/atm.qda.md`):
+  in the last iteration the loop returns, in an earlier one the goal
+  `<#>TRUE` goes on to the next iteration (see the theory propagation in
+  [The Program as a Theory](#the-program-as-a-theory)).
 
 ### Body Specifications & Callbacks
 
@@ -588,8 +587,8 @@ from its own frame: `[1.$*.1.$*.1]` at `SORT` is `[$*.1.$*.1]` at `LOOP` and
 
 Contracts quantifying over all frames below their frame (`&tar == G ->
 [any*] psi`, or with a binder `forall[any*] s.`, as in
-`examples/qda/interactive/atm/atm.qda.md`, (3g): every frame below that calls
-`DISPENSE` is `s`) are proved like any other contract (a loop:
+`examples/qda/interactive/atm/atm.qda.md`, `onePayout`: every frame below
+that calls `DISPENSE` is `s`) are proved like any other contract (a loop:
 with the hypothesis at the call `u.$`). Two one-level-deep mechanisms make
 this work:
 

@@ -119,10 +119,11 @@ Three small programs about a bank account, each with a new concept:
   read is among the given ones, CONNECT is called with it, in some iteration
   of the loop (a diamond over the iterations, proved as a contract of the
   loop)
-* `atm/`: `atm.qda.md` (`atm.repeat`): the security of a cash machine that
-  serves one customer per iteration without end, with timeouts: the PIN, the
-  card, the debit and the payout, the cash in the machine and the secrecy of
-  the PIN
+* `atm/`: `atm.qda.md` (`atm.repeat`): the security requirements of a cash
+  machine, from the sources of the card industry (PCI), Visa, Mastercard,
+  EMV and others: the PIN block on its way to the bank, the journal, the
+  withdrawal, the screen and the receipt, nothing left for the next
+  customer, and every customer served if the calls return
 * `dice/`: `dice.qda.md` (`dice.repeat`): a dice game (as in Grätz 2025): the
   prize is won iff some iteration of the loop rolled a 6, without a ghost
   array and without a loop invariant, with two contracts of the loop instead;
