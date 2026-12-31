@@ -593,6 +593,53 @@ and dist_f tau = function
   | Pred (r, ts) -> Pred (r, List.map (dist_t tau) ts)
   | ExB _ | AllB _ | Dia _ | Box _ | Nom _ | Meta _ -> raise Not_rigid
 
+(** Distribute below binders: each \@tau t and \@tau phi with t, phi binder-free
+    becomes its distributed form, which does not depend on the state either. The
+    normal form of a formula is then unique, also below a binder. *)
+let rec dist_at_f f =
+  match f with
+  | At (s, g) when binder_free g -> dist_f s g
+  | At (s, g) -> At (s, dist_at_f g)
+  | Cmp (op, a, b) -> Cmp (op, dist_at_t a, dist_at_t b)
+  | Tru | Fls | Nom _ -> f
+  | Not g -> Not (dist_at_f g)
+  | And (a, b) -> And (dist_at_f a, dist_at_f b)
+  | Or (a, b) -> Or (dist_at_f a, dist_at_f b)
+  | Imp (a, b) -> Imp (dist_at_f a, dist_at_f b)
+  | Iff (a, b) -> Iff (dist_at_f a, dist_at_f b)
+  | ExB (r, x, g) -> ExB (r, x, dist_at_f g)
+  | AllB (r, x, g) -> AllB (r, x, dist_at_f g)
+  | ExI (k, g) -> ExI (k, dist_at_f g)
+  | AllI (k, g) -> AllI (k, dist_at_f g)
+  | Dia (r, g) -> Dia (r, dist_at_f g)
+  | Box (r, g) -> Box (r, dist_at_f g)
+  | Perm (a, b, l, h) ->
+      Perm (dist_at_d a, dist_at_d b, dist_at_t l, dist_at_t h)
+  | Pred (r, ts) -> Pred (r, List.map dist_at_t ts)
+  | Meta (n, ss, ts) -> Meta (n, ss, List.map dist_at_t ts)
+
+and dist_at_t t =
+  match t with
+  | AtT (s, u) when bf_t u -> dist_t s u
+  | AtT (s, u) -> AtT (s, dist_at_t u)
+  | Num _ | LV _ | Tar | LocTar _ -> t
+  | Var (x, i) -> Var (x, dist_at_t i)
+  | Loc (s, x, i) -> Loc (s, x, dist_at_t i)
+  | Add (a, b) -> Add (dist_at_t a, dist_at_t b)
+  | Sub (a, b) -> Sub (dist_at_t a, dist_at_t b)
+  | Mul (a, b) -> Mul (dist_at_t a, dist_at_t b)
+  | Div (a, b) -> Div (dist_at_t a, dist_at_t b)
+  | Mod (a, b) -> Mod (dist_at_t a, dist_at_t b)
+  | Neg a -> Neg (dist_at_t a)
+  | Abs a -> Abs (dist_at_t a)
+  | Cond g -> Cond (dist_at_f g)
+  | Ite (g, a, b) -> Ite (dist_at_f g, dist_at_t a, dist_at_t b)
+  | Sel (d, i) -> Sel (dist_at_d d, dist_at_t i)
+
+and dist_at_d = function
+  | (DCur _ | DAt _) as d -> d
+  | DUpd (d, i, v) -> DUpd (dist_at_d d, dist_at_t i, dist_at_t v)
+
 (** A distributed formula is rigid: it contains no Var/Tar/AtT/At/DCur and no
     binders. *)
 
@@ -831,13 +878,16 @@ let canon_f ?(prefix = "_b") f =
 (** Normal form of sequent formulas. Rigid labeled formulas \@tau phi (phi
     binder-free) are identified with their distributed form, written without a
     label (Def. 4.4 of Graetz 2027 and the label rules \@L/@R, which are
-    invertible); the label of \@tau \@tau' phi is tau' (label rule). Bound
-    variables get canonical names, and constants are folded. *)
+    invertible); so are \@tau t and \@tau phi below a binder ([dist_at_f]). The
+    label of \@tau \@tau' phi is tau' (label rule). Bound variables get
+    canonical names, and then constants are folded and the sides of equations
+    ordered: the order does not depend on the names that the bound variables had
+    (simplification removes no binder, so the names stay canonical). *)
 let rec norm_sf = function
   | Lab (_, At (tau', f)) -> norm_sf (Lab (tau', f))
   | Lab (tau, f) ->
-      if binder_free f then Lab (eps, canon_f (simp_f (dist_f tau f)))
-      else Lab (tau, canon_f (simp_f f))
+      if binder_free f then Lab (eps, simp_f (canon_f (dist_f tau f)))
+      else Lab (tau, simp_f (canon_f (dist_at_f f)))
   | Mem _ as m -> m
 
 (** Rigid sequent formulas (in normal form). *)

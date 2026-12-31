@@ -281,8 +281,9 @@ to prove it for this one (see [strategy.md](strategy.md#contracts)).
 * **Contract or invariant:** An invariant (`[$*.0] I`, or `[3*.0] I` for
   nested calls at line 3) is proved by induction over the iterations (the
   induction axiom of PDL), also for a loop that never ends
-  (`examples/qda/interactive/atm/atm.qda.md`), but it says nothing about the end
-  of the loop. To use a loop in its caller, state its contract.
+  (`examples/qda/features/endless/endless.qda.md`), but it says nothing
+  about the end of the loop. To use a loop in its caller, state its
+  contract.
 * **What the loop does not change** must be said in `post` if the caller needs it,
   e.g. `forall k. (@old pos < k -> a[k] == @old (a[k]))`.
 * **Nested loops:** The contract of an inner loop can name values of the

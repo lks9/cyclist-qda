@@ -512,8 +512,10 @@ let contradictory ?(quick = true) (s : Seq.t) =
       (try_ (fun () -> K.keep_arith ~hyps ~goals:[] ~quick s))
 
 (** Prove the succedent without executing: decomposition of the goals and re*,
-    arith. *)
-let rec close_goals (s : Seq.t) : D.t option =
+    arith. [tried]: the goals whose witnesses a sequent above already searched;
+    in the premise of a witness only the goals of the instance are searched (a
+    goal that closes the premise alone closes the sequent above as well). *)
+let rec close_goals ?(tried = []) (s : Seq.t) : D.t option =
   match close_trivial s with
   | Some d -> Some d
   | None -> (
@@ -541,7 +543,9 @@ let rec close_goals (s : Seq.t) : D.t option =
         FS.elements s.succ
         |> List.find_map (fun f ->
             match f with
-            | Lab (_, Box _) when K.nonrigid f -> inherit_box s f close_goals
+            | _ when List.mem f tried -> None
+            | Lab (_, Box _) when K.nonrigid f ->
+                inherit_box s f (close_goals ~tried)
             | Lab (tau, (Dia (r, _) | ExB (r, _, _)))
               when K.nonrigid f && not (isQ f) -> (
                 match cword s tau r with
@@ -551,7 +555,7 @@ let rec close_goals (s : Seq.t) : D.t option =
                           unknown code): frame *)
                     match try_ (fun () -> K.step_forward s tau) with
                     | Some a when tar_of s tau <> None ->
-                        all_prems s a close_goals
+                        all_prems s a (close_goals ~tried)
                     | _ -> None)
                 | Some _ -> None
                 | None ->
@@ -560,7 +564,9 @@ let rec close_goals (s : Seq.t) : D.t option =
                       (fun t' ->
                         Option.bind
                           (try_ (fun () -> K.witness_r s f t'))
-                          (fun a -> all_prems s a close_goals))
+                          (fun a ->
+                            all_prems s a
+                              (close_goals ~tried:(FS.elements s.succ @ tried))))
                       (qs s))
             | _ -> None)
       in
@@ -568,7 +574,7 @@ let rec close_goals (s : Seq.t) : D.t option =
       | Some d -> Some d
       | None -> (
           match invertible () with
-          | Some a -> all_prems s a close_goals
+          | Some a -> all_prems s a (close_goals ~tried)
           | None -> others ()))
 
 and all_prems (s : Seq.t) (a : K.app) (k : Seq.t -> D.t option) =
@@ -660,12 +666,6 @@ let invertible (s : Seq.t) : K.app option =
             try_ (fun () -> K.binder_l ~fresh:(fresh s "r") s f)
         | Lab (_, ExI _) when K.nonrigid f ->
             try_ (fun () -> K.binder_l ~fresh:(fresh_lv s "k") s f)
-        | Lab (_, AllI (_, Imp _)) when K.nonrigid f -> (
-            match try_ (fun () -> K.one_point s f) with
-            | Some ({ prems = [ (p, _, _) ]; _ } as a)
-              when not (FS.equal p.ante s.ante) ->
-                Some a
-            | _ -> None)
         (* a step x in t.any to a letter of the frame t (in-any-L), then
               x in t.a.eps (in-a-L), then x replaced by t.a (in-eps-L) *)
         | Mem (_, _, RAny) -> try_ (fun () -> K.mem_any_l s f)
@@ -705,6 +705,17 @@ let invertible (s : Seq.t) : K.app option =
                   try_ (fun () -> K.witness_r s f (st_append tau w))
               | _ -> None)
           | _ -> None)
+
+(** The one-point rule as a reduction: forall k. (G -> P), where G allows one
+    value t of k, is replaced by its instance, which is equivalent to it (the
+    rule, then weakening): [(app, f)]. *)
+let one_point (s : Seq.t) =
+  FS.elements s.ante
+  |> List.find_map (fun f ->
+      match f with
+      | Lab (_, AllI _) when K.nonrigid f ->
+          Option.map (fun a -> (a, f)) (try_ (fun () -> K.one_point s f))
+      | _ -> None)
 
 (** Branching decompositions of the antecedent (\/L). *)
 let branching_ante (s : Seq.t) =
@@ -1110,10 +1121,10 @@ let return_known (s : Seq.t) (x : st) =
 (** A state x in t.(any* ) that the succedent is about (from [any*]R or
     forall-any*-R of a goal), to be split one level (doc/qda/strategy.md,
     "Frames below a frame"): x = t, or x in t.a.(any* ) for the letters a of the
-    frame t (in-*-L, prefix, in-any-L, in-a-L, in-eps-L). Only at a frame whose
-    subframes no hypothesis summarizes ([any*] at t): there x stays, and
-    [alpha]L gives the summary at x. Not in a frame entered again in a base
-    case, and not beyond [max_iterations]. *)
+    frame t (in-*-L, prefix, in-any-L, in-a-L, in-eps-L). Also where a
+    hypothesis is a box over the frames below t ([any*] at t): [alpha]L gives
+    its instance at x as well, and the split tells where x is. Not in a frame
+    entered again in a base case, and not beyond [max_iterations]. *)
 let unfold_target (s : Seq.t) =
   (* x matters: the succedent or a formula of the antecedent is about it *)
   let in_succ x =
@@ -1123,23 +1134,6 @@ let unfold_target (s : Seq.t) =
            | Lab _ as g -> (not (isQ g)) && List.mem x (st_occ_sf g)
            | Mem _ -> false)
          s.ante
-  in
-  let summarized_below t =
-    FS.exists
-      (function
-        | Lab (t', (Box (RStar RAny, _) | AllB (RStar RAny, _, _))) -> t' = t
-        (* not a hypothesis about another procedure (an instance of a
-           rely about G at a frame of F) *)
-        | Lab (t', Imp (a, c)) when t' = t && tar_possible s t a ->
-            let rec box_any = function
-              | Box (RStar RAny, _) | AllB (RStar RAny, _, _) -> true
-              | And (a, b) | Imp (a, b) -> box_any a || box_any b
-              | ExB (_, _, a) | AllB (_, _, a) -> box_any a
-              | _ -> false
-            in
-            box_any c
-        | _ -> false)
-      s.ante
   in
   let known_frame (t : st) =
     (* a line of a frame with a known procedure (its own frame, if a call),
@@ -1158,7 +1152,6 @@ let unfold_target (s : Seq.t) =
   |> List.find_opt (function
     | Mem (({ base = SV _; path = [] } as x), t, RStar RAny) ->
         Seq.hasQ s x && in_succ x && known_frame t
-        && (not (summarized_below t))
         && (not (reentered s t))
         && iterations s t <= !max_iterations
     | _ -> false)
@@ -1373,8 +1366,16 @@ let rec se (unroll : st list) (s : Seq.t) : D.t option =
             | _ -> None)));
       (fun () -> Option.map continue1 (invertible s));
       (fun () ->
+        Option.map
+          (fun (a, f) ->
+            all_prems s a (fun p ->
+                let p' = Seq.rem_ante f p in
+                all_prems p (K.wk p p') (se unroll)))
+          (one_point s));
+      (fun () ->
         (* quantifiers over values moved inward (Derived.inward): a cut, its
-           first premise derived by Derived.inward_tac *)
+           first premise derived by Derived.inward_tac; the new form is
+           equivalent, so it replaces the old one (weakening) *)
         let rec of_pf = function
           | K.PRule (a, ks) -> D.rule a.K.conc a (List.map of_pf ks)
           | _ -> raise (K.Inapplicable "inward: open leaf")
@@ -1391,10 +1392,12 @@ let rec se (unroll : st list) (s : Seq.t) : D.t option =
                 with
                 | Some (a, d1) ->
                     let p2, _, _ = List.nth a.prems 1 in
+                    let p2' = Seq.rem_ante f p2 in
                     Some
                       (Option.map
-                         (fun d2 -> D.rule s a [ d1; d2 ])
-                         (se unroll p2))
+                         (fun d2 ->
+                           D.rule s a [ d1; D.rule p2 (K.wk p2 p2') [ d2 ] ])
+                         (se unroll p2'))
                 | None -> None)
             | _ -> None));
       (fun () ->

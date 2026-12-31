@@ -323,7 +323,9 @@ is the history.
    with `z in m.a` (or `m.w` for a word `w`), and that membership is
    decomposed by the left membership rules (`in-*-L` and `in-u-L` branch, and
    each case is a node). What speaks of all states is used at every known
-   state at or below `m` (`exists-alpha-R`), wherever it is said, and stays.
+   state at or below `m` (`exists-alpha-R`), wherever it is said, and stays;
+   at another known state only if the instance is rigid, as a formula about
+   such a state is not decomposed, and the branch does not come back there.
    If `A` or `B` is known to be true or false, `A -> B` and `A || B` are no
    case distinction. The branch keeps the formulas it has decomposed: one
    that comes again is not decomposed again.
@@ -338,8 +340,10 @@ is the history.
    If the state of the node above is a variable and all of it is in the new
    node, the link is a substitution instance. Otherwise the node above is
    generalized: its state becomes a new variable `x`, the states above it in
-   its active part become variables too, and of its history only what holds
-   in the new node stays. The node above follows from the generalization by
+   its active part become variables too where they stand for another state
+   in the new node (one that stands for itself stays, with its relation to
+   the states above), and of its history only what holds in the new node
+   stays. The node above follows from the generalization by
    `subst`, and the tableau goes on from the generalization, where the new
    node is an instance. A node whose active part repeats without a link
    fails, so the search ends.
@@ -368,11 +372,12 @@ For an invariant `... -> [$*.0] I`, the cycle is that of the induction axiom
 of PDL, `p && [r*](p -> [r]p) -> [r*]p` (Segerberg 1977): the link goes from
 the next iteration `m.$` to `m`, the thread is the membership `x in m.$*`, and
 the theory adds `I` at `m.$`. No variant is needed, also not for a loop that
-never ends (`cashNotNegative` in `examples/qda/interactive/atm/atm.qda.md`).
+never ends (`stockNotNegative` in
+`examples/qda/features/endless/endless.qda.md`).
 
 `[$*] psi` says something about the frames of the iterations instead of their
-entries, such as a bound by the cash at the start (`fillLimit` in
-`examples/qda/interactive/atm/atm.qda.md`).
+entries, such as a bound by the stock at the start (`handOutLimit` in
+`examples/qda/features/endless/endless.qda.md`).
 
 The same holds for nested calls: for `[(2 | 3)*.0] I`, the links go from the
 frames of both recursive calls to `m`.
@@ -597,8 +602,10 @@ this work:
      state neither (`no-child`).
    * A goal `tar(x) != G` is decomposed by `!R`, so that `frame` and `no-call`
      refute `tar(x) = G` at a line that is not a call.
-   * Splits are not repeated where a hypothesis already summarizes the frames
-     below `t` (`[any*]` or `forall[any*]` at it), or beyond `--unroll`.
+   * The split is made also where a hypothesis is a box over the frames
+     below `t` (`[any*]` or `forall[any*]` at it): `[alpha]L` instantiates
+     it at `x` as well, and the split tells where `x` is. Not beyond
+     `--unroll`.
 2. **Summaries:** At a call frame `t.i`, the contract of the callee (a proved
    one, an assumption for unknown code, or the hypothesis of the recursion)
    gives `[any*] psi` at `t.i`; `[alpha]L` instantiates it at the states
@@ -638,7 +645,11 @@ membership `x in t.(any*)` is kept in the leaf for splitting in
 finite derivation using a single-pass search that goes back only in its last
 step:
 
-1. **Invertible decomposition:** Applies invertible logical rules.
+1. **Invertible decomposition:** Applies invertible logical rules. The
+   one-point rule and quantifiers over values moved inward
+   ([calculus.md](calculus.md#list-of-derived-rules)) give an equivalent
+   form, which replaces the old one (weakening), so that it is not derived
+   again.
 2. **Box instantiation:** Instantiates antecedent boxes `[alpha]` at the known
    states that `alpha` leads to (for a relation with a star: at the frames
    below, see [Body Specifications & Callbacks](#body-specifications--callbacks);
@@ -694,7 +705,11 @@ step:
 11. **A known state as witness:** A goal `<alpha> phi` (or `exists<alpha>`)
     whose path is not a word takes each known state below as its witness in
     turn, if the membership follows from the atoms of the antecedent (as in
-    step 5); its conjuncts are executed one by one.
+    step 5); its conjuncts are executed one by one. In the premise of a
+    witness only the goals of the instance are searched: the other goals were
+    searched in the sequent above, and one that closes the premise alone
+    closes that sequent as well (instances of two goals that close only
+    together by arithmetic are not found).
 
 Because all non-closing steps except the last one only add formulas, they are
 invertible: `Symex_prover` commits to the first applicable step without

@@ -58,6 +58,9 @@ Three small programs about a bank account, each with a new concept:
   only together, and case distinctions that are not needed
 * `copy/`: `copy.qda.md` (`copy.repeat`): what is known about the next
   iteration of a loop, together with the body of the loop
+* `endless/`: `endless.qda.md` (`endless.repeat`): invariants of a loop
+  that never ends, by induction over the iterations without a variant, and
+  a bound on a call in the frames of all iterations (`[$*]`)
 * `unroll/`: `unroll.qda.md` (`unroll.repeat`): a recursion with a loop
   without contract inside; `--unroll` limits the frames entered again per
   procedure (9 iterations of the loop, 2 recursive calls); and

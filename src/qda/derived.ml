@@ -1002,25 +1002,35 @@ let term_witness (s : Seq.t) f t =
   | _ -> Kernel.term_witness s f t
 
 (** The one-point rule as an instance of forall-k-L: for forall k. (G -> P) in
-    the antecedent, where the guard G is t == k or <0>(t == k) (k not in t), the
-    instance with the only value that G allows, \@tau t or \@tau.0 t (forall k.
-    (t == k -> P) is equivalent to P[t/k]). *)
+    the antecedent, also with further quantifiers forall k'. before G -> P,
+    where the guard G, or a conjunct of it, is t == k (k not in t), at tau or at
+    the end of a word w (<w>(t == k)), the instance with the only value that G
+    allows, \@tau.w t: a word reaches one state (forall k. (t == k -> P) is
+    equivalent to P[t/k]). *)
 let one_point (s : Seq.t) f =
   let value tau k g =
     let free t = List.mem k (snd (fv_form (Cmp (Le, t, t)))) in
-    match g with
-    | Cmp (Eq, t, LV k') when k' = k && not (free t) -> Some (dist_t tau t)
-    | Cmp (Eq, LV k', t) when k' = k && not (free t) -> Some (dist_t tau t)
+    let rec conjunct = function
+      | And (a, b) -> (
+          match conjunct a with Some _ as v -> v | None -> conjunct b)
+      | Cmp (Eq, t, LV k') when k' = k && not (free t) -> Some (dist_t tau t)
+      | Cmp (Eq, LV k', t) when k' = k && not (free t) -> Some (dist_t tau t)
+      | _ -> None
+    in
+    conjunct g
+  in
+  let rec guard tau k = function
+    | AllI (k', b) when k' <> k -> guard tau k b
+    | Imp (Dia (r, g), _) -> (
+        match word_of r with
+        | Some w -> value (st_append tau w) k g
+        | None -> None)
+    | Imp (g, _) -> value tau k g
     | _ -> None
   in
   match f with
-  | Lab (tau, AllI (k, Imp (g, _))) -> (
-      let w =
-        match g with
-        | Dia (RLet (L 0), g') -> value (st_append tau [ L 0 ]) k g'
-        | g' -> value tau k g'
-      in
-      match w with
+  | Lab (tau, AllI (k, b)) -> (
+      match guard tau k b with
       | Some w -> term_witness s f w
       | None -> fail "one-point: no guard t == k")
   | _ -> fail "one-point: not forall k. (G -> P)"

@@ -294,7 +294,7 @@ let split (s : Seq.t) (side, f) =
           | ExB _, L | AllB _, R -> mk (new_ "z") [ [] ]
           | (ExI _, L | AllI _, R) when not (is_rigid_sf f) ->
               mk (new_ "k") [ [] ]
-          | AllI (_, Imp _), L when not (is_rigid_sf f) -> (
+          | AllI _, L when not (is_rigid_sf f) -> (
               (* the one-point rule: nothing is lost *)
               match try_ (fun () -> K.one_point s f) with
               | Some ({ prems = [ (p, _, _) ]; _ } as app) ->
@@ -691,6 +691,10 @@ let repeats (s : Seq.t) m n =
 let is_var (t : st) =
   t.path = [] && match t.base with SV _ -> true | Eps -> false
 
+(** Of [abs], the older states that stand for another state in the bud: one that
+    stands for itself stays, with its relation to the states above. *)
+let moved e abs = List.filter (fun (t, y) -> List.assoc_opt y e <> Some t) abs
+
 (** The generalization of n for the bud s at m, under e: the state of n becomes
     a new variable x, and the states above it in its active part the variables
     of [abs]. Its active part stays, and of the history what holds in the bud
@@ -698,7 +702,7 @@ let is_var (t : st) =
     rigid formula by arith, as for a link. *)
 let general (s : Seq.t) m n (e, abs) =
   let x = fresh "x" in
-  let n = { n with seq = abstract abs n.seq } in
+  let n = { n with seq = abstract (moved e abs) n.seq } in
   let act = active_seq n.seq n.m in
   let image f = norm_sf (subst_sf ~st:e (map_st_sf (shift n.m m) f)) in
   (* what holds in the bud, as for a link ([follows]) *)
@@ -946,14 +950,15 @@ let used_at m (s : Seq.t) =
           | Some i when FS.mem i s.ante -> Some (f, x)
           | _ -> None)
         (Seq.ante s))
-    (List.filter (under s m) (known s))
+    (known s)
 
-(** [r]p, forall[r] z on the left, wherever it is said, at a known state x at or
-    below m: x in t.r follows from the atoms; [last] if r is not a word. Not if
-    only the program says that x fits (a program rule), nor if the instance is
-    there. *)
+(** [r]p, forall[r] z on the left, wherever it is said, at a known state x in
+    t.r (from the atoms): at or below m, or elsewhere if the instance is rigid
+    (a formula about another state waits for it, and the tableau does not come
+    back there); [last] if r is not a word. Not if only the program says that x
+    fits (a program rule), nor if the instance is there. *)
 let use_rule ~last m used (s : Seq.t) =
-  let xs = List.filter (under s m) (known s) in
+  let xs = known s in
   List.find_map
     (function
       | Lab (_, g) as f
@@ -964,7 +969,9 @@ let use_rule ~last m used (s : Seq.t) =
               if List.mem (f, x) used then None
               else
                 match instance_of x f with
-                | Some i when not (FS.mem i s.ante) -> (
+                | Some i
+                  when (not (FS.mem i s.ante)) && (under s m x || is_rigid_sf i)
+                  -> (
                     match try_ (fun () -> K.witness_l s f x) with
                     | Some a when a.kind <> Kernel.Program -> Some (a, (f, x))
                     | _ -> None)
@@ -1065,7 +1072,9 @@ let rec node ?(smaller = []) ?(used = []) ?(seen = []) stack m (s : Seq.t) :
     if complete n || not (allowed (n, ea)) then None
     else
       let g, x = general s m n ea in
-      let st = (x, n.m) :: List.map (fun (t, y) -> (y, t)) abs in
+      let st =
+        (x, n.m) :: List.map (fun (t, y) -> (y, t)) (moved (fst ea) abs)
+      in
       let inst = Seq.subst ~st ~lv:[] g in
       if List.exists (Seq.equal inst) n.tried then None else Some (n, g, x, st)
   in

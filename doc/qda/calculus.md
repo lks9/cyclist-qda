@@ -34,8 +34,9 @@ Grätz 2027.
 A sequent `Gamma => Delta` (Def. 4.3) consists of sets of
 labeled formulas `@tau phi` and membership atoms `tau' in tau.alpha`. Formulas
 are maintained in a normal form: binder-free labeled formulas are distributed
-into rigid formulas (Def. 4.4; the label rules are invertible),
-bound variables receive canonical names, and constants are folded. `Q(tau)` is
+into rigid formulas (Def. 4.4; the label rules are invertible), as are
+`@tau t` and `@tau phi` below a binder, bound variables receive canonical
+names, and constants are folded. `Q(tau)` is
 defined as `@tau exists<eps> s. TRUE`.
 
 **Thread values** (Def. 4.8) are the rigid terms `t` with
@@ -410,9 +411,12 @@ sequent-formula metavariables.
   `forall-alpha-L` with a witness `tau'` whose membership `tau' in tau.alpha`
   is not in `Gamma` but derivable: a cut with it, the first premise a leaf
   closed by the membership axioms (as in the caption of Fig. 1).
-* **One-point (`one_point`):** `forall k. (G -> P)` in `Gamma` with the
-  guard `G` of the form `t == k` or `<0>(t == k)`: the instance with the only
-  value `G` allows, `t` at `tau` or at `tau.0` (`forall-k-L`).
+* **One-point (`one_point`):** `forall k. (G -> P)` in `Gamma`, also with
+  further quantifiers `forall k'.` before `G -> P`, where the guard `G`, or
+  a conjunct of it, is `t == k` (`k` not in `t`) at `tau`, or at the end of
+  a word `w` (`<w>(t == k)`): the instance with the only value `G` allows,
+  `t` at `tau` or at `tau.w`, as a word reaches one state (`forall-k-L`).
+  The instance is equivalent to the formula.
 * **Quantifiers over values moved inward (`inward`, `inward_tac`):** for a
   formula `forall ks. phi` in `Gamma` with value quantifiers, its next form:
   a modality or binder of `l.alpha` in `phi` at its state `tau.l`, if that
@@ -422,7 +426,8 @@ sequent-formula metavariables.
   as the values are the same at every state). `inward_tac` derives the new
   form from the old by taking both apart with the rules above; symbolic
   execution uses it as a cut whose first premise is that derivation (not a
-  schema, as derived rules do not nest in schemas).
+  schema, as derived rules do not nest in schemas), and then drops the old
+  form (`wk`), as the two are equivalent.
 * **Syntactic prefix:** For a syntactic prefix `tau' = tau.v`, a cut with
   `tau' in tau.v` (a leaf closed by the membership axioms) and `prefix`.
 * **Membership axioms:** An atom `tau' in tau.alpha` of `Delta` derived from
@@ -475,10 +480,14 @@ also relies on the following equivalences, which hold in every structure:
 
 * **Label distribution:** The label rules of Fig. 1 and the
   distribution of `@tau` over binder-free formulas down to basic terms
-  (Def. 4.4, with `@tau @tau' t = @tau' t`). A metavariable is
+  (Def. 4.4, with `@tau @tau' t = @tau' t`). Below a binder, a term
+  `@tau t` and a formula `@tau phi` with `t`, `phi` binder-free are
+  distributed as well (an extension of Def. 4.4: their value does not depend
+  on the state), so the normal form is unique also there. A metavariable is
   opaque: a formula that contains one is not distributed.
 * **Canonical bound variables:** Renaming of bound variables to canonical
-  names.
+  names, before the simplifications below, so that the orientation of an
+  equation does not depend on the names the bound variables had.
 * **Constant folding & simplifications:** Evaluation of constant arithmetic
   and comparisons (`t <= t`, `t == t` to `TRUE`; `t < t` to `FALSE`),
   equation orientation, removal of `TRUE` and `FALSE` from connectives,

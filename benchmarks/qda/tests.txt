@@ -46,6 +46,7 @@ features/nested_calls/nested_calls.qda.md: lastNote notBelowZero keepsX someLeaf
 features/reuse/reuse.qda.md: positive notNegative both fromOne noCall nextPositive nextArith fifth lastReturn returnArith someReturn someArith boxOnce evenOdd useEven callServer ownFrame smallEleven callEleven positiveBelow entryBelow
 features/cases/cases.qda.md: range notPositive known decided
 features/copy/copy.qda.md: copySmaller copyFromThree
+features/endless/endless.qda.md: stockNotNegative stockNotIncreasing iterationLimit iterationsMachine handOutLimit
 features/drain/drain.qda.md: drainKeep drainLess
 features/drain/drain_end.qda.md: drainEnds sumPos
 arith/lex_loops/lex_loops.qda.md: first later ends
@@ -82,6 +83,7 @@ features/nested_calls/negatives/nested_calls_wrong.qda.md:
 features/reuse/negatives/reuse_wrong.qda.md:
 features/cases/negatives/cases_wrong.qda.md:
 features/copy/negatives/copy_wrong.qda.md:
+features/endless/negatives/endless_start.qda.md:
 sorting/quick/negatives/qsort_noend.qda.md:
 arith/ackermann/negatives/ackermann_noend.qda.md:
 arith/lex_loops/negatives/lex_loops_nodec.qda.md: first

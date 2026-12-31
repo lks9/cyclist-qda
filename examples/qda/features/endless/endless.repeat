@@ -1,0 +1,17 @@
+// A machine that hands out tickets forever: in each iteration, unknown code
+// asks for some tickets, and they are handed out if enough are left.
+
+extern REQUEST(count)
+extern HAND_OUT(count)
+
+// Endless loop: one request per iteration
+fn MACHINE(stock)
+  0 call REQUEST(ref count)
+  1 call HAND(count, ref stock)
+  $ repeat
+
+// hands out the tickets asked for, if there are enough
+fn HAND(count, stock)
+  0 if count <= 0 || stock < count return
+  1 call HAND_OUT(count)
+  2 stock = stock - count

@@ -595,6 +595,57 @@ let () =
       in
       ignore (Derived.mem_ax s));
 
+  (* the one-point rule: the guard at the end of a word, a conjunct of it,
+     under further quantifiers *)
+  let resp = Var ("response", Num 0) and auth = Var ("auth_id", Num 0) in
+  let instance_in what (a : K.app) want =
+    match a.prems with
+    | [ (p, _, _) ] when FS.mem want p.ante -> ()
+    | _ -> raise (K.Inapplicable what)
+  in
+  accepts "one-point: forall r. (<#>(response == r) -> P) at h.#" (fun () ->
+      let f =
+        norm_sf
+        @@ Lab
+             ( h,
+               AllI
+                 ( "r",
+                   Imp
+                     ( Dia (RLet Hash, Cmp (Eq, resp, LV "r")),
+                       Cmp (Le, LV "r", Num 0) ) ) )
+      in
+      let a = Derived.one_point (Seq.mk [ mkQ h; f ] []) f in
+      instance_in "instance" a
+        (norm_sf
+           (Lab
+              ( h,
+                Imp
+                  ( Dia (RLet Hash, Cmp (Eq, resp, dist_t (h +/ Hash) resp)),
+                    Cmp (Le, dist_t (h +/ Hash) resp, Num 0) ) ))));
+  accepts
+    "one-point: forall r. forall a. (<#>(response == r && auth_id == a) -> P)"
+    (fun () ->
+      let g = And (Cmp (Eq, resp, LV "r"), Cmp (Eq, auth, LV "a")) in
+      let f =
+        norm_sf
+        @@ Lab
+             ( h,
+               AllI
+                 ( "r",
+                   AllI ("a", Imp (Dia (RLet Hash, g), Cmp (Le, LV "a", LV "r")))
+                 ) )
+      in
+      ignore (Derived.one_point (Seq.mk [ mkQ h; f ] []) f));
+  rejects "one-point: no guard t == k" (fun () ->
+      let f =
+        norm_sf
+        @@ Lab
+             ( h,
+               AllI ("r", Imp (Cmp (Le, resp, LV "r"), Cmp (Le, LV "r", Num 0)))
+             )
+      in
+      Derived.one_point (Seq.mk [ mkQ h; f ] []) f);
+
   (* / and % as in SMT-LIB: Euclidean, 0 <= a % b < |b| *)
   report
     (List.for_all
